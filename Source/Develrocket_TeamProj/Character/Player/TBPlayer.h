@@ -10,6 +10,7 @@ class UTBInteractionComponent;
 class ATBPlayerState;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UAnimMontage;
 struct FInputActionValue;
 
 USTRUCT()
@@ -151,6 +152,13 @@ public:
 	// 흡혈 시작 시 이동 입력과 점프·앉기 유지 상태 정리
 	void ResetInputForDraining();
 
+	// 이 캐릭터 전용 흡혈 몽타주 (비어 있으면 대상 시민의 몽타주 사용)
+	UAnimMontage* GetDrainMontage() const { return DrainMontage; }
+	UAnimMontage* GetDrainFirstPersonMontage() const { return DrainFirstPersonMontage; }
+
+	// 흡혈 컷신 카메라 중 소유 플레이어에게 전신 메시를 보이고 1인칭 메시를 숨김 (false면 원래 1인칭 표시로 복귀)
+	void SetDrainCutsceneView(bool bCutsceneView);
+
 	// 사망 상태 및 처리 ----------------------
 
 	UFUNCTION(BlueprintPure, Category = "Player|State")
@@ -270,6 +278,16 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
 	TObjectPtr<UTBInteractionComponent> InteractionComponent;
+
+	// 흡혈 몽타주 (캐릭터마다 스켈레톤이 달라 플레이어 쪽에서 지정) ----------------------
+
+	// 전신 메시에서 재생할 흡혈 몽타주
+	UPROPERTY(EditDefaultsOnly, Category = "Interaction|Drain")
+	TObjectPtr<UAnimMontage> DrainMontage;
+
+	// 1인칭 팔 메시에서 재생할 흡혈 몽타주 (선택)
+	UPROPERTY(EditDefaultsOnly, Category = "Interaction|Drain")
+	TObjectPtr<UAnimMontage> DrainFirstPersonMontage;
 
 	// 이동·시점 입력 액션 ----------------------
 
