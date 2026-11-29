@@ -885,6 +885,28 @@ void ATBPlayer::ConfigurePlayerMeshes()
 	FirstPersonMesh->SetCastShadow(false);
 }
 
+void ATBPlayer::SetDrainCutsceneView(bool bCutsceneView)
+{
+	// 컷신 카메라에서는 소유 플레이어도 전신 메시·3인칭 무기를 봐야 함
+	GetMesh()->SetOwnerNoSee(!bCutsceneView);
+
+	if (ThirdPersonWeaponMesh)
+	{
+		ThirdPersonWeaponMesh->SetOwnerNoSee(!bCutsceneView);
+	}
+
+	// 1인칭 팔·무기는 OnlyOwnerSee 상태라 OwnerNoSee를 켜면 아무에게도 보이지 않음
+	if (FirstPersonMesh)
+	{
+		FirstPersonMesh->SetOwnerNoSee(bCutsceneView);
+	}
+
+	if (FirstPersonWeaponMesh)
+	{
+		FirstPersonWeaponMesh->SetOwnerNoSee(bCutsceneView);
+	}
+}
+
 void ATBPlayer::UpdateCameraHeight()
 {
 	if (!FirstPersonCamera)
