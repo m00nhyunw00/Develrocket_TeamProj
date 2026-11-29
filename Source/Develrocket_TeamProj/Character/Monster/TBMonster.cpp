@@ -75,6 +75,12 @@ void ATBMonster::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (GetNetMode() == NM_Client)
+	{
+		// 클라이언트 몬스터의 애니메이션 평가 직후 겹침 재검사 생략
+		GetMesh()->bUpdateOverlapsOnAnimationFinalize = false;
+	}
+
 	const bool bIsHunter = AIControllerClass && AIControllerClass->IsChildOf<ATBHunterAIController>();
 	if (bIsHunter)
 	{

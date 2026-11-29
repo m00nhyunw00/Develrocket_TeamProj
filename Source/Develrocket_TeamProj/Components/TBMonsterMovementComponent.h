@@ -25,6 +25,7 @@ public:
 	FTBBoomJumpImpact OnBoomJumpImpact;
 
 protected:
+	virtual void OnRootMotionSourceBeingApplied(const FRootMotionSource* Source) override;
 	virtual void PhysicsRotation(float DeltaTime) override;
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual void HandleImpact(const FHitResult& Impact, float TimeSlice, const FVector& MoveDelta) override;
