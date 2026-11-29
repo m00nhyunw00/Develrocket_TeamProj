@@ -40,5 +40,27 @@ void UANS_TBHideWeapon::SetWeaponsHidden(USkeletalMeshComponent* MeshComp, bool 
 			Weapon->SetHiddenInGame(bHidden);
 		}
 	}
+
+	// 전신 메시 안에 포함된 무기(예: 아마나이 쌍검)는 컴포넌트가 아니라 본이라서 본 단위로 숨김
+	const ATBPlayer* Player = Cast<ATBPlayer>(MeshComp->GetOwner());
+	if (!Player || Player->GetMesh() != MeshComp)
+	{
+		return;
+	}
+	for (const FName& Bone : Player->GetWeaponBonesToHide())
+	{
+		if (MeshComp->GetBoneIndex(Bone) == INDEX_NONE)
+		{
+			continue;
+		}
+		if (bHidden)
+		{
+			MeshComp->HideBoneByName(Bone, EPhysBodyOp::PBO_None);
+		}
+		else
+		{
+			MeshComp->UnHideBoneByName(Bone);
+		}
+	}
 }
 

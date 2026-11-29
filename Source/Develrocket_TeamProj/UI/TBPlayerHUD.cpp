@@ -10,6 +10,9 @@
 #include "GameFramework/PlayerController.h"
 #include "UI/Menu/TBPauseMenuWidget.h"
 #include "UI/HUD/TBPlayerHUDWidget.h"
+#include "UI/HUD/TBMatchTimerWidget.h"
+#include "Framework/TBMatchResultSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "UI/Menu/TBMatchWaitWidget.h"
 #include "Framework/TBLevelManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -85,9 +88,10 @@ void ATBPlayerHUD::BeginPlay()
     // 준비 목록 : LobbyManager가 있는 맵 안에서만
     if (LobbyReadyWidgetClass && UGameplayStatics::GetActorOfClass(this, ATBLobbyManager::StaticClass()))
     {
-        if (UTBLobbyReadyWidget* ReadyWidget = CreateWidget<UTBLobbyReadyWidget>(PC, LobbyReadyWidgetClass))
+        LobbyReadyWidget = CreateWidget<UTBLobbyReadyWidget>(PC, LobbyReadyWidgetClass);
+        if (LobbyReadyWidget)
         {
-            ReadyWidget->AddToViewport(5);
+            LobbyReadyWidget->AddToViewport(5);
         }
     }
 
@@ -99,7 +103,22 @@ void ATBPlayerHUD::BeginPlay()
         if (ClassSelectWidget)
         {
             ClassSelectWidget->AddToViewport(15);
-            ClassSelectWidget->OpenSelect();
+
+            // 매치를 끝내고 돌아온 경우: 엔딩 컷신이 먼저 나오므로 보류했다가 컷신이 끝나면 염 (SetCinematicMode(false))
+            UTBMatchResultSubsystem* Results = GetGameInstance()->GetSubsystem<UTBMatchResultSubsystem>();
+            if (Results && Results->ConsumeReturningFromMatch())
+            {
+                ClassSelectWidget->CloseSelect();
+                bReopenClassSelectAfterCinematic = true;
+
+                // 컷신이 재생되지 않는 경우(1등 접속 끊김 등) 대비: 일정 시간 안에 컷신이 시작되지 않으면 그냥 염
+                GetWorldTimerManager().SetTimer(ClassSelectFallbackTimer, this, &ThisClass::OpenDeferredClassSelect,
+                    ClassSelectFallbackDelay, false);
+            }
+            else
+            {
+                ClassSelectWidget->OpenSelect();
+            }
         }
     }
 
@@ -125,6 +144,88 @@ void ATBPlayerHUD::BeginPlay()
             LeaderboardWidget->AddToViewport(8);
             LeaderboardWidget->SetVisibility(ESlateVisibility::Collapsed);
         }
+
+        // 매치 시계 : 전장(LevelManager가 있는 맵)에서만. 매치 시작 전에는 위젯이 스스로 숨김
+        MatchTimerWidget = CreateWidget<UTBMatchTimerWidget>(
+            PC, MatchTimerWidgetClass ? MatchTimerWidgetClass.Get() : UTBMatchTimerWidget::StaticClass());
+        if (MatchTimerWidget)
+        {
+            MatchTimerWidget->AddToViewport(7);
+        }
+    }
+}
+
+void ATBPlayerHUD::SetCinematicMode(bool bCinematic)
+{
+    if (bCinematicMode == bCinematic)
+    {
+        return;
+    }
+    bCinematicMode = bCinematic;
+
+    // 숨기기 전 표시 상태를 저장해 두었다가 그대로 복구
+    if (bCinematic)
+    {
+        CinematicHiddenWidgets.Reset();
+        for (UUserWidget* Widget : TArray<UUserWidget*>{ HUDWidget, LobbyReadyWidget, MatchTimerWidget })
+        {
+            if (Widget)
+            {
+                CinematicHiddenWidgets.Emplace(Widget, Widget->GetVisibility());
+                Widget->SetVisibility(ESlateVisibility::Collapsed);
+            }
+        }
+    }
+    else
+    {
+        for (const TPair<TWeakObjectPtr<UUserWidget>, ESlateVisibility>& Entry : CinematicHiddenWidgets)
+        {
+            if (UUserWidget* Widget = Entry.Key.Get())
+            {
+                Widget->SetVisibility(Entry.Value);
+            }
+        }
+        CinematicHiddenWidgets.Reset();
+    }
+
+    // 직업 선택 창은 UI 전용 입력 모드를 잡고 있어서 닫기/열기 함수로 입력까지 같이 정리
+    if (bCinematic)
+    {
+        // 매치 후 복귀로 보류 중이었거나, 지금 열려 있었으면 컷신이 끝난 뒤 다시 엶
+        GetWorldTimerManager().ClearTimer(ClassSelectFallbackTimer);
+        const bool bWasOpen = ClassSelectWidget && ClassSelectWidget->IsVisible();
+        bReopenClassSelectAfterCinematic = bReopenClassSelectAfterCinematic || bWasOpen;
+        if (bWasOpen)
+        {
+            ClassSelectWidget->CloseSelect();
+        }
+        HideLeaderboard();
+
+        // 컷신 중에는 상호작용 프롬프트 표시 안 함 (HandleFocusedActorChanged에서도 막음)
+        if (HUDWidget)
+        {
+            HUDWidget->HideInteractPrompt();
+        }
+    }
+    else
+    {
+        OpenDeferredClassSelect();
+
+        // 컷신 동안 막아 둔 프롬프트를 현재 바라보는 대상 기준으로 다시 표시
+        if (const UTBInteractionComponent* Interaction = BoundInteraction.Get())
+        {
+            HandleFocusedActorChanged(Interaction->GetFocusedActor());
+        }
+    }
+}
+
+void ATBPlayerHUD::OpenDeferredClassSelect()
+{
+    GetWorldTimerManager().ClearTimer(ClassSelectFallbackTimer);
+    if (bReopenClassSelectAfterCinematic && ClassSelectWidget && !bCinematicMode)
+    {
+        bReopenClassSelectAfterCinematic = false;
+        ClassSelectWidget->OpenSelect();
     }
 }
 
@@ -157,17 +258,20 @@ TArray<FTBLeaderboardRowData> ATBPlayerHUD::BuildLeaderboardRows() const
     }
 
     // 점수와 킬이 같으면 사망 수가 적은 플레이어를 먼저 표시
+    // 승자 판정(LevelManager)과 같은 기준 사용 → 리더보드 1위 = 승자
     Rows.StableSort([](const FTBLeaderboardRowData& A, const FTBLeaderboardRowData& B)
     {
-        if (A.Score != B.Score)
-        {
-            return A.Score > B.Score;
-        }
-        if (A.Kills != B.Kills)
-        {
-            return A.Kills > B.Kills;
-        }
-        return A.Deaths < B.Deaths;
+        FTBMatchStats StatsA;
+        StatsA.MatchScore = A.Score;
+        StatsA.Kills = A.Kills;
+        StatsA.Deaths = A.Deaths;
+
+        FTBMatchStats StatsB;
+        StatsB.MatchScore = B.Score;
+        StatsB.Kills = B.Kills;
+        StatsB.Deaths = B.Deaths;
+
+        return StatsA.RanksAbove(StatsB);
     });
 
     for (int32 Index = 0; Index < Rows.Num(); ++Index)
@@ -354,7 +458,14 @@ void ATBPlayerHUD::HandleFocusedActorChanged(AActor* NewFocus)
     {
         return;
     }
-    
+
+    // 컷신 중에는 표시하지 않음 (끝나면 SetCinematicMode(false)에서 다시 확인)
+    if (bCinematicMode)
+    {
+        HUDWidget->HideInteractPrompt();
+        return;
+    }
+
     if (NewFocus && NewFocus->Implements<UTBInteractInterface>())
     {
         const FText Prompt = ITBInteractInterface::Execute_GetInteractPrompt(NewFocus);

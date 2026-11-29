@@ -31,6 +31,11 @@ public:
 	// 닫기 연출 후 제거 + 입력 복구
 	UFUNCTION(BlueprintCallable, Category = "Dialogue")
 	void CloseDialogue();
+
+	// 컷신 자막: 입력 모드·거리 검사 없이 외부(엔딩 디렉터)가 시간에 맞춰 한 줄씩 표시
+	// 첫 호출에서 열기 연출, 이후 호출마다 줄 교체 연출. 끝낼 때는 CloseDialogue
+	UFUNCTION(BlueprintCallable, Category = "Dialogue")
+	void ShowCinematicLine(const FText& Line);
 	
 protected:
 	virtual void NativeOnInitialized() override;
@@ -77,7 +82,10 @@ private:
 	
 	// 거리 초과와 마지막 줄 넘김이 겹쳐도 한번만 닫히게
 	bool bIsClosing = false;
-	
+
+	// 컷신 자막 모드 (키 입력으로 넘기거나 닫지 않음)
+	bool bCinematic = false;
+
 	FTimerHandle DistanceTimerHandle;
 	
 };

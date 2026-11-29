@@ -156,6 +156,9 @@ public:
 	UAnimMontage* GetDrainMontage() const { return DrainMontage; }
 	UAnimMontage* GetDrainFirstPersonMontage() const { return DrainFirstPersonMontage; }
 
+	// 전신 메시에 포함된 무기 본 (Hide Weapon 노티파이가 사용)
+	const TArray<FName>& GetWeaponBonesToHide() const { return WeaponBonesToHide; }
+
 	// 흡혈 컷신 카메라 중 소유 플레이어에게 전신 메시를 보이고 1인칭 메시를 숨김 (false면 원래 1인칭 표시로 복귀)
 	void SetDrainCutsceneView(bool bCutsceneView);
 
@@ -273,6 +276,11 @@ protected:
 	// 팔 메시와 전신 메시에서 사용할 공통 소켓 이름
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
 	FName WeaponSocketName = TEXT("GunSocket");
+
+	// 무기가 별도 컴포넌트가 아니라 전신 메시에 포함된 경우, 무기 숨김(Hide Weapon) 노티파이가 함께 숨길 본
+	// 예: 아마나이 쌍검 = weapon_l, weapon_r (자식 본까지 함께 숨겨짐)
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TArray<FName> WeaponBonesToHide;
 
 	// 상호작용 탐지 ----------------------
 

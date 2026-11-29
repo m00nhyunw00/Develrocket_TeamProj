@@ -82,6 +82,28 @@ void UTBDialogueWidget::CloseDialogue()
 	}
 }
 
+void UTBDialogueWidget::ShowCinematicLine(const FText& Line)
+{
+	if (bIsClosing)
+	{
+		return;
+	}
+
+	// 첫 줄이면 열기 연출 (입력 모드는 건드리지 않음 → 컷신이 입력을 관리)
+	if (!bCinematic)
+	{
+		bCinematic = true;
+		if (Anim_Open)
+		{
+			PlayAnimation(Anim_Open);
+		}
+	}
+
+	Lines = { Line };
+	CurrentIndex = 0;
+	ShowCurrentLine();
+}
+
 void UTBDialogueWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
@@ -111,6 +133,12 @@ void UTBDialogueWidget::NativeDestruct()
 
 FReply UTBDialogueWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
+	// 컷신 자막은 시간에 맞춰 진행되므로 키로 넘기지 않음
+	if (bCinematic)
+	{
+		return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+	}
+
 	const FKey Key = InKeyEvent.GetKey();
 
 	// 진행 키: 위젯이 삼켜서 상호작용 GA로 안 넘어가게

@@ -33,6 +33,14 @@ struct FTBMatchStats
 
 	UPROPERTY(BlueprintReadOnly, Category = "Match")
 	int32 MatchScore = 0;
+
+	// 순위 기준 (리더보드와 승자 판정이 같이 사용): 점수 → 킬 → 적은 사망
+	bool RanksAbove(const FTBMatchStats& Other) const
+	{
+		if (MatchScore != Other.MatchScore) return MatchScore > Other.MatchScore;
+		if (Kills != Other.Kills) return Kills > Other.Kills;
+		return Deaths < Other.Deaths;
+	}
 };
 
 UCLASS()
