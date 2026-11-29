@@ -115,7 +115,7 @@ void UTBGameplayAbility_Projectile::ActivateAbility(FGameplayAbilitySpecHandle H
         ActiveProjectile = Projectile;
 
         // 발사 전에 확정 피해량과 명중 조건 전달
-        if (!Projectile->InitializeAttackDamage(Attacker, CurrentAttackDamage, AllowedTargetClasses, RequiresUnblockedAttackerOnHit()))
+        if (!Projectile->InitializeAttackDamage(Attacker, CurrentAttackDamage, AllowedTargetClasses, RequiresUnblockedAttackerOnHit(), bUseSlashImpact))
         {
             EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
             return;

@@ -24,8 +24,17 @@ struct FTBMeleeTraceSegment
     float Radius = 12.0f;
 };
 
-// 타격 결과를 공격 어빌리티에 전달하는 네이티브 델리게이트
+// 실제 명중한 소켓 구간과 접촉 지점의 이동 방향
+struct FTBMeleeHitData
+{
+    FHitResult HitResult;
+    FVector SlashDirection = FVector::ZeroVector;
+    int32 SegmentIndex = INDEX_NONE;
+};
+
+// 기존 판정 소비자와 방향 정보를 사용하는 공격의 독립 통지
 DECLARE_MULTICAST_DELEGATE_OneParam(FTBMeleeTraceHit, const FHitResult&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FTBMeleeTraceImpact, const FTBMeleeHitData&);
 
 UCLASS(ClassGroup = (Combat), meta = (BlueprintSpawnableComponent))
 class DEVELROCKET_TEAMPROJ_API UTBMeleeTraceComponent  : public UActorComponent
@@ -36,6 +45,10 @@ public:
     UTBMeleeTraceComponent();
 
     FTBMeleeTraceHit OnHit;
+    FTBMeleeTraceImpact OnImpact;
+
+    // 검 위의 동일한 접촉 위치가 포즈 사이에서 이동한 방향 계산
+    static FVector CalculateSlashDirection(const FVector& ImpactPoint, const FVector& PreviousStart, const FVector& PreviousEnd, const FVector& CurrentStart, const FVector& CurrentEnd);
 
     // 검사 메시 지정 및 공격 준비
     bool PrepareAttack(UPrimitiveComponent* InMesh);
@@ -72,7 +85,7 @@ private:
     };
 
     void TraceCurrentPose();
-    bool SweepSegment(AActor* OwnerActor, const FVector& Start, const FVector& End, float Radius,
+    bool SweepSegment(AActor* OwnerActor, const FSegmentPose& Previous, const FSegmentPose& Current, int32 SegmentIndex, float Radius,
         const TArray<AActor*>& IgnoredActors, TArray<FHitResult>& Hits, uint32 CurrentRevision);
 
     TWeakObjectPtr<UPrimitiveComponent> TraceMesh;

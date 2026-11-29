@@ -2,38 +2,28 @@
 
 #include "CoreMinimal.h"
 #include "GameplayCueNotify_Static.h"
-#include "TBGameplayCue_BloodImpact.generated.h"
+#include "TBGameplayCue_Impact.generated.h"
 
+class UNiagaraComponent;
 class UNiagaraSystem;
 class UMaterialInterface;
 
-// 혈탄 충돌 시 혈탄·대상 혈액 파티클과 데칼을 처리하는 공통 Cue
-UCLASS(Blueprintable)
-class DEVELROCKET_TEAMPROJ_API UTBGameplayCue_BloodImpact : public UGameplayCueNotify_Static
+// 타격 방식과 무관한 피격 파티클·혈액색·데칼 처리
+UCLASS(Abstract, Blueprintable)
+class DEVELROCKET_TEAMPROJ_API UTBGameplayCue_Impact : public UGameplayCueNotify_Static
 {
     GENERATED_BODY()
 
 public:
-    // 상위 Gameplay Cue 태그의 중복 실행 방지 설정
-    UTBGameplayCue_BloodImpact();
+    UTBGameplayCue_Impact();
 
     // 순간 피격 연출에 해당하는 Executed 이벤트만 허용
     virtual bool HandlesEvent(EGameplayCueEvent::Type EventType) const override;
 
     // 전달받은 충돌 정보로 파티클과 데칼 생성
-    virtual bool OnExecute_Implementation(
-        AActor* MyTarget,
-        const FGameplayCueParameters& Parameters) const override;
+    virtual bool OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
 
 protected:
-    // 충돌 지점에서 재생할 혈탄 파티클
-    UPROPERTY(EditDefaultsOnly, Category = "Impact|Bullet")
-    TObjectPtr<UNiagaraSystem> BulletImpactSystem = nullptr;
-
-    // 강화 공격의 혈탄 파티클 색상
-    UPROPERTY(EditDefaultsOnly, Category = "Impact|Bullet")
-    FLinearColor EnhancedBulletBloodColor = FLinearColor(0.27f, 0.01f, 0.4f, 1.0f);
-
     // 생명체의 혈액 파티클, 비생명체용 Cue에서는 미지정
     UPROPERTY(EditDefaultsOnly, Category = "Impact|Target")
     TObjectPtr<UNiagaraSystem> TargetBloodSystem = nullptr;
@@ -55,17 +45,23 @@ protected:
     bool bAttachDecalToHitBone = false;
 
     // 충돌 표면의 바깥쪽으로 연출 위치를 띄울 거리
-    UPROPERTY(EditDefaultsOnly, Category = "Impact",
-        meta = (ClampMin = "0.0"))
+    UPROPERTY(EditDefaultsOnly, Category = "Impact", meta = (ClampMin = "0.0"))
     float SurfaceOffset = 0.5f;
 
     // 데칼 생성 후 페이드 시작 전까지 유지할 시간
-    UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal",
-        meta = (ClampMin = "0.0"))
+    UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal", meta = (ClampMin = "0.0"))
     float DecalHoldTime = 8.0f;
 
     // 데칼의 페이드가 진행되는 시간
-    UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal",
-        meta = (ClampMin = "0.01"))
+    UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal", meta = (ClampMin = "0.01"))
     float DecalFadeDuration = 1.0f;
+
+    // 공격 방식별 파티클 및 표면 내 회전 확장
+    virtual bool SpawnAttackParticle(AActor* MyTarget, const FGameplayCueParameters& Parameters, const FVector& SpawnLocation, const FVector& ImpactNormal) const;
+    virtual FRotator GetParticleRotation(const FGameplayCueParameters& Parameters, const FVector& ImpactNormal) const;
+    virtual FRotator GetDecalRotation(const FGameplayCueParameters& Parameters, const FVector& ImpactNormal) const;
+    virtual void ConfigureParticle(UNiagaraComponent& Particle, const FGameplayCueParameters& Parameters, const FVector& ImpactNormal) const;
+
+    // 파라미터 적용 이후 활성화하는 공통 Niagara 생성
+    bool SpawnParticle(AActor* MyTarget, UNiagaraSystem* System, const FVector& SpawnLocation, const FVector& ImpactNormal, const FLinearColor& Color, const FGameplayCueParameters& Parameters) const;
 };

@@ -6,16 +6,17 @@ UTBGameplayCue_AmanaiAttackVisual::UTBGameplayCue_AmanaiAttackVisual()
 {
 	FTBAttackVisualSettings HeavyAttack;
 	HeavyAttack.CueTag = TBGameplayTags::GameplayCue_Amanai_Attack_HeavyAttack;
+	HeavyAttack.VisualType = ETBAttackVisualType::BladeTrail;
 	FTBAttackTrailSegment RightBlade;
 	RightBlade.StartSocket = TEXT("FX_WeaponBase_R");
 	RightBlade.EndSocket = TEXT("FX_WeaponTip_R");
-	HeavyAttack.TrailSegments.Add(RightBlade);
+	HeavyAttack.BladeTrail.TrailSegments.Add(RightBlade);
 
 	FTBAttackTrailSegment LeftBlade;
 	LeftBlade.StartSocket = TEXT("FX_WeaponBase_L");
 	LeftBlade.EndSocket = TEXT("FX_WeaponTip_L");
-	HeavyAttack.TrailSegments.Add(LeftBlade);
-	HeavyAttack.TrailFadeOutDuration = 0.2f;
+	HeavyAttack.BladeTrail.TrailSegments.Add(LeftBlade);
+	HeavyAttack.BladeTrail.Attachment.TrailFadeOutDuration = 0.2f;
 	AmanaiAttackVisuals.Add(HeavyAttack);
 
 	FTBAttackVisualSettings SwordWave = HeavyAttack;
@@ -28,9 +29,8 @@ UTBGameplayCue_AmanaiAttackVisual::UTBGameplayCue_AmanaiAttackVisual()
 
 	FTBAttackVisualSettings Dash;
 	Dash.CueTag = TBGameplayTags::GameplayCue_Amanai_Attack_Dash;
-	Dash.bAttachToCharacterRoot = true;
+	Dash.VisualType = ETBAttackVisualType::BodyAfterimage;
 	Dash.EffectDuration = 0.25f;
-	Dash.TrailFadeOutDuration = 0.3f;
 	AmanaiAttackVisuals.Add(Dash);
 }
 
@@ -55,17 +55,19 @@ bool UTBGameplayCue_AmanaiAttackVisual::ResolveSettings(const FGameplayCueParame
 	}
 
 	OutSettings = *Settings;
-	OutSettings.bAttachToCharacterRoot = bDash;
+	OutSettings.VisualType = bDash ? ETBAttackVisualType::BodyAfterimage : ETBAttackVisualType::BladeTrail;
 	if (bDash)
 	{
-		// 카메라나 검 소켓과 무관한 캐릭터 이동 경로 사용
-		OutSettings.SocketName = NAME_None;
-		OutSettings.TrailEndSocketName = NAME_None;
-		OutSettings.TrailSegments.Reset();
+		// 몸 잔상 방출 시간을 실제 돌진 구간에 맞춤
 		if (FMath::IsFinite(Parameters.RawMagnitude) && Parameters.RawMagnitude > 0.0f)
 		{
 			OutSettings.EffectDuration = Parameters.RawMagnitude;
 		}
+	}
+	else
+	{
+		// F·E·회오리는 시점별 검 메시의 소켓 사용
+		OutSettings.BladeTrail.Attachment.bAttachToCharacterRoot = false;
 	}
 
 	return true;

@@ -63,6 +63,10 @@ protected:
     // 이번 공격의 부착 효과·빔·총구 연출을 처리할 공통 Cue
     UPROPERTY(EditDefaultsOnly, Category = "Combat|Effects", meta = (Categories = "GameplayCue"))
     FGameplayTag AttackVisualCueTag;
+
+    // 유효한 피해 명중에 검격 피격 Cue 사용 여부
+    UPROPERTY(EditDefaultsOnly, Category = "Combat|Impact")
+    bool bUseSlashImpact = false;
     
     virtual bool CheckCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
@@ -72,6 +76,12 @@ protected:
     virtual bool ShouldExecuteAttackVisualOnCommit() const
     {
         return true;
+    }
+
+    // 어빌리티 정상 종료·취소에 연결할 지속형 공격 연출 여부
+    virtual bool ShouldKeepAttackVisualUntilAbilityEnd() const
+    {
+        return false;
     }
     
     // 명중 시에도 공격자의 행동 가능 상태가 필요한지 조회

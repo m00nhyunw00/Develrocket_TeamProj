@@ -7,6 +7,7 @@
 #include "Interface/TBPoolInterface.h"
 #include "Interface/TBHitInterface.h"
 #include "Interface/TBCombatInterface.h"
+#include "AbilitySystem/GameplayCues/TBImpactTypes.h"
 #include "TBCharacterBase.generated.h"
 
 struct FActiveGameplayEffectHandle;
@@ -30,6 +31,9 @@ public:
 	// 생성 및 공통 ASC 접근 ----------------------
 
 	ATBCharacterBase(const FObjectInitializer& ObjectInitializer);
+
+	virtual void Serialize(FArchive& Ar) override;
+	virtual void PostLoad() override;
 
 	UFUNCTION(BlueprintCallable, Category = "Outline")
 	void SetCharacterOutlineColor(float Red, float Green, float Blue);
@@ -99,11 +103,8 @@ public:
 	
 	// 피격 연출 조회 ----------------------
 
-	// 피격 대상에 설정된 혈액 연출 태그 반환
-	FGameplayTag GetBloodImpactCueTag() const
-	{
-		return BloodImpactCueTag;
-	}
+	// 공격 방식과 피격 대상의 혈액 종류를 조합한 Cue 선택
+	FGameplayTag GetImpactCueTag(ETBImpactType ImpactType) const;
 	
 	// 공격 확정 시 강화 소비 ----------------------
 	
@@ -165,9 +166,13 @@ protected:
 	// 모든 캐릭터에서 공유하는 피격 데칼 제거 구현
 	virtual void ClearHitImpactDecals_Implementation() override;
 
-	// 캐릭터 BP에서 지정할 혈액 피격 연출 태그
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GAS|GameplayCue", meta = (Categories = "GameplayCue"))
-	FGameplayTag BloodImpactCueTag;
+	// 공격 방식과 독립적으로 캐릭터 BP에서 지정하는 혈액 종류
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Impact")
+	ETBImpactBloodType ImpactBloodType = ETBImpactBloodType::Red;
+
+	// 이전 캐릭터 BP의 혈액 Cue 설정 마이그레이션
+	UPROPERTY()
+	FGameplayTag BloodImpactCueTag_DEPRECATED;
 
 	// 공통 전투 및 UI 컴포넌트 ----------------------
 

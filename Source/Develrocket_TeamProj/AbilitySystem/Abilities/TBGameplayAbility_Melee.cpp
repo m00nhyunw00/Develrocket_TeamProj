@@ -1,6 +1,7 @@
 ﻿#include "AbilitySystem/Abilities/TBGameplayAbility_Melee.h"
 
 #include "AbilitySystemComponent.h"
+#include "AbilitySystem/GameplayCues/TBImpactFunctionLibrary.h"
 #include "Character/TBCharacterBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TBMeleeTraceComponent.h"
@@ -86,7 +87,7 @@ void UTBGameplayAbility_Melee::ActivateAbility(
 
         // 트레이스에서 검출한 타격 결과 구독
         HitDelegateHandle =
-            Trace->OnHit.AddUObject(this, &ThisClass::HandleMeleeHit);
+            Trace->OnImpact.AddUObject(this, &ThisClass::HandleMeleeHit);
     }
 
     // 부모 Attack의 피해량 확정 및 Action의 몽타주 재생
@@ -110,8 +111,9 @@ void UTBGameplayAbility_Melee::ActivateAbility(
     }
 }
 
-void UTBGameplayAbility_Melee::HandleMeleeHit(const FHitResult& HitResult)
+void UTBGameplayAbility_Melee::HandleMeleeHit(const FTBMeleeHitData& Impact)
 {
+    const FHitResult& HitResult = Impact.HitResult;
     // 서버 권한·공격자 상태·허용 대상·피해량 검증
     if (!IsAllowedAttackHit(HitResult))
     {
@@ -122,7 +124,12 @@ void UTBGameplayAbility_Melee::HandleMeleeHit(const FHitResult& HitResult)
         Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
 
     // 이번 어빌리티 실행에서 확정한 피해량 전달
-    Attacker->ApplyMeleeDamage(HitResult, CurrentAttackDamage);
+    const bool bApplied = Attacker->ApplyMeleeDamage(HitResult, CurrentAttackDamage);
+    if (bApplied && bUseSlashImpact)
+    {
+        // 피해가 거부된 대상에는 혈흔을 생성하지 않음
+        TBImpact::ExecuteSlash(Attacker, HitResult, Impact.SlashDirection);
+    }
 }
 
 void UTBGameplayAbility_Melee::EndAbility(
@@ -135,7 +142,7 @@ void UTBGameplayAbility_Melee::EndAbility(
     if (UTBMeleeTraceComponent* Trace = ActiveTrace.Get())
     {
         // 타격 결과 구독 해제
-        Trace->OnHit.Remove(HitDelegateHandle);
+        Trace->OnImpact.Remove(HitDelegateHandle);
 
         // 판정 중단 및 공격 준비 상태 정리
         Trace->FinishAttack();

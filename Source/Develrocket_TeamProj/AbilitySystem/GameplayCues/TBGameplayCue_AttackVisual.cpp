@@ -1,4 +1,4 @@
-﻿#include "AbilitySystem/GameplayCues/TBGameplayCue_AttackVisual.h"
+#include "AbilitySystem/GameplayCues/TBGameplayCue_AttackVisual.h"
 
 #include "Character/Player/TBPlayer.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -10,17 +10,104 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "TimerManager.h"
+#include "Serialization/CustomVersion.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTBAttackVisual, Log, All);
 
 namespace
 {
 	const FName EmittingVisualTag(TEXT("TB.AttackVisual.Emitting"));
+	const FGuid AttackVisualSettingsVersionGuid(0xB3EEA816, 0x99D54CDF, 0xB36240E1, 0x725B8534);
+	constexpr int32 GroupedSettingsVersion = 1;
+	FCustomVersionRegistration AttackVisualSettingsVersionRegistration(AttackVisualSettingsVersionGuid, GroupedSettingsVersion, TEXT("TBAttackVisualSettings"));
 
 	ATBPlayer* ResolveVisualPlayer(AActor* MyTarget, const FGameplayCueParameters& Parameters)
 	{
 		ATBPlayer* Player = Cast<ATBPlayer>(Parameters.EffectCauser.Get());
 		return IsValid(Player) ? Player : Cast<ATBPlayer>(MyTarget);
+	}
+}
+
+FTBAttackAttachedVisualSettings* FTBAttackVisualSettings::GetAttachmentSettings()
+{
+	if (VisualType == ETBAttackVisualType::Firearm)
+	{
+		return &Firearm.WeaponEffect;
+	}
+	return VisualType == ETBAttackVisualType::BladeTrail ? &BladeTrail.Attachment : nullptr;
+}
+
+const FTBAttackAttachedVisualSettings* FTBAttackVisualSettings::GetAttachmentSettings() const
+{
+	if (VisualType == ETBAttackVisualType::Firearm)
+	{
+		return &Firearm.WeaponEffect;
+	}
+	return VisualType == ETBAttackVisualType::BladeTrail ? &BladeTrail.Attachment : nullptr;
+}
+
+bool FTBAttackVisualSettings::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(AttackVisualSettingsVersionGuid);
+	return false;
+}
+
+bool FTBAttackVisualSettings::ShouldMigrateLegacySettings(const FArchive& Ar)
+{
+	// BP 재컴파일·복제·Undo의 메모리 직렬화에서 현재 설정을 덮어쓰지 않음
+	return Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting()
+		&& Ar.CustomVer(AttackVisualSettingsVersionGuid) < GroupedSettingsVersion;
+}
+
+void FTBAttackVisualSettings::PostSerialize(const FArchive& Ar)
+{
+	if (!ShouldMigrateLegacySettings(Ar))
+	{
+		return;
+	}
+
+	FTBAttackAttachedVisualSettings Attachment;
+	Attachment.NormalSystem = NormalSystem_DEPRECATED;
+	Attachment.SocketName = SocketName_DEPRECATED;
+	Attachment.LocationOffset = LocationOffset_DEPRECATED;
+	Attachment.RotationOffset = RotationOffset_DEPRECATED;
+	Attachment.EffectScale = EffectScale_DEPRECATED;
+	Attachment.bAttachToCharacterRoot = bAttachToCharacterRoot_DEPRECATED;
+	Attachment.TrailFadeOutDuration = TrailFadeOutDuration_DEPRECATED;
+	Firearm.WeaponEffect = Attachment;
+	BladeTrail.Attachment = Attachment;
+
+	Firearm.TrailSystem = TrailSystem_DEPRECATED;
+	Firearm.MuzzleImpactSystem = MuzzleImpactSystem_DEPRECATED;
+	Firearm.MuzzleImpactScale = MuzzleImpactScale_DEPRECATED;
+	Firearm.MuzzleImpactDuration = MuzzleImpactDuration_DEPRECATED;
+	Firearm.FirstPersonMuzzleImpactDuration = FirstPersonMuzzleImpactDuration_DEPRECATED;
+	Firearm.MuzzleSocketName = MuzzleSocketName_DEPRECATED;
+	BladeTrail.TrailEndSocketName = TrailEndSocketName_DEPRECATED;
+	BladeTrail.TrailSegments = TrailSegments_DEPRECATED;
+	BladeTrail.TrailMeshParameterName = TrailMeshParameterName_DEPRECATED;
+	BodyAfterimage.Material = AfterimageMaterial_DEPRECATED;
+	BodyAfterimage.SnapshotLifetime = SnapshotLifetime_DEPRECATED;
+	BodyAfterimage.SnapshotInterval = SnapshotInterval_DEPRECATED;
+	BodyAfterimage.Opacity = AfterimageOpacity_DEPRECATED;
+
+	// 기존 재생 우선순위를 유지하면서 해당 종류만 편집 화면에 표시
+	if (AfterimageMaterial_DEPRECATED != nullptr)
+	{
+		VisualType = ETBAttackVisualType::BodyAfterimage;
+	}
+	else if (TrailSystem_DEPRECATED != nullptr || MuzzleImpactSystem_DEPRECATED != nullptr)
+	{
+		VisualType = ETBAttackVisualType::Firearm;
+	}
+	else if (!TrailSegments_DEPRECATED.IsEmpty() || !TrailEndSocketName_DEPRECATED.IsNone())
+	{
+		VisualType = ETBAttackVisualType::BladeTrail;
+	}
+	else
+	{
+		// 단일 소켓 부착 연출도 총격의 WeaponEffect에서 재생 가능
+		VisualType = ETBAttackVisualType::Firearm;
 	}
 }
 
@@ -53,7 +140,7 @@ bool UTBGameplayCue_AttackVisual::OnExecute_Implementation(AActor* MyTarget, con
 		return false;
 	}
 
-	if (IsValid(Settings.AfterimageMaterial.Get()))
+	if (Settings.VisualType == ETBAttackVisualType::BodyAfterimage)
 	{
 		return SpawnBodyAfterimage(Player, Settings);
 	}
@@ -62,7 +149,12 @@ bool UTBGameplayCue_AttackVisual::OnExecute_Implementation(AActor* MyTarget, con
 		return false;
 	}
 
-	USceneComponent* AttachComponent = Settings.bAttachToCharacterRoot ? Player->GetRootComponent() : Mesh;
+	const FTBAttackAttachedVisualSettings* Attachment = Settings.GetAttachmentSettings();
+	if (!Attachment)
+	{
+		return false;
+	}
+	USceneComponent* AttachComponent = Attachment->bAttachToCharacterRoot ? Player->GetRootComponent() : Mesh;
 	const bool bAttachedSpawned = SpawnAttachedVisual(World, AttachComponent, Settings);
 	const bool bBeamSpawned = SpawnBeam(World, Mesh, Parameters.Location, bFirstPerson, Settings);
 	const bool bMuzzleSpawned = SpawnMuzzle(World, Mesh, bFirstPerson, Settings);
@@ -99,12 +191,17 @@ bool UTBGameplayCue_AttackVisual::OnActive_Implementation(AActor* MyTarget, cons
 		}
 	}
 
-	if (IsValid(Settings.AfterimageMaterial.Get()))
+	if (Settings.VisualType == ETBAttackVisualType::BodyAfterimage)
 	{
 		return SpawnBodyAfterimage(Player, Settings, ActiveCueTag);
 	}
 
-	USceneComponent* AttachComponent = Settings.bAttachToCharacterRoot ? Player->GetRootComponent()
+	const FTBAttackAttachedVisualSettings* Attachment = Settings.GetAttachmentSettings();
+	if (!Attachment)
+	{
+		return false;
+	}
+	USceneComponent* AttachComponent = Attachment->bAttachToCharacterRoot ? Player->GetRootComponent()
 		: (Player->IsLocallyControlled() ? Player->GetFirstPersonMesh() : Player->GetMesh());
 	return SpawnAttachedVisual(Player->GetWorld(), AttachComponent, Settings, ActiveCueTag);
 }
@@ -128,12 +225,22 @@ bool UTBGameplayCue_AttackVisual::OnRemove_Implementation(AActor* MyTarget, cons
 		}
 	}
 
+	const FTBAttackAttachedVisualSettings* Attachment = Settings.GetAttachmentSettings();
 	TInlineComponentArray<UNiagaraComponent*> Components(Player);
 	for (UNiagaraComponent* Component : Components)
 	{
-		if (IsValid(Component) && Component->ComponentHasTag(ActiveCueTag))
+		if (Attachment && IsValid(Component) && Component->ComponentHasTag(ActiveCueTag))
 		{
-			StopAttachedVisual(Component, Settings.TrailFadeOutDuration, Settings.bAttachToCharacterRoot);
+			if (Settings.VisualType == ETBAttackVisualType::BladeTrail)
+			{
+				// 어빌리티 종료 시 잔여 입자의 소켓 추적까지 제거하여 다음 공격으로 이어지는 트레일 방지
+				// 이미 타이머로 방출을 멈춘 컴포넌트도 함께 정리
+				Component->DestroyComponent();
+			}
+			else
+			{
+				StopAttachedVisual(Component, Attachment->TrailFadeOutDuration, Attachment->bAttachToCharacterRoot);
+			}
 		}
 	}
 	return true;
@@ -157,7 +264,7 @@ bool UTBGameplayCue_AttackVisual::ResolveSettings(const FGameplayCueParameters& 
 
 bool UTBGameplayCue_AttackVisual::SpawnBodyAfterimage(ATBPlayer* Player, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const
 {
-	if (!IsValid(Player) || !Player->GetWorld() || !IsValid(Player->GetMesh()) || !IsValid(Settings.AfterimageMaterial.Get()))
+	if (!IsValid(Player) || !Player->GetWorld() || !IsValid(Player->GetMesh()) || !IsValid(Settings.BodyAfterimage.Material.Get()))
 	{
 		return false;
 	}
@@ -172,7 +279,7 @@ bool UTBGameplayCue_AttackVisual::SpawnBodyAfterimage(ATBPlayer* Player, const F
 		Afterimage->ComponentTags.Add(ActiveCueTag);
 	}
 	Afterimage->RegisterComponent();
-	if (!Afterimage->Start(Player->GetMesh(), Settings.AfterimageMaterial.Get(), Settings.EffectDuration, Settings.SnapshotLifetime, Settings.SnapshotInterval, Settings.AfterimageOpacity))
+	if (!Afterimage->Start(Player->GetMesh(), Settings.BodyAfterimage.Material.Get(), Settings.EffectDuration, Settings.BodyAfterimage.SnapshotLifetime, Settings.BodyAfterimage.SnapshotInterval, Settings.BodyAfterimage.Opacity))
 	{
 		Afterimage->DestroyComponent();
 		return false;
@@ -182,14 +289,20 @@ bool UTBGameplayCue_AttackVisual::SpawnBodyAfterimage(ATBPlayer* Player, const F
 
 bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USceneComponent* AttachComponent, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const
 {
-	// 몸 트레일은 한 번만 재생하고, 기존 BP의 단일 소켓 설정은 그대로 유지
-	if (Settings.bAttachToCharacterRoot || Settings.TrailSegments.IsEmpty())
+	const FTBAttackAttachedVisualSettings* Attachment = Settings.GetAttachmentSettings();
+	if (!Attachment)
+	{
+		return false;
+	}
+
+	// 총 부착 연출과 루트 부착은 한 번만 재생, 검은 소켓 쌍별 재생
+	if (Settings.VisualType != ETBAttackVisualType::BladeTrail || Attachment->bAttachToCharacterRoot || Settings.BladeTrail.TrailSegments.IsEmpty())
 	{
 		return SpawnAttachedVisualSegment(World, AttachComponent, Settings, ActiveCueTag);
 	}
 
 	bool bAnySpawned = false;
-	for (const FTBAttackTrailSegment& Segment : Settings.TrailSegments)
+	for (const FTBAttackTrailSegment& Segment : Settings.BladeTrail.TrailSegments)
 	{
 		if (Segment.StartSocket.IsNone() || Segment.EndSocket.IsNone())
 		{
@@ -198,8 +311,8 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USceneCompo
 		}
 
 		FTBAttackVisualSettings SegmentSettings = Settings;
-		SegmentSettings.SocketName = Segment.StartSocket;
-		SegmentSettings.TrailEndSocketName = Segment.EndSocket;
+		SegmentSettings.BladeTrail.Attachment.SocketName = Segment.StartSocket;
+		SegmentSettings.BladeTrail.TrailEndSocketName = Segment.EndSocket;
 
 		// 앞 구간의 성공 여부와 무관하게 모든 검의 트레일 생성
 		const bool bSpawned = SpawnAttachedVisualSegment(World, AttachComponent, SegmentSettings, ActiveCueTag);
@@ -210,11 +323,17 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USceneCompo
 
 bool UTBGameplayCue_AttackVisual::SpawnAttachedVisualSegment(UWorld* World, USceneComponent* AttachComponent, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const
 {
-	UNiagaraSystem* System = Settings.NormalSystem.Get();
+	const FTBAttackAttachedVisualSettings* Attachment = Settings.GetAttachmentSettings();
+	if (!Attachment)
+	{
+		return false;
+	}
+	UNiagaraSystem* System = Attachment->NormalSystem.Get();
 	USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(AttachComponent);
 
-	const FName AttachSocketName = Settings.SocketName.IsNone() ? Settings.TrailEndSocketName : Settings.SocketName;
-	const bool bUseSocketTrail = !Settings.SocketName.IsNone() && !Settings.TrailEndSocketName.IsNone();
+	const FName TrailEndSocketName = Settings.VisualType == ETBAttackVisualType::BladeTrail ? Settings.BladeTrail.TrailEndSocketName : NAME_None;
+	const FName AttachSocketName = Attachment->SocketName.IsNone() ? TrailEndSocketName : Attachment->SocketName;
+	const bool bUseSocketTrail = !Attachment->SocketName.IsNone() && !TrailEndSocketName.IsNone();
 
 	if (!World || !IsValid(AttachComponent) || !IsValid(System)
 		|| !FMath::IsFinite(Settings.EffectDuration) || Settings.EffectDuration <= 0.0f
@@ -224,8 +343,8 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisualSegment(UWorld* World, USce
 	}
 
 	// Skeletal Mesh DI의 Filtered Sockets는 실제 소켓을 사용
-	if (bUseSocketTrail && (!Mesh || Settings.TrailMeshParameterName.IsNone()
-		|| !Mesh->GetSocketByName(Settings.SocketName) || !Mesh->GetSocketByName(Settings.TrailEndSocketName)))
+	if (bUseSocketTrail && (!Mesh || Settings.BladeTrail.TrailMeshParameterName.IsNone()
+		|| !Mesh->GetSocketByName(Attachment->SocketName) || !Mesh->GetSocketByName(TrailEndSocketName)))
 	{
 		UE_LOG(LogTBAttackVisual, Warning,
 			TEXT("%s: Socket trail requires two sockets on %s and a Niagara Skeletal Mesh user parameter."),
@@ -236,7 +355,7 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisualSegment(UWorld* World, USce
 	UNiagaraComponent* Particle =
 		UNiagaraFunctionLibrary::SpawnSystemAttached(
 			System, AttachComponent, AttachSocketName,
-			Settings.LocationOffset, Settings.RotationOffset,
+			Attachment->LocationOffset, Attachment->RotationOffset,
 			EAttachLocation::KeepRelativeOffset,
 			true, false, ENCPoolMethod::None, false);
 
@@ -245,11 +364,11 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisualSegment(UWorld* World, USce
 		return false;
 	}
 
-	Particle->SetRelativeScale3D(Settings.EffectScale);
+	Particle->SetRelativeScale3D(Attachment->EffectScale);
 
 	if (bUseSocketTrail)
 	{
-		const FString ParameterName = Settings.TrailMeshParameterName.ToString();
+		const FString ParameterName = Settings.BladeTrail.TrailMeshParameterName.ToString();
 		UNiagaraDataInterfaceSkeletalMesh* TrailMeshInterface =
 			UNiagaraFunctionLibrary::GetSkeletalMeshDataInterface(Particle, ParameterName);
 		if (!TrailMeshInterface)
@@ -266,7 +385,7 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisualSegment(UWorld* World, USce
 		TrailMeshInterface->MeshUserParameter.Parameter = FNiagaraVariable();
 		TrailMeshInterface->bRequireCurrentFrameData = true;
 		TrailMeshInterface->SetSourceComponentFromBlueprints(Mesh);
-		TrailMeshInterface->SetFilteredSocketsFromBlueprints({ Settings.SocketName, Settings.TrailEndSocketName });
+		TrailMeshInterface->SetFilteredSocketsFromBlueprints({ Attachment->SocketName, TrailEndSocketName });
 	}
 
 	Particle->ComponentTags.Add(EmittingVisualTag);
@@ -284,7 +403,7 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisualSegment(UWorld* World, USce
 		CleanupTimer,
 		FTimerDelegate::CreateWeakLambda(
 			Particle,
-			[Particle, FadeOutDuration = Settings.TrailFadeOutDuration, bDetach = Settings.bAttachToCharacterRoot]()
+			[Particle, FadeOutDuration = Attachment->TrailFadeOutDuration, bDetach = Attachment->bAttachToCharacterRoot]()
 			{
 				StopAttachedVisual(Particle, FadeOutDuration, bDetach);
 			}),
@@ -326,21 +445,21 @@ void UTBGameplayCue_AttackVisual::StopAttachedVisual(UNiagaraComponent* Particle
 
 bool UTBGameplayCue_AttackVisual::SpawnBeam(UWorld* World, USkeletalMeshComponent* Mesh, const FVector& TrailEnd, bool bFirstPerson, const FTBAttackVisualSettings& Settings) const
 {
-	UNiagaraSystem* System = Settings.TrailSystem.Get();
-	if (!IsValid(System))
+	UNiagaraSystem* System = Settings.Firearm.TrailSystem.Get();
+	if (Settings.VisualType != ETBAttackVisualType::Firearm || !IsValid(System))
 	{
 		return false;
 	}
 
-	if (!Mesh->DoesSocketExist(Settings.MuzzleSocketName))
+	if (!Mesh->DoesSocketExist(Settings.Firearm.MuzzleSocketName))
 	{
 		UE_LOG(LogTBAttackVisual, Warning,
 			TEXT("%s: 총구 소켓 %s를 찾지 못했습니다."),
-			*GetNameSafe(Mesh), *Settings.MuzzleSocketName.ToString());
+			*GetNameSafe(Mesh), *Settings.Firearm.MuzzleSocketName.ToString());
 		return false;
 	}
 
-	const FVector TrailStart = Mesh->GetSocketLocation(Settings.MuzzleSocketName);
+	const FVector TrailStart = Mesh->GetSocketLocation(Settings.Firearm.MuzzleSocketName);
 	const FVector TrailDirection = TrailEnd - TrailStart;
 	if (TrailDirection.IsNearlyZero())
 	{
@@ -352,7 +471,7 @@ bool UTBGameplayCue_AttackVisual::SpawnBeam(UWorld* World, USkeletalMeshComponen
 	{
 		// 본인 화면에서는 1인칭 총구 소켓에 부착하여 이동 추적
 		TrailComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(
-			System, Mesh, Settings.MuzzleSocketName, FVector::ZeroVector, FRotator::ZeroRotator,
+			System, Mesh, Settings.Firearm.MuzzleSocketName, FVector::ZeroVector, FRotator::ZeroRotator,
 			EAttachLocation::SnapToTarget, true, false, ENCPoolMethod::None, false);
 	}
 	else
@@ -376,23 +495,23 @@ bool UTBGameplayCue_AttackVisual::SpawnBeam(UWorld* World, USkeletalMeshComponen
 
 bool UTBGameplayCue_AttackVisual::SpawnMuzzle(UWorld* World, USkeletalMeshComponent* Mesh, bool bFirstPerson, const FTBAttackVisualSettings& Settings) const
 {
-	UNiagaraSystem* System = Settings.MuzzleImpactSystem.Get();
-	const float Duration = bFirstPerson ? Settings.FirstPersonMuzzleImpactDuration : Settings.MuzzleImpactDuration;
-	if (!IsValid(System) || !Mesh->DoesSocketExist(Settings.MuzzleSocketName)
+	UNiagaraSystem* System = Settings.Firearm.MuzzleImpactSystem.Get();
+	const float Duration = bFirstPerson ? Settings.Firearm.FirstPersonMuzzleImpactDuration : Settings.Firearm.MuzzleImpactDuration;
+	if (Settings.VisualType != ETBAttackVisualType::Firearm || !IsValid(System) || !Mesh->DoesSocketExist(Settings.Firearm.MuzzleSocketName)
 		|| !FMath::IsFinite(Duration) || Duration <= 0.0f)
 	{
 		return false;
 	}
 
 	UNiagaraComponent* MuzzleComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(
-		System, Mesh, Settings.MuzzleSocketName, FVector::ZeroVector, FRotator::ZeroRotator,
+		System, Mesh, Settings.Firearm.MuzzleSocketName, FVector::ZeroVector, FRotator::ZeroRotator,
 		EAttachLocation::SnapToTarget, true, false, ENCPoolMethod::None, false);
 	if (!IsValid(MuzzleComponent))
 	{
 		return false;
 	}
 
-	MuzzleComponent->SetRelativeScale3D(Settings.MuzzleImpactScale);
+	MuzzleComponent->SetRelativeScale3D(Settings.Firearm.MuzzleImpactScale);
 	MuzzleComponent->Activate(true);
 
 	// 방출 종료 후 남은 파티클의 수명이 끝나면 자동 정리

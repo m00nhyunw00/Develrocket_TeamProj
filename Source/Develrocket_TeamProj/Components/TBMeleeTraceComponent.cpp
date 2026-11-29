@@ -51,7 +51,7 @@ bool UTBMeleeTraceComponent::PrepareAttack(UPrimitiveComponent* InMesh)
 
 void UTBMeleeTraceComponent::StartTrace()
 {
-    if (!bAttackPrepared || bTracing || !TraceMesh.IsValid() || !OnHit.IsBound())
+    if (!bAttackPrepared || bTracing || !TraceMesh.IsValid() || (!OnHit.IsBound() && !OnImpact.IsBound()))
     {
         return;
     }
@@ -150,32 +150,45 @@ void UTBMeleeTraceComponent::TraceCurrentPose()
         constexpr int32 MaxStepsPerSegment = 32;
         const int32 Steps = FMath::CeilToInt(FMath::Clamp(Travel / Spacing, 1.0, static_cast<double>(MaxStepsPerSegment)));
 
-        for (int32 Step = 1; Step < Steps; ++Step)
+        FSegmentPose PreviousStep = Previous;
+        for (int32 Step = 1; Step <= Steps; ++Step)
         {
             const double Alpha = static_cast<double>(Step) / Steps;
             const FVector Start = FMath::Lerp(Previous.Start, Current.Start, Alpha);
             const FVector Direction = FQuat::Slerp(FQuat::Identity, Swing, Alpha).RotateVector(PreviousDirection);
             const FVector End = Start + Direction * FMath::Lerp(PreviousLength, CurrentLength, Alpha);
 
-            if (!SweepSegment(OwnerActor, Start, End, Radius, IgnoredActors, Hits, CurrentRevision))
+            const FSegmentPose CurrentStep = Step == Steps ? Current : FSegmentPose{Start, End};
+
+            if (!SweepSegment(OwnerActor, PreviousStep, CurrentStep, Index, Radius, IgnoredActors, Hits, CurrentRevision))
             {
                 return;
             }
-        }
-
-        if (!SweepSegment(OwnerActor, Current.Start, Current.End, Radius, IgnoredActors, Hits, CurrentRevision))
-        {
-            return;
+            PreviousStep = CurrentStep;
         }
     }
 }
 
-bool UTBMeleeTraceComponent::SweepSegment(AActor* OwnerActor, const FVector& Start, const FVector& End, float Radius,
+FVector UTBMeleeTraceComponent::CalculateSlashDirection(const FVector& ImpactPoint, const FVector& PreviousStart, const FVector& PreviousEnd, const FVector& CurrentStart, const FVector& CurrentEnd)
+{
+    const FVector Blade = CurrentEnd - CurrentStart;
+    const double LengthSquared = Blade.SizeSquared();
+    const double ContactAlpha = LengthSquared > UE_SMALL_NUMBER
+        ? FMath::Clamp(FVector::DotProduct(ImpactPoint - CurrentStart, Blade) / LengthSquared, 0.0, 1.0) : 0.5;
+    const FVector CurrentContact = FMath::Lerp(CurrentStart, CurrentEnd, ContactAlpha);
+    const FVector PreviousContact = FMath::Lerp(PreviousStart, PreviousEnd, ContactAlpha);
+
+    // 최초 포즈나 정지 구간에서는 검의 길이 방향을 결정적인 대체값으로 사용
+    const FVector Fallback = Blade.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+    return (CurrentContact - PreviousContact).GetSafeNormal(UE_SMALL_NUMBER, Fallback);
+}
+
+bool UTBMeleeTraceComponent::SweepSegment(AActor* OwnerActor, const FSegmentPose& Previous, const FSegmentPose& Current, int32 SegmentIndex, float Radius,
     const TArray<AActor*>& IgnoredActors, TArray<FHitResult>& Hits, uint32 CurrentRevision)
 {
     constexpr ECollisionChannel MeleeTraceChannel = ECC_GameTraceChannel3;
     UKismetSystemLibrary::SphereTraceMulti(
-        OwnerActor, Start, End, Radius, UEngineTypes::ConvertToTraceType(MeleeTraceChannel),
+        OwnerActor, Current.Start, Current.End, Radius, UEngineTypes::ConvertToTraceType(MeleeTraceChannel),
         false, IgnoredActors, DrawDebugType, Hits, true);
 
     for (const FHitResult& Hit : Hits)
@@ -188,7 +201,19 @@ bool UTBMeleeTraceComponent::SweepSegment(AActor* OwnerActor, const FVector& Sta
         }
 
         HitActors.Add(TargetKey);
+
+        FTBMeleeHitData Impact;
+        Impact.HitResult = Hit;
+        Impact.SegmentIndex = SegmentIndex;
+        Impact.SlashDirection = CalculateSlashDirection(Hit.ImpactPoint, Previous.Start, Previous.End, Current.Start, Current.End);
+
         OnHit.Broadcast(Hit);
+        if (!bTracing || TraceRevision != CurrentRevision)
+        {
+            return false;
+        }
+
+        OnImpact.Broadcast(Impact);
         if (!bTracing || TraceRevision != CurrentRevision)
         {
             return false;

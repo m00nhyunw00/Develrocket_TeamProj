@@ -149,7 +149,21 @@ void UTBGameplayAbility_Attack::OnActionCommitted()
 
         FScopedPredictionWindow CuePredictionWindow(ASC, FPredictionKey(), false);
 
-        ASC->ExecuteGameplayCue(AttackVisualCueTag, Parameters);
+        if (ShouldKeepAttackVisualUntilAbilityEnd())
+        {
+            // GAS가 이번 어빌리티에 등록한 Cue를 정상 종료·취소 시 제거
+            K2_AddGameplayCueWithParams(AttackVisualCueTag, Parameters, true);
+
+            // OnActive 처리 중 취소되어 등록보다 종료가 먼저 완료된 경우 정리
+            if (!IsActive())
+            {
+                K2_RemoveGameplayCue(AttackVisualCueTag);
+            }
+        }
+        else
+        {
+            ASC->ExecuteGameplayCue(AttackVisualCueTag, Parameters);
+        }
     }
 }
 
