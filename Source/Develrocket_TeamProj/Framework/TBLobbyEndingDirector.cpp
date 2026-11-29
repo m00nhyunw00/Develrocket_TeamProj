@@ -22,6 +22,8 @@
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "LevelSequence.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
 #include "MovieScene.h"
@@ -434,7 +436,7 @@ void ATBLobbyEndingDirector::UpdateDrainAlign(float DeltaSeconds)
 	}
 
 	// 입 위치 = 머리 본 + NPC 정면 기준 오프셋 (NPC 정면은 메시 Yaw + 보정값)
-	const FRotator NPCFacing(0.0f, NPCMesh->GetComponentRotation().Yaw + NPCMeshForwardYawOffset, 0.0f);
+	const FRotator NPCFacing(0.0f, NPCMesh->GetComponentRotation().Yaw + GetNPCFacingYawOffset(), 0.0f);
 	const FVector Mouth = NPCMesh->GetBoneLocation(NPCHeadBone) + NPCFacing.RotateVector(NPCMouthOffset);
 	const FVector Neck = WinnerMesh->GetBoneLocation(NeckBone);
 
@@ -478,7 +480,7 @@ void ATBLobbyEndingDirector::UpdateNPCTurn(float DeltaSeconds, double SequenceTi
 	}
 
 	// 메시가 지금 바라보는 방향과 1등 방향의 차이만큼 액터를 회전 (메시 정면 축은 NPCMeshForwardYawOffset로 보정)
-	const float MeshFacingYaw = NPCMesh->GetComponentRotation().Yaw + NPCMeshForwardYawOffset;
+	const float MeshFacingYaw = NPCMesh->GetComponentRotation().Yaw + GetNPCFacingYawOffset();
 	const float DeltaYaw = FMath::FindDeltaAngleDegrees(MeshFacingYaw, ToTarget.Rotation().Yaw);
 	const float Step = FMath::Clamp(DeltaYaw, -NPCTurnSpeed * DeltaSeconds, NPCTurnSpeed * DeltaSeconds);
 	if (!FMath::IsNearlyZero(Step, 0.01f))
@@ -553,10 +555,31 @@ void ATBLobbyEndingDirector::RunCue(const FTBEndingCue& Cue)
 	// → 애니메이션을 직접 재생하고 끝나면 원래 대기 애니로 복귀
 	if (Cue.NPCMontage && LoreNPC)
 	{
+		// 흡혈 애니는 대기 자세와 정면이 반대라 재생하는 동안 액터를 돌려 같은 방향을 보게 함 (끝나면 RestoreCinematicAnim에서 복귀)
+		SetNPCCueAnimRotated(true);
 		PlayCinematicAnim(LoreNPC->FindComponentByClass<USkeletalMeshComponent>(), Cue.NPCMontage, true);
 	}
 
 	PlayWinnerAction(Cue.WinnerAction);
+
+	// 물어뜯는 순간 1등 목에서 피가 터지도록 목 본에 붙여 재생 (각 화면에서 로컬로)
+	if (!Cue.WinnerBloodEffects.IsEmpty())
+	{
+		ATBPlayer* Winner = WinnerPawn.Get();
+		USkeletalMeshComponent* WinnerMesh = Winner ? Winner->GetMesh() : nullptr;
+		if (WinnerMesh)
+		{
+			const FName Bone = WinnerMesh->GetBoneIndex(WinnerBloodBone) != INDEX_NONE ? WinnerBloodBone : NAME_None;
+			for (UNiagaraSystem* Effect : Cue.WinnerBloodEffects)
+			{
+				if (Effect)
+				{
+					UNiagaraFunctionLibrary::SpawnSystemAttached(Effect, WinnerMesh, Bone, FVector::ZeroVector, FRotator::ZeroRotator,
+						EAttachLocation::SnapToTarget, true);
+				}
+			}
+		}
+	}
 }
 
 void ATBLobbyEndingDirector::PlayCinematicAnim(USkeletalMeshComponent* Mesh, const UAnimMontage* Montage, bool bRestoreWhenDone)
@@ -621,8 +644,24 @@ void ATBLobbyEndingDirector::RestoreCinematicAnim(USkeletalMeshComponent* Mesh)
 		{
 			Mesh->PlayAnimation(Previous, Restore.bPreviousLooping);
 		}
+
+		// LoreNPC가 대기 애니로 돌아오면 돌려 두었던 회전도 되돌림
+		if (LoreNPC && Mesh->GetOwner() == LoreNPC)
+		{
+			SetNPCCueAnimRotated(false);
+		}
 	}
 	CinematicAnimRestores.RemoveAtSwap(Index);
+}
+
+void ATBLobbyEndingDirector::SetNPCCueAnimRotated(bool bRotated)
+{
+	if (!LoreNPC || bNPCCueAnimRotated == bRotated || FMath::IsNearlyZero(NPCCueAnimYawOffset))
+	{
+		return;
+	}
+	bNPCCueAnimRotated = bRotated;
+	LoreNPC->AddActorWorldRotation(FRotator(0.0f, bRotated ? NPCCueAnimYawOffset : -NPCCueAnimYawOffset, 0.0f));
 }
 
 void ATBLobbyEndingDirector::RestoreCinematicAnims()
@@ -830,6 +869,7 @@ void ATBLobbyEndingDirector::StopLocalPlayback()
 		LoreNPC->SetActorRotation(NPCOriginalRotation);
 		bNPCRotationSaved = false;
 	}
+	bNPCCueAnimRotated = false;
 
 	// Stop 시 카메라·이동/시점 입력이 원래대로 복구
 	if (SequencePlayer)
