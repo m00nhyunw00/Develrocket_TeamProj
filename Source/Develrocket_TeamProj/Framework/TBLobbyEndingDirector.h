@@ -148,6 +148,30 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Ending|LoreNPC", meta = (Units = "deg"))
 	float NPCMeshForwardYawOffset = -90.0f;
 
+	// 흡혈 정렬 ----------------------
+	// LoreNPC(약 2m)와 1등의 키가 달라 애니만으로는 입과 목이 맞지 않음
+	// → 흡혈하는 동안 1등을 움직여(필요하면 들어 올려) 1등 목을 LoreNPC 입 위치에 붙임
+
+	// LoreNPC 머리 본 (BoundedWidow = Biped 이름)
+	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align")
+	FName NPCHeadBone = TEXT("Head");
+
+	// 머리 본 기준 입 위치 (X = NPC 정면, Y = NPC 오른쪽, Z = 위, cm)
+	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align")
+	FVector NPCMouthOffset = FVector(10.0f, 0.0f, -6.0f);
+
+	// 1등 목 본 (앞에서부터 찾음)
+	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align")
+	TArray<FName> WinnerNeckBones = { TEXT("neck_02"), TEXT("neck_01"), TEXT("head") };
+
+	// 1등이 입 위치를 따라가는 속도 (클수록 바로 붙음)
+	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align", meta = (ClampMin = "0.1"))
+	float DrainAlignSpeed = 7.0f;
+
+	// 쓰러질 때 원래 높이로 내려오는 속도
+	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align", meta = (ClampMin = "0.1"))
+	float DrainReleaseSpeed = 5.0f;
+
 	// 끝난 뒤 재시작 ----------------------
 
 	// 시퀀스가 끝나기 이 시간 전(화면이 완전히 검을 때) 서버가 모든 플레이어를 PlayerStart에 다시 스폰
@@ -161,6 +185,10 @@ protected:
 private:
 	void RespawnAllPlayers();   // [서버]
 	void UpdateNPCTurn(float DeltaSeconds, double SequenceTime);
+	void StartDrainAlign();
+	void ReleaseDrainAlign();
+	void UpdateDrainAlign(float DeltaSeconds);
+	void RestoreWinnerMovement();
 	void EnsureDialogueWidget();
 	// [서버] ----------------------
 
@@ -206,6 +234,12 @@ private:
 	FTimerHandle WaitTimeoutHandle;
 	FTimerHandle StartPollHandle;   // 인원·1등 폰이 준비될 때까지 주기적으로 확인
 	FTimerHandle RespawnHandle;
+
+	// 흡혈 정렬 상태 (로컬)
+	enum class EDrainAlignState : uint8 { None, Attached, Releasing };
+	EDrainAlignState DrainAlignState = EDrainAlignState::None;
+	FVector WinnerGroundLocation = FVector::ZeroVector;   // 들어 올리기 전 위치
+	bool bWinnerMovementDisabled = false;
 
 	// LoreNPC 원래 회전 (컷신이 끝나면 복구)
 	bool bNPCRotationSaved = false;

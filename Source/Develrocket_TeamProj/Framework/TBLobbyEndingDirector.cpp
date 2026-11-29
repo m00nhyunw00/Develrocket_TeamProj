@@ -69,7 +69,7 @@ ATBLobbyEndingDirector::ATBLobbyEndingDirector()
 	// 기본 시간표 (LS_LobbyEnding 기준). 에디터에서 시간·대사·몽타주 수정 가능
 	Cues =
 	{
-		MakeCue(5.5f, TEXT("가장 많은 피를 모아오셨군요..")),
+		MakeCue(5.5f, TEXT("{Player}, 가장 많은 피를 모아오셨군요..")),
 		MakeCue(9.0f, TEXT("잘했어요.")),
 		MakeCue(11.5f, TEXT("당신의 피는 어떤 맛이 날까요?")),
 		MakeCue(15.55f, nullptr, ETBEndingWinnerAction::Victim),          // NPCMontage에 흡혈 몽타주 지정
@@ -357,6 +357,108 @@ void ATBLobbyEndingDirector::Tick(float DeltaSeconds)
 	}
 
 	UpdateNPCTurn(DeltaSeconds, SequenceTime);
+	UpdateDrainAlign(DeltaSeconds);
+}
+
+void ATBLobbyEndingDirector::StartDrainAlign()
+{
+	ATBPlayer* Winner = WinnerPawn.Get();
+	if (!Winner || !LoreNPC)
+	{
+		return;
+	}
+
+	WinnerGroundLocation = Winner->GetActorLocation();
+	DrainAlignState = EDrainAlignState::Attached;
+
+	// 공중에 들어 올려도 떨어지지 않고, 네트워크 이동 보정이 끼어들지 않도록 이동 컴포넌트를 잠시 멈춤
+	// (모든 머신이 같은 시간표로 같은 위치를 계산하므로 각자 로컬로 움직임)
+	if (UCharacterMovementComponent* Movement = Winner->GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->SetComponentTickEnabled(false);
+		bWinnerMovementDisabled = true;
+	}
+}
+
+void ATBLobbyEndingDirector::ReleaseDrainAlign()
+{
+	if (DrainAlignState == EDrainAlignState::Attached)
+	{
+		DrainAlignState = EDrainAlignState::Releasing;
+	}
+}
+
+void ATBLobbyEndingDirector::UpdateDrainAlign(float DeltaSeconds)
+{
+	ATBPlayer* Winner = WinnerPawn.Get();
+	if (DrainAlignState == EDrainAlignState::None || !Winner)
+	{
+		return;
+	}
+
+	const FVector Current = Winner->GetActorLocation();
+
+	// 쓰러짐: 원래 바닥 위치로 천천히 내려옴
+	if (DrainAlignState == EDrainAlignState::Releasing)
+	{
+		const FVector Next = FMath::VInterpTo(Current, WinnerGroundLocation, DeltaSeconds, DrainReleaseSpeed);
+		Winner->SetActorLocation(Next, false, nullptr, ETeleportType::TeleportPhysics);
+		if (FVector::DistSquared(Next, WinnerGroundLocation) < 1.0f)
+		{
+			DrainAlignState = EDrainAlignState::None;
+		}
+		return;
+	}
+
+	// 흡혈 중: LoreNPC 입 위치(애니에 따라 매 프레임 움직임)에 1등 목을 붙임
+	const USkeletalMeshComponent* NPCMesh = LoreNPC ? LoreNPC->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
+	const USkeletalMeshComponent* WinnerMesh = Winner->GetMesh();
+	if (!NPCMesh || !WinnerMesh || NPCMesh->GetBoneIndex(NPCHeadBone) == INDEX_NONE)
+	{
+		return;
+	}
+
+	FName NeckBone = NAME_None;
+	for (const FName& Bone : WinnerNeckBones)
+	{
+		if (WinnerMesh->GetBoneIndex(Bone) != INDEX_NONE)
+		{
+			NeckBone = Bone;
+			break;
+		}
+	}
+	if (NeckBone.IsNone())
+	{
+		return;
+	}
+
+	// 입 위치 = 머리 본 + NPC 정면 기준 오프셋 (NPC 정면은 메시 Yaw + 보정값)
+	const FRotator NPCFacing(0.0f, NPCMesh->GetComponentRotation().Yaw + NPCMeshForwardYawOffset, 0.0f);
+	const FVector Mouth = NPCMesh->GetBoneLocation(NPCHeadBone) + NPCFacing.RotateVector(NPCMouthOffset);
+	const FVector Neck = WinnerMesh->GetBoneLocation(NeckBone);
+
+	// 목을 입으로 옮기는 만큼 액터를 이동. 바닥 아래로는 내려가지 않음 (들어 올리기만)
+	FVector Target = Current + (Mouth - Neck);
+	Target.Z = FMath::Max(Target.Z, WinnerGroundLocation.Z);
+	Winner->SetActorLocation(FMath::VInterpTo(Current, Target, DeltaSeconds, DrainAlignSpeed), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void ATBLobbyEndingDirector::RestoreWinnerMovement()
+{
+	DrainAlignState = EDrainAlignState::None;
+	if (!bWinnerMovementDisabled)
+	{
+		return;
+	}
+	bWinnerMovementDisabled = false;
+	if (ATBPlayer* Winner = WinnerPawn.Get())
+	{
+		if (UCharacterMovementComponent* Movement = Winner->GetCharacterMovement())
+		{
+			Movement->SetComponentTickEnabled(true);
+		}
+	}
 }
 
 void ATBLobbyEndingDirector::UpdateNPCTurn(float DeltaSeconds, double SequenceTime)
@@ -594,6 +696,16 @@ void ATBLobbyEndingDirector::PlayWinnerAction(ETBEndingWinnerAction Action)
 	// ABP의 몽타주 슬롯 뒤에 총 쥔 팔 레이어가 덮여서, ABP를 잠시 끄고 애니메이션만 재생
 	// 쓰러짐은 끝 프레임에서 멈춘 채 유지되고, 컷신이 끝날 때 ABP로 복구 (StopLocalPlayback)
 	PlayCinematicAnim(Winner->GetMesh(), Montage, false);
+
+	// 흡혈당하는 동안 목을 LoreNPC 입에 붙이고, 쓰러질 때 놓아줌
+	if (Action == ETBEndingWinnerAction::Victim)
+	{
+		StartDrainAlign();
+	}
+	else if (Action == ETBEndingWinnerAction::Collapse)
+	{
+		ReleaseDrainAlign();
+	}
 }
 
 const FTBEndingWinnerMontages& ATBLobbyEndingDirector::FindWinnerMontages(const ATBPlayer& Winner) const
@@ -702,6 +814,7 @@ void ATBLobbyEndingDirector::StopLocalPlayback()
 
 	// 1등·LoreNPC 애니메이션을 원래 ABP / 대기 애니로 복구
 	RestoreCinematicAnims();
+	RestoreWinnerMovement();
 	if (ATBPlayer* Winner = WinnerPawn.Get())
 	{
 		if (Winner->IsLocallyControlled())
