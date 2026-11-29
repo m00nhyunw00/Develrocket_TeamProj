@@ -1,6 +1,7 @@
 #include "Components/TBMonsterMovementComponent.h"
 
 #include "AIController.h"
+#include "AI/TBAIMovementVisibilitySubsystem.h"
 #include "Character/Monster/TBMonster.h"
 #include "Character/Player/TBPlayer.h"
 #include "GameFramework/Character.h"
@@ -61,6 +62,8 @@ void UTBMonsterMovementComponent::SteerAroundPathObstacle(UPathFollowingComponen
 			AnasimusEvasionTurnAngle = 0.0f;
 			return;
 		}
+		const FSharedConstNavQueryFilter PathFilter = Path->GetFilter();
+		const FSharedConstNavQueryFilter SteeringFilter = PathFilter.IsValid() ? PathFilter : NavData->GetDefaultQueryFilter();
 
 		const float Radius = Capsule->GetScaledCapsuleRadius();
 		const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
@@ -83,7 +86,7 @@ void UTBMonsterMovementComponent::SteerAroundPathObstacle(UPathFollowingComponen
 		const auto CanSteer = [&](const FVector& Offset)
 		{
 			FVector NavHit;
-			return !NavData->Raycast(Feet, Feet + Offset, NavHit, NavData->GetDefaultQueryFilter(), CharacterOwner)
+			return !NavData->Raycast(Feet, Feet + Offset, NavHit, SteeringFilter, CharacterOwner)
 				&& !IsBlocked(Offset);
 		};
 
@@ -134,6 +137,20 @@ void UTBMonsterMovementComponent::ResetAnasimusEvasion()
 	bAnasimusEvadedWhileWatched = false;
 	AnasimusEvasionTurnAngle = 0.0f;
 	NextAnasimusEvasionTime = 0.0;
+}
+
+void UTBMonsterMovementComponent::OnRootMotionSourceBeingApplied(const FRootMotionSource* Source)
+{
+	Super::OnRootMotionSourceBeingApplied(Source);
+
+	UWorld* World = GetWorld();
+	if (World && CharacterOwner && CharacterOwner->HasAuthority())
+	{
+		if (auto* Visibility = World->GetSubsystem<UTBAIMovementVisibilitySubsystem>())
+		{
+			Visibility->RestoreMovementTick(*CharacterOwner);
+		}
+	}
 }
 
 void UTBMonsterMovementComponent::PhysicsRotation(float DeltaTime)

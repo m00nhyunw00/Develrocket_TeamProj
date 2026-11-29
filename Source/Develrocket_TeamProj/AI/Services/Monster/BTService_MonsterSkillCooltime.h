@@ -19,4 +19,5 @@ protected:
 private:
 	void UpdateCombatDuringPursuit(UBehaviorTreeComponent& OwnerComp);
 	int32 RequestedChildIndex = INDEX_NONE;
+	double NextBranchRequestTime = 0.0;
 };

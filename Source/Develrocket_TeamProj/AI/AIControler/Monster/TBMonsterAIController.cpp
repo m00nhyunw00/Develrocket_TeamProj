@@ -100,7 +100,7 @@ void ATBMonsterAIController::BeginPlay()
 	GetPerceptionComponent()->OnTargetPerceptionUpdated.AddDynamic(this, &ThisClass::HandleTargetPerceptionUpdated);
 	GetPerceptionComponent()->RequestStimuliListenerUpdate();
 #if ENABLE_DRAW_DEBUG
-	if (bDrawSightDebug)
+	if (GetPawn() && !bPoolSuspended && bDrawSightDebug)
 	{
 		GetWorldTimerManager().SetTimer(SightDebugTimer, this, &ThisClass::DrawSightDebug, FMath::Max(0.05f, SightDebugInterval), true);
 	}
@@ -109,6 +109,11 @@ void ATBMonsterAIController::BeginPlay()
 
 void ATBMonsterAIController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	bPoolSuspended = true;
+	if (UAIPerceptionComponent* Perception = GetPerceptionComponent())
+	{
+		Perception->OnTargetPerceptionUpdated.RemoveDynamic(this, &ThisClass::HandleTargetPerceptionUpdated);
+	}
 	GetWorldTimerManager().ClearTimer(SightDebugTimer);
 	GetWorldTimerManager().ClearTimer(TargetMemoryTimer);
 	ClearTrackedTarget();
@@ -123,7 +128,8 @@ void ATBMonsterAIController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ATBMonsterAIController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
-	if (!HasAuthority()) return;
+	if (!HasAuthority() || !IsValid(InPawn) || GetPawn() != InPawn) return;
+	bPoolSuspended = false;
 	if (ATBMonster* Monster = Cast<ATBMonster>(InPawn))
 	{
 		UPathFollowingComponent* PathFollowing = GetPathFollowingComponent();
@@ -146,6 +152,7 @@ void ATBMonsterAIController::OnPossess(APawn* InPawn)
 	if (UAIPerceptionComponent* Perception = GetPerceptionComponent())
 	{
 		Perception->SetSenseEnabled(UAISense_Sight::StaticClass(), true);
+		Perception->RequestStimuliListenerUpdate();
 	}
 #if ENABLE_DRAW_DEBUG
 	if (HasActorBegunPlay() && bDrawSightDebug)
@@ -157,13 +164,14 @@ void ATBMonsterAIController::OnPossess(APawn* InPawn)
 
 void ATBMonsterAIController::OnUnPossess()
 {
+	bPoolSuspended = true;
 	NextCombatRepositionTime = 0.0;
 	if (UPathFollowingComponent* PathFollowing = GetPathFollowingComponent())
 	{
 		PathFollowing->PostProcessMove.Unbind();
 	}
-	bPoolSuspended = false;
 	bPreserveTargetDuringStagger = false;
+	if (bStopAILogicOnUnposses) bPausedBrainForInvestigation = false;
 	PendingInvestigationLocation.Reset();
 	FinishInvestigation(true);
 	if (ATBMonster* Monster = Cast<ATBMonster>(GetPawn()))
@@ -175,6 +183,11 @@ void ATBMonsterAIController::OnUnPossess()
 	GetWorldTimerManager().ClearTimer(SightDebugTimer);
 	ClearTrackedTarget();
 	if (UBlackboardComponent* BlackboardComponent = GetBlackboardComponent()) BlackboardComponent->ClearValue(TEXT("TargetActor"));
+	if (UAIPerceptionComponent* Perception = GetPerceptionComponent())
+	{
+		Perception->SetSenseEnabled(UAISense_Sight::StaticClass(), false);
+		Perception->ForgetAll();
+	}
 	Super::OnUnPossess();
 }
 
@@ -744,15 +757,20 @@ void ATBMonsterAIController::RefreshTargetAfterStagger()
 		return;
 	}
 
-	BlackboardComponent->SetValueAsObject(TEXT("TargetActor"), Target);
 	TArray<AActor*> PerceivedActors;
 	GetPerceptionComponent()->GetCurrentlyPerceivedActors(UAISense_Sight::StaticClass(), PerceivedActors);
 	GetWorldTimerManager().ClearTimer(TargetMemoryTimer);
 	if (!PerceivedActors.Contains(Target))
 	{
+		if (LostSightMemorySeconds <= 0.0f)
+		{
+			UpdateTarget(nullptr, true);
+			return;
+		}
 		GetWorldTimerManager().SetTimer(TargetMemoryTimer, this, &ThisClass::HandleTargetMemoryExpired,
-			FMath::Max(0.1f, LostSightMemorySeconds), false);
+			LostSightMemorySeconds, false);
 	}
+	BlackboardComponent->SetValueAsObject(TEXT("TargetActor"), Target);
 }
 
 void ATBMonsterAIController::ClearTrackedTarget()
@@ -816,31 +834,34 @@ void ATBMonsterAIController::UpdateTarget(AActor* ExcludedActor, bool bMemoryExp
 	{
 		return;
 	}
+	TArray<AActor*> PerceivedActors;
+	GetPerceptionComponent()->GetCurrentlyPerceivedActors(UAISense_Sight::StaticClass(), PerceivedActors);
+
 	// Stagger 또는 피격 우선 추적 중에는 유효한 기존 대상을 유지한다.
 	AActor* PreservedTarget = TrackedTarget.Get();
 	UAbilitySystemComponent* PreservedASC = TrackedTargetASC.Get();
-	if ((bPreserveTargetDuringStagger || (bDamagePriorityTarget && !bMemoryExpired)) && IsValid(PreservedTarget) && PreservedTarget != ExcludedActor
+	const bool bPreservedTargetVisible = PerceivedActors.Contains(PreservedTarget);
+	const bool bKeepDamageTarget = bDamagePriorityTarget && !bMemoryExpired
+		&& (bPreservedTargetVisible || LostSightMemorySeconds > 0.0f);
+	if ((bPreserveTargetDuringStagger || bKeepDamageTarget)
+		&& IsValid(PreservedTarget) && PreservedTarget != ExcludedActor
 		&& IsValid(PreservedASC) && PreservedASC->GetAvatarActor() == PreservedTarget
 		&& !PreservedASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead)
 		&& CanTargetActor(*PreservedTarget))
 	{
-		TArray<AActor*> SeenActors;
-		GetPerceptionComponent()->GetCurrentlyPerceivedActors(UAISense_Sight::StaticClass(), SeenActors);
-		if (bPreserveTargetDuringStagger || SeenActors.Contains(PreservedTarget))
+		if (bPreserveTargetDuringStagger || bPreservedTargetVisible)
 		{
 			GetWorldTimerManager().ClearTimer(TargetMemoryTimer);
 		}
 		else if (!GetWorldTimerManager().IsTimerActive(TargetMemoryTimer))
 		{
-			GetWorldTimerManager().SetTimer(TargetMemoryTimer, this, &ThisClass::HandleTargetMemoryExpired, FMath::Max(0.1f, LostSightMemorySeconds), false);
+			GetWorldTimerManager().SetTimer(TargetMemoryTimer, this, &ThisClass::HandleTargetMemoryExpired, LostSightMemorySeconds, false);
 		}
 		BlackboardComponent->SetValueAsObject(TEXT("TargetActor"), PreservedTarget);
 		return;
 	}
 	if (bDamagePriorityTarget) bDamagePriorityTarget = false;
 
-	TArray<AActor*> PerceivedActors;
-	GetPerceptionComponent()->GetCurrentlyPerceivedActors(UAISense_Sight::StaticClass(), PerceivedActors);
 	AActor* ClosestTarget = nullptr;
 	double ClosestDistanceSquared = TNumericLimits<double>::Max();
 	for (AActor* Candidate : PerceivedActors)
