@@ -15,6 +15,7 @@ class AGameModeBase;
 class APlayerController;
 class ATBPlayerState;
 class ATBPlayer;
+class APlayerState;
 
 // 위젯이 구독할 로컬 알림 (일반 멀티캐스트)
 DECLARE_MULTICAST_DELEGATE(FOnTBLocalCityReady);
@@ -22,6 +23,7 @@ DECLARE_MULTICAST_DELEGATE(FOnTBMatchStarted);
 DECLARE_MULTICAST_DELEGATE(FOnTBSpawnSearchChanged);
 DECLARE_DYNAMIC_DELEGATE_OneParam(FTBSpawnLocationReady, FTransform, SpawnTransform);
 DECLARE_MULTICAST_DELEGATE(FOnTBAutoStartModeChanged);
+DECLARE_MULTICAST_DELEGATE(FOnTBMatchEnded);
 
 USTRUCT()
 struct FTBPendingSpawnRequest
@@ -68,7 +70,20 @@ public:
 	bool IsLocalCityReady() const { return bLocalCityReady; }
 	bool IsMatchStarted() const { return bMatchStarted; }
 	bool IsSearchingForSpawn() const { return bSearchingForSpawn; }
-	
+
+	// 매치 시간 ----------------------
+
+	bool IsMatchEnded() const { return bMatchEnded; }
+	float GetMatchDurationSeconds() const { return MatchDurationSeconds; }
+
+	// 남은 시간 (서버·클라 공용). 복제된 종료 시각 - 서버 시계로 각자 계산
+	float GetMatchRemainingSeconds() const;
+
+	// 시간 종료 시 정해진 1등 (종료 전에는 nullptr)
+	APlayerState* GetMatchWinner() const { return MatchWinner; }
+
+	FOnTBMatchEnded OnMatchEndedEvent;
+
 	// 호스트(서버)의 START버튼이 호출
 	bool StartMatch();
 
@@ -130,7 +145,19 @@ protected:
 
 	UPROPERTY(EditInstanceOnly, Category = "Match|Scoring", meta = (ClampMin = "0"))
 	int32 PointsPerMonsterKill = 25;
-	
+
+	// 한 판 길이
+	UPROPERTY(EditAnywhere, Category = "Match|Time", meta = (ClampMin = "10.0", Units = "s"))
+	float MatchDurationSeconds = 360.0f;
+
+	// 시간 종료 후 로비로 돌아가기까지 대기
+	UPROPERTY(EditAnywhere, Category = "Match|Time", meta = (ClampMin = "0.0", Units = "s"))
+	float ReturnToLobbyDelay = 2.0f;
+
+	// 시간 종료 후 돌아갈 로비 맵 (비우면 이동하지 않음)
+	UPROPERTY(EditAnywhere, Category = "Match|Time")
+	FString LobbyMapPath = TEXT("/Game/_Game/Maps/L_MatchWait");
+
 private:
 	// Coordinator의 OnLocalCityReady는 Dynamic(Seed, Revision) -> 시그니처를 맞춰야 함
 	UFUNCTION()
@@ -141,6 +168,29 @@ private:
 
 	UFUNCTION()
 	void OnRep_SearchingForSpawn();
+
+	// 매치 시간 ----------------------
+
+	void StartMatchTimer();     // [서버] 매치 시작 순간 한 번
+	void HandleMatchTimeUp();   // [서버] 시간 종료 → 점수 동결, 1등 결정, 결과 저장
+	void ReturnToLobby();       // [서버] 로비로 ServerTravel
+	ATBPlayerState* FindMatchWinner() const;
+
+	UFUNCTION()
+	void OnRep_MatchEnded();
+
+	// 남은 시간 대신 "끝나는 서버 시각"을 한 번만 복제 → 클라가 매 프레임 직접 계산
+	UPROPERTY(Replicated)
+	double MatchEndServerTime = 0.0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_MatchEnded)
+	bool bMatchEnded = false;
+
+	UPROPERTY(Replicated)
+	TObjectPtr<APlayerState> MatchWinner;
+
+	FTimerHandle MatchTimerHandle;
+	FTimerHandle ReturnToLobbyHandle;
 	// 도시 생성 완료 시 서버에서 설정을 런타임 풀에 한 번 복사합니다.
 	void InitializeSpawnPools();
 	bool bSpawnPoolsInitialized = false;

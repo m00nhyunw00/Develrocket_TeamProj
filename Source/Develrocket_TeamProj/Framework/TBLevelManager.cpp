@@ -16,6 +16,9 @@
 #include "PCG/CityLayoutCoordinator.h"
 #include "TimerManager.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
+#include "Engine/GameInstance.h"
+#include "Framework/TBMatchResultSubsystem.h"
 
 ATBLevelManager::ATBLevelManager()
 {
@@ -63,6 +66,9 @@ void ATBLevelManager::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>
 	DOREPLIFETIME(ATBLevelManager, bMatchStarted);
 	DOREPLIFETIME(ATBLevelManager, bSearchingForSpawn);
 	DOREPLIFETIME(ATBLevelManager, bAutoStartMode);
+	DOREPLIFETIME(ATBLevelManager, MatchEndServerTime);
+	DOREPLIFETIME(ATBLevelManager, bMatchEnded);
+	DOREPLIFETIME(ATBLevelManager, MatchWinner);
 }
 
 void ATBLevelManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -70,6 +76,8 @@ void ATBLevelManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(MatchSpawnRetryTimer);
 	GetWorldTimerManager().ClearTimer(PendingSpawnRetryTimer);
 	GetWorldTimerManager().ClearTimer(AutoStartTimeoutHandle);
+	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+	GetWorldTimerManager().ClearTimer(ReturnToLobbyHandle);
 	for (auto& Entry : PlayerRespawns)
 	{
 		GetWorldTimerManager().ClearTimer(Entry.Value.Timer);
@@ -156,7 +164,8 @@ bool ATBLevelManager::StartMatch()
 
 void ATBLevelManager::RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* Killer)
 {
-	if (!HasAuthority() || !bMatchStarted)
+	// 시간 종료 후에는 점수 동결
+	if (!HasAuthority() || !bMatchStarted || bMatchEnded)
 	{
 		return;
 	}
@@ -171,7 +180,7 @@ void ATBLevelManager::RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* 
 
 void ATBLevelManager::QueuePlayerRespawn(ATBPlayer& DeadPawn, FActiveGameplayEffectHandle DeathEffect)
 {
-	if (!HasAuthority() || !bMatchStarted || !DeadPawn.IsDead())
+	if (!HasAuthority() || !bMatchStarted || bMatchEnded || !DeadPawn.IsDead())
 	{
 		return;
 	}
@@ -209,7 +218,7 @@ void ATBLevelManager::TryRespawnPlayer(TWeakObjectPtr<APlayerController> Control
 	ATBPlayerState* PlayerState = Request->PlayerState.Get();
 	ATBPlayer* DeadPawn = Request->DeadPawn.Get();
 	AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
-	if (!IsValid(GameMode) || !bMatchStarted || GameMode->HasMatchEnded()
+	if (!IsValid(GameMode) || !bMatchStarted || bMatchEnded || GameMode->HasMatchEnded()
 		|| !IsValid(Controller) || !IsValid(PlayerState) || PlayerState->IsInactive()
 		|| PlayerState->IsOnlyASpectator() || Controller->GetPlayerState<ATBPlayerState>() != PlayerState
 		|| (Controller->GetPawn() && Controller->GetPawn() != DeadPawn))
@@ -263,7 +272,7 @@ void ATBLevelManager::TryRespawnPlayer(TWeakObjectPtr<APlayerController> Control
 
 void ATBLevelManager::RecordMonsterKill(ATBPlayerState& Killer, int32 KillRewardScore)
 {
-	if (!HasAuthority() || !bMatchStarted || Killer.IsInactive())
+	if (!HasAuthority() || !bMatchStarted || bMatchEnded || Killer.IsInactive())
 	{
 		return;
 	}
@@ -282,6 +291,7 @@ void ATBLevelManager::RetryMatchSpawn()
 	GetWorldTimerManager().ClearTimer(MatchSpawnRetryTimer);
 	bSearchingForSpawn = false;
 	bMatchStarted = true;
+	StartMatchTimer();
 	OnRep_SearchingForSpawn();
 	OnRep_MatchStarted();
 	ForceNetUpdate();
@@ -539,4 +549,141 @@ void ATBLevelManager::TryAutoStart()
 void ATBLevelManager::OnRep_AutoStartMode()
 {
 	OnAutoStartModeChangedEvent.Broadcast();
+}
+
+// 매치 시간 ----------------------
+
+void ATBLevelManager::StartMatchTimer()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// 클라와 같은 시계(서버 월드 시간) 기준으로 끝나는 시각 기록 → 복제는 이 값 하나
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	const double Now = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+	MatchEndServerTime = Now + MatchDurationSeconds;
+
+	// 실제 종료 판정은 서버 타이머 하나만 (클라는 표시만)
+	GetWorldTimerManager().SetTimer(MatchTimerHandle, this, &ThisClass::HandleMatchTimeUp, MatchDurationSeconds, false);
+	UE_LOG(LogTemp, Log, TEXT("[TBLevel] Match timer: %.0fs"), MatchDurationSeconds);
+}
+
+float ATBLevelManager::GetMatchRemainingSeconds() const
+{
+	if (!bMatchStarted)
+	{
+		return MatchDurationSeconds;
+	}
+	if (bMatchEnded)
+	{
+		return 0.0f;
+	}
+
+	const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+	if (!GameState || MatchEndServerTime <= 0.0)
+	{
+		// 종료 시각이 아직 복제되지 않은 순간
+		return MatchDurationSeconds;
+	}
+	return FMath::Max(0.0f, static_cast<float>(MatchEndServerTime - GameState->GetServerWorldTimeSeconds()));
+}
+
+void ATBLevelManager::HandleMatchTimeUp()
+{
+	if (!HasAuthority() || !bMatchStarted || bMatchEnded)
+	{
+		return;
+	}
+
+	bMatchEnded = true;
+
+	// 대기 중인 리스폰 취소 (종료 후 부활 방지)
+	for (auto& Entry : PlayerRespawns)
+	{
+		GetWorldTimerManager().ClearTimer(Entry.Value.Timer);
+	}
+	PlayerRespawns.Reset();
+
+	ATBPlayerState* Winner = FindMatchWinner();
+	MatchWinner = Winner;
+
+	// 맵 이동 후 로비 엔딩에서 쓸 결과 보관 (GameInstance는 맵이 바뀌어도 유지)
+	if (UTBMatchResultSubsystem* Results = GetGameInstance()->GetSubsystem<UTBMatchResultSubsystem>())
+	{
+		AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
+		const int32 PlayerCount = GameMode ? GameMode->GetNumPlayers() : 0;
+		if (Winner)
+		{
+			Results->SaveResult(Winner, Winner->GetMatchStats().MatchScore, PlayerCount);
+		}
+		else
+		{
+			Results->Clear();
+		}
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[TBLevel] Match ended. Winner: %s"), Winner ? *Winner->GetPlayerName() : TEXT("None"));
+
+	// 서버(호스트)는 OnRep을 자동으로 받지 않음
+	OnRep_MatchEnded();
+	ForceNetUpdate();
+
+	if (!LobbyMapPath.IsEmpty())
+	{
+		GetWorldTimerManager().SetTimer(ReturnToLobbyHandle, this, &ThisClass::ReturnToLobby, FMath::Max(0.01f, ReturnToLobbyDelay), false);
+	}
+}
+
+ATBPlayerState* ATBLevelManager::FindMatchWinner() const
+{
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	if (!GameState)
+	{
+		return nullptr;
+	}
+
+	// 리더보드와 같은 기준(FTBMatchStats::RanksAbove)이라 리더보드 1위 = 승자
+	ATBPlayerState* Best = nullptr;
+	for (APlayerState* PS : GameState->PlayerArray)
+	{
+		ATBPlayerState* TBPS = Cast<ATBPlayerState>(PS);
+		if (!IsValid(TBPS) || TBPS->IsInactive() || TBPS->IsOnlyASpectator())
+		{
+			continue;
+		}
+		if (!Best || TBPS->GetMatchStats().RanksAbove(Best->GetMatchStats()))
+		{
+			Best = TBPS;
+		}
+	}
+	return Best;
+}
+
+void ATBLevelManager::ReturnToLobby()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// 로비 엔딩이 접속 인원을 기다릴 수 있게 인원 전달 (전장 자동 시작과 같은 방식)
+	AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
+	const int32 PlayerCount = GameMode ? GameMode->GetNumPlayers() : 0;
+	const FString TravelURL = FString::Printf(TEXT("%s?listen?ExpectedPlayers=%d"), *LobbyMapPath, PlayerCount);
+
+	UE_LOG(LogTemp, Log, TEXT("[TBLevel] ServerTravel: %s"), *TravelURL);
+	GetWorld()->ServerTravel(TravelURL);
+}
+
+void ATBLevelManager::OnRep_MatchEnded()
+{
+	// 호스트·클라 각자 기록 → 로비로 돌아가면 직업 선택 창을 다시 띄우지 않음
+	if (UTBMatchResultSubsystem* Results = GetGameInstance()->GetSubsystem<UTBMatchResultSubsystem>())
+	{
+		Results->MarkReturningFromMatch();
+	}
+
+	OnMatchEndedEvent.Broadcast();
 }
