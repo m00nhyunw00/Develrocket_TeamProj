@@ -2,7 +2,9 @@
 
 #include "Character/Player/TBPlayer.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/TBAttackAfterimageComponent.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
 #include "NiagaraComponent.h"
 #include "NiagaraDataInterfaceSkeletalMesh.h"
 #include "NiagaraFunctionLibrary.h"
@@ -11,10 +13,21 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogTBAttackVisual, Log, All);
 
+namespace
+{
+	const FName EmittingVisualTag(TEXT("TB.AttackVisual.Emitting"));
+
+	ATBPlayer* ResolveVisualPlayer(AActor* MyTarget, const FGameplayCueParameters& Parameters)
+	{
+		ATBPlayer* Player = Cast<ATBPlayer>(Parameters.EffectCauser.Get());
+		return IsValid(Player) ? Player : Cast<ATBPlayer>(MyTarget);
+	}
+}
+
 bool UTBGameplayCue_AttackVisual::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
 	// ASC의 Owner가 PlayerState일 수 있으므로 EffectCauser 사용
-	ATBPlayer* Player = Cast<ATBPlayer>(Parameters.EffectCauser.Get());
+	ATBPlayer* Player = ResolveVisualPlayer(MyTarget, Parameters);
 
 	if (!IsValid(Player) || Player->GetNetMode() == NM_DedicatedServer)
 	{
@@ -25,7 +38,7 @@ bool UTBGameplayCue_AttackVisual::OnExecute_Implementation(AActor* MyTarget, con
 	const bool bFirstPerson = Player->IsLocallyControlled();
 	USkeletalMeshComponent* Mesh = bFirstPerson ? Player->GetFirstPersonMesh() : Player->GetMesh();
 
-	if (!World || !IsValid(Mesh))
+	if (!World)
 	{
 		return false;
 	}
@@ -40,11 +53,90 @@ bool UTBGameplayCue_AttackVisual::OnExecute_Implementation(AActor* MyTarget, con
 		return false;
 	}
 
-	const bool bAttachedSpawned = SpawnAttachedVisual(World, Mesh, Settings);
+	if (IsValid(Settings.AfterimageMaterial.Get()))
+	{
+		return SpawnBodyAfterimage(Player, Settings);
+	}
+	if (!IsValid(Mesh))
+	{
+		return false;
+	}
+
+	USceneComponent* AttachComponent = Settings.bAttachToCharacterRoot ? Player->GetRootComponent() : Mesh;
+	const bool bAttachedSpawned = SpawnAttachedVisual(World, AttachComponent, Settings);
 	const bool bBeamSpawned = SpawnBeam(World, Mesh, Parameters.Location, bFirstPerson, Settings);
 	const bool bMuzzleSpawned = SpawnMuzzle(World, Mesh, bFirstPerson, Settings);
 
 	return bAttachedSpawned || bBeamSpawned || bMuzzleSpawned;
+}
+
+bool UTBGameplayCue_AttackVisual::OnActive_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
+{
+	ATBPlayer* Player = ResolveVisualPlayer(MyTarget, Parameters);
+	FTBAttackVisualSettings Settings;
+	if (!IsValid(Player) || Player->GetNetMode() == NM_DedicatedServer || !ResolveSettings(Parameters, Settings))
+	{
+		return false;
+	}
+
+	// Static Cue의 공유 CDO 대신 대상 캐릭터의 컴포넌트에 실행 식별자 보관
+	const FName ActiveCueTag = Parameters.OriginalTag.GetTagName();
+	TInlineComponentArray<UTBAttackAfterimageComponent*> Afterimages(Player);
+	for (UTBAttackAfterimageComponent* Component : Afterimages)
+	{
+		if (IsValid(Component) && Component->ComponentHasTag(ActiveCueTag) && Component->IsEmitting())
+		{
+			return true;
+		}
+	}
+
+	TInlineComponentArray<UNiagaraComponent*> Components(Player);
+	for (UNiagaraComponent* Component : Components)
+	{
+		if (IsValid(Component) && Component->ComponentHasTag(ActiveCueTag) && Component->ComponentHasTag(EmittingVisualTag))
+		{
+			return true;
+		}
+	}
+
+	if (IsValid(Settings.AfterimageMaterial.Get()))
+	{
+		return SpawnBodyAfterimage(Player, Settings, ActiveCueTag);
+	}
+
+	USceneComponent* AttachComponent = Settings.bAttachToCharacterRoot ? Player->GetRootComponent()
+		: (Player->IsLocallyControlled() ? Player->GetFirstPersonMesh() : Player->GetMesh());
+	return SpawnAttachedVisual(Player->GetWorld(), AttachComponent, Settings, ActiveCueTag);
+}
+
+bool UTBGameplayCue_AttackVisual::OnRemove_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
+{
+	ATBPlayer* Player = ResolveVisualPlayer(MyTarget, Parameters);
+	FTBAttackVisualSettings Settings;
+	if (!IsValid(Player) || Player->GetNetMode() == NM_DedicatedServer || !ResolveSettings(Parameters, Settings))
+	{
+		return false;
+	}
+
+	const FName ActiveCueTag = Parameters.OriginalTag.GetTagName();
+	TInlineComponentArray<UTBAttackAfterimageComponent*> Afterimages(Player);
+	for (UTBAttackAfterimageComponent* Component : Afterimages)
+	{
+		if (IsValid(Component) && Component->ComponentHasTag(ActiveCueTag))
+		{
+			Component->StopEmission();
+		}
+	}
+
+	TInlineComponentArray<UNiagaraComponent*> Components(Player);
+	for (UNiagaraComponent* Component : Components)
+	{
+		if (IsValid(Component) && Component->ComponentHasTag(ActiveCueTag))
+		{
+			StopAttachedVisual(Component, Settings.TrailFadeOutDuration, Settings.bAttachToCharacterRoot);
+		}
+	}
+	return true;
 }
 
 bool UTBGameplayCue_AttackVisual::ResolveSettings(const FGameplayCueParameters& Parameters, FTBAttackVisualSettings& OutSettings) const
@@ -63,21 +155,76 @@ bool UTBGameplayCue_AttackVisual::ResolveSettings(const FGameplayCueParameters& 
 	return true;
 }
 
-bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USkeletalMeshComponent* Mesh, const FTBAttackVisualSettings& Settings) const
+bool UTBGameplayCue_AttackVisual::SpawnBodyAfterimage(ATBPlayer* Player, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const
+{
+	if (!IsValid(Player) || !Player->GetWorld() || !IsValid(Player->GetMesh()) || !IsValid(Settings.AfterimageMaterial.Get()))
+	{
+		return false;
+	}
+
+	UTBAttackAfterimageComponent* Afterimage = NewObject<UTBAttackAfterimageComponent>(Player);
+	if (!IsValid(Afterimage))
+	{
+		return false;
+	}
+	if (!ActiveCueTag.IsNone())
+	{
+		Afterimage->ComponentTags.Add(ActiveCueTag);
+	}
+	Afterimage->RegisterComponent();
+	if (!Afterimage->Start(Player->GetMesh(), Settings.AfterimageMaterial.Get(), Settings.EffectDuration, Settings.SnapshotLifetime, Settings.SnapshotInterval, Settings.AfterimageOpacity))
+	{
+		Afterimage->DestroyComponent();
+		return false;
+	}
+	return true;
+}
+
+bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USceneComponent* AttachComponent, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const
+{
+	// 몸 트레일은 한 번만 재생하고, 기존 BP의 단일 소켓 설정은 그대로 유지
+	if (Settings.bAttachToCharacterRoot || Settings.TrailSegments.IsEmpty())
+	{
+		return SpawnAttachedVisualSegment(World, AttachComponent, Settings, ActiveCueTag);
+	}
+
+	bool bAnySpawned = false;
+	for (const FTBAttackTrailSegment& Segment : Settings.TrailSegments)
+	{
+		if (Segment.StartSocket.IsNone() || Segment.EndSocket.IsNone())
+		{
+			UE_LOG(LogTBAttackVisual, Warning, TEXT("%s: Each trail segment requires both start and end sockets."), *GetName());
+			continue;
+		}
+
+		FTBAttackVisualSettings SegmentSettings = Settings;
+		SegmentSettings.SocketName = Segment.StartSocket;
+		SegmentSettings.TrailEndSocketName = Segment.EndSocket;
+
+		// 앞 구간의 성공 여부와 무관하게 모든 검의 트레일 생성
+		const bool bSpawned = SpawnAttachedVisualSegment(World, AttachComponent, SegmentSettings, ActiveCueTag);
+		bAnySpawned |= bSpawned;
+	}
+	return bAnySpawned;
+}
+
+bool UTBGameplayCue_AttackVisual::SpawnAttachedVisualSegment(UWorld* World, USceneComponent* AttachComponent, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const
 {
 	UNiagaraSystem* System = Settings.NormalSystem.Get();
+	USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(AttachComponent);
 
 	const FName AttachSocketName = Settings.SocketName.IsNone() ? Settings.TrailEndSocketName : Settings.SocketName;
 	const bool bUseSocketTrail = !Settings.SocketName.IsNone() && !Settings.TrailEndSocketName.IsNone();
 
-	if (!IsValid(System) || !FMath::IsFinite(Settings.EffectDuration) || Settings.EffectDuration <= 0.0f
-		|| (!AttachSocketName.IsNone() && !Mesh->DoesSocketExist(AttachSocketName)))
+	if (!World || !IsValid(AttachComponent) || !IsValid(System)
+		|| !FMath::IsFinite(Settings.EffectDuration) || Settings.EffectDuration <= 0.0f
+		|| (!AttachSocketName.IsNone() && !AttachComponent->DoesSocketExist(AttachSocketName)))
 	{
 		return false;
 	}
 
 	// Skeletal Mesh DI의 Filtered Sockets는 실제 소켓을 사용
-	if (bUseSocketTrail && (Settings.TrailMeshParameterName.IsNone()
+	if (bUseSocketTrail && (!Mesh || Settings.TrailMeshParameterName.IsNone()
 		|| !Mesh->GetSocketByName(Settings.SocketName) || !Mesh->GetSocketByName(Settings.TrailEndSocketName)))
 	{
 		UE_LOG(LogTBAttackVisual, Warning,
@@ -88,7 +235,7 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USkeletalMe
 
 	UNiagaraComponent* Particle =
 		UNiagaraFunctionLibrary::SpawnSystemAttached(
-			System, Mesh, AttachSocketName,
+			System, AttachComponent, AttachSocketName,
 			Settings.LocationOffset, Settings.RotationOffset,
 			EAttachLocation::KeepRelativeOffset,
 			true, false, ENCPoolMethod::None, false);
@@ -122,6 +269,12 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USkeletalMe
 		TrailMeshInterface->SetFilteredSocketsFromBlueprints({ Settings.SocketName, Settings.TrailEndSocketName });
 	}
 
+	Particle->ComponentTags.Add(EmittingVisualTag);
+	if (!ActiveCueTag.IsNone())
+	{
+		Particle->ComponentTags.Add(ActiveCueTag);
+	}
+
 	// 첫 프레임부터 소켓 정보와 스케일을 반영하여 재생
 	Particle->Activate(true);
 
@@ -131,14 +284,44 @@ bool UTBGameplayCue_AttackVisual::SpawnAttachedVisual(UWorld* World, USkeletalMe
 		CleanupTimer,
 		FTimerDelegate::CreateWeakLambda(
 			Particle,
-			[Particle]()
+			[Particle, FadeOutDuration = Settings.TrailFadeOutDuration, bDetach = Settings.bAttachToCharacterRoot]()
 			{
-				Particle->DestroyComponent();
+				StopAttachedVisual(Particle, FadeOutDuration, bDetach);
 			}),
 		Settings.EffectDuration,
 		false);
 
 	return true;
+}
+
+void UTBGameplayCue_AttackVisual::StopAttachedVisual(UNiagaraComponent* Particle, float FadeOutDuration, bool bDetach)
+{
+	if (!IsValid(Particle) || !Particle->ComponentHasTag(EmittingVisualTag))
+	{
+		return;
+	}
+
+	// Remove와 안전 타이머가 겹쳐도 한 번만 방출 종료
+	Particle->ComponentTags.Remove(EmittingVisualTag);
+	UWorld* World = Particle->GetWorld();
+	if (!World || !FMath::IsFinite(FadeOutDuration) || FadeOutDuration <= 0.0f)
+	{
+		Particle->DestroyComponent();
+		return;
+	}
+
+	if (bDetach)
+	{
+		Particle->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+	}
+	Particle->Deactivate();
+
+	// 잔여 파티클은 자연 소멸, 종료되지 않는 시스템도 지정 시간 이후 회수
+	FTimerHandle CleanupTimer;
+	World->GetTimerManager().SetTimer(CleanupTimer, FTimerDelegate::CreateWeakLambda(Particle, [Particle]()
+	{
+		Particle->DestroyComponent();
+	}), FadeOutDuration, false);
 }
 
 bool UTBGameplayCue_AttackVisual::SpawnBeam(UWorld* World, USkeletalMeshComponent* Mesh, const FVector& TrailEnd, bool bFirstPerson, const FTBAttackVisualSettings& Settings) const
