@@ -1,6 +1,7 @@
 #include "Components/TBPoolStateComponent.h"
 
 #include "Components/TBOutlineComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Interface/TBPoolInterface.h"
@@ -50,6 +51,7 @@ void UTBPoolStateComponent::ApplyPoolState()
 	}
 	ACharacter* Character = Cast<ACharacter>(Owner);
 	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
 
 	if (!PoolState.bActive)
 	{
@@ -58,11 +60,13 @@ void UTBPoolStateComponent::ApplyPoolState()
 			bRestoreCollision = Owner->GetActorEnableCollision();
 			bRestoreActorTick = Owner->IsActorTickEnabled();
 			bRestoreMovementTick = Movement && Movement->IsComponentTickEnabled();
+			bRestoreMeshTick = Mesh && Mesh->IsComponentTickEnabled();
 			bAppliedInactive = true;
 		}
 		Owner->SetActorHiddenInGame(true);
 		Owner->SetActorTickEnabled(false);
 		if (Movement) Movement->SetComponentTickEnabled(false);
+		if (Mesh) Mesh->SetComponentTickEnabled(false);
 		Owner->SetActorEnableCollision(false);
 	}
 	else if (bAppliedInactive)
@@ -71,6 +75,7 @@ void UTBPoolStateComponent::ApplyPoolState()
 		Owner->SetActorHiddenInGame(false);
 		Owner->SetActorTickEnabled(bRestoreActorTick);
 		if (Movement) Movement->SetComponentTickEnabled(bRestoreMovementTick);
+		if (Mesh) Mesh->SetComponentTickEnabled(bRestoreMeshTick);
 		Owner->SetActorEnableCollision(bRestoreCollision);
 	}
 }

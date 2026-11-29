@@ -7,6 +7,12 @@
 #include "BehaviorTree/BehaviorTreeComponent.h"
 #include "BehaviorTree/Composites/BTComposite_Selector.h"
 #include "BehaviorTree/Tasks/BTTask_MoveTo.h"
+#include "Engine/World.h"
+
+namespace
+{
+	constexpr double BranchRequestRetrySeconds = 0.6;
+}
 
 UBTService_MonsterSkillCooltime::UBTService_MonsterSkillCooltime()
 {
@@ -66,10 +72,12 @@ void UBTService_MonsterSkillCooltime::UpdateCombatDuringPursuit(UBehaviorTreeCom
 
 		if (bNeedsSkillTask || (AttackTask && AttackTask->HasUsableAttack(OwnerComp)))
 		{
-			if (RequestedChildIndex != Index)
+			const double Now = OwnerComp.GetWorld()->GetTimeSeconds();
+			if (RequestedChildIndex != Index || Now >= NextBranchRequestTime)
 			{
-				// 같은 분기가 계속 준비된 상태에서는 재탐색 요청을 반복하지 않는다.
+				// 무시된 전환 요청을 일정 간격으로 재시도
 				RequestedChildIndex = Index;
+				NextBranchRequestTime = Now + BranchRequestRetrySeconds;
 				OwnerComp.RequestExecution(Selector, OwnerComp.GetActiveInstanceIdx(), Child, Index, EBTNodeResult::Aborted);
 			}
 			return;

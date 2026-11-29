@@ -1,6 +1,7 @@
 ﻿#include "AbilitySystem/Abilities/TBGameplayAbility_DashAttack.h"
 
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionMoveToForce.h"
+#include "AbilitySystemComponent.h"
 #include "Character/Player/TBAmanai.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
@@ -15,6 +16,7 @@ UTBGameplayAbility_DashAttack::UTBGameplayAbility_DashAttack()
 {
     SetAssetTags(FGameplayTagContainer(TBGameplayTags::Ability_Combat_Mobility));
     AttackId = TBGameplayTags::Ability_Combat_Mobility;
+    AttackVisualCueTag = TBGameplayTags::GameplayCue_Amanai_Attack_Dash;
 
     // 질풍참 실행 중 일반 이동·점프 입력 차단
     ActivationOwnedTags.AddTag(TBGameplayTags::State_MovementBlocked);
@@ -67,11 +69,53 @@ void UTBGameplayAbility_DashAttack::StartDashFromMeleeTrace(ATBAmanai& Character
     }
 
     Task->OnFinish.AddDynamic(this, &ThisClass::FinishDashTravel);
+
+    // 서버에서 확정된 돌진 시작·지속 시간을 모든 클라이언트에 전달
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (CurrentActorInfo && CurrentActorInfo->IsNetAuthority() && IsValid(ASC) && AttackVisualCueTag.IsValid())
+    {
+        FGameplayCueParameters Parameters;
+        Parameters.Instigator = &Character;
+        Parameters.EffectCauser = &Character;
+        Parameters.RawMagnitude = DashDuration;
+
+        DashVisualASC = ASC;
+        ActiveDashVisualCueTag = AttackVisualCueTag;
+
+        FScopedPredictionWindow CuePredictionWindow(ASC, FPredictionKey(), false);
+        ASC->AddGameplayCue(ActiveDashVisualCueTag, Parameters);
+    }
+
+    // Cue 처리 중 취소된 실행의 이동 태스크 활성화 방지
+    if (!IsActive())
+    {
+        return;
+    }
+
     Task->ReadyForActivation();
+}
+
+void UTBGameplayAbility_DashAttack::StopDashVisual()
+{
+    UAbilitySystemComponent* ASC = DashVisualASC.Get();
+    const FGameplayTag CueTag = ActiveDashVisualCueTag;
+
+    // Remove 콜백 재진입과 정상 종료 이후의 중복 정리 방지
+    DashVisualASC.Reset();
+    ActiveDashVisualCueTag = FGameplayTag();
+
+    if (IsValid(ASC) && CueTag.IsValid())
+    {
+        FScopedPredictionWindow CuePredictionWindow(ASC, FPredictionKey(), false);
+        ASC->RemoveGameplayCue(CueTag);
+    }
 }
 
 void UTBGameplayAbility_DashAttack::FinishDashTravel()
 {
+    // 캐릭터가 이미 소멸한 경우에도 남아 있는 돌진 Cue 제거
+    StopDashVisual();
+
     ATBAmanai* Character = DashingCharacter.Get();
     DashingCharacter.Reset();
 

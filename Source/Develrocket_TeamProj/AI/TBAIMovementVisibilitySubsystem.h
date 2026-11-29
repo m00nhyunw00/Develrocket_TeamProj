@@ -26,6 +26,6 @@ private:
 	};
 	void UpdateMovementIntervals();
 	TMap<TWeakObjectPtr<APlayerController>, FViewerReport> Reports;
-	TSet<TWeakObjectPtr<ACharacter>> ThrottledCharacters;
+	TMap<TWeakObjectPtr<ACharacter>, float> ThrottledCharacters;
 	FTimerHandle UpdateTimer;
 };

@@ -41,4 +41,5 @@ private:
 	bool bRestoreCollision = false;
 	bool bRestoreActorTick = false;
 	bool bRestoreMovementTick = false;
+	bool bRestoreMeshTick = false;
 };

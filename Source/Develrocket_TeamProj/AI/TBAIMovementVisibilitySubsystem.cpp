@@ -8,6 +8,11 @@
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
+namespace
+{
+	constexpr float OffscreenMovementInterval = 2.0f;
+}
+
 void UTBAIMovementVisibilitySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -18,8 +23,15 @@ void UTBAIMovementVisibilitySubsystem::Initialize(FSubsystemCollectionBase& Coll
 void UTBAIMovementVisibilitySubsystem::Deinitialize()
 {
 	if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(UpdateTimer);
-	for (const auto& Weak : ThrottledCharacters)
-		if (ACharacter* Character = Weak.Get()) Character->GetCharacterMovement()->SetComponentTickIntervalAndCooldown(0.0f);
+	for (const auto& Entry : ThrottledCharacters)
+	{
+		if (ACharacter* Character = Entry.Key.Get())
+		{
+			if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+				Movement->SetComponentTickIntervalAndCooldown(Entry.Value);
+		}
+	}
+	ThrottledCharacters.Reset();
 	Super::Deinitialize();
 }
 
@@ -45,9 +57,11 @@ void UTBAIMovementVisibilitySubsystem::UpdateReport(APlayerController* Viewer, c
 
 void UTBAIMovementVisibilitySubsystem::RestoreMovementTick(ACharacter& Character)
 {
-	if (ThrottledCharacters.Remove(&Character) > 0)
+	float PreviousInterval;
+	if (ThrottledCharacters.RemoveAndCopyValue(&Character, PreviousInterval))
 	{
-		Character.GetCharacterMovement()->SetComponentTickIntervalAndCooldown(0.0f);
+		if (UCharacterMovementComponent* Movement = Character.GetCharacterMovement())
+			Movement->SetComponentTickIntervalAndCooldown(PreviousInterval);
 	}
 }
 
@@ -70,8 +84,10 @@ void UTBAIMovementVisibilitySubsystem::UpdateMovementIntervals()
 	{
 		ACharacter* Character = *It;
 		if (!Character->IsA<ATBMonster>() && !Character->IsA<ATBCitizen>()) continue;
-		const auto* Movement = Cast<UTBMonsterMovementComponent>(Character->GetCharacterMovement());
-		if (Movement && Movement->HasActiveSkillMovement())
+		UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+		if (!Movement) continue;
+		const auto* MonsterMovement = Cast<UTBMonsterMovementComponent>(Movement);
+		if (Movement->HasRootMotionSources() || (MonsterMovement && MonsterMovement->HasActiveSkillMovement()))
 		{
 			RestoreMovementTick(*Character);
 			continue;
@@ -79,16 +95,16 @@ void UTBAIMovementVisibilitySubsystem::UpdateMovementIntervals()
 		bool bVisible = !bAllReportsValid || Character->IsHidden();
 		if (!bVisible) for (const FViewerReport* Report : Viewers) if (Report->VisibleActors.Contains(Character)) { bVisible = true; break; }
 		const bool bThrottled = ThrottledCharacters.Contains(Character);
-		if (!bVisible && !bThrottled)
+		if (!bVisible && !bThrottled && Movement->GetComponentTickInterval() < OffscreenMovementInterval)
 		{
-			Character->GetCharacterMovement()->SetComponentTickIntervalAndCooldown(2.0f);
-			ThrottledCharacters.Add(Character);
+			ThrottledCharacters.Add(Character, Movement->GetComponentTickInterval());
+			Movement->SetComponentTickIntervalAndCooldown(OffscreenMovementInterval);
 		}
 		else if (bVisible && bThrottled)
 		{
 			RestoreMovementTick(*Character);
 		}
 	}
-	for (auto It = ThrottledCharacters.CreateIterator(); It; ++It) if (!It->IsValid()) It.RemoveCurrent();
+	for (auto It = ThrottledCharacters.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 	for (auto It = Reports.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 }
