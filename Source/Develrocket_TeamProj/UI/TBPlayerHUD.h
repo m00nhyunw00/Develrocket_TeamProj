@@ -15,7 +15,6 @@ class UTBInteractionComponent;
 class UTBLobbyReadyWidget;
 class UTBLeaderboardWidget;
 class UTBClassSelectWidget;
-class UTBMatchTimerWidget;
 
 struct FOnAttributeChangeData;
 
@@ -85,16 +84,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "UI", meta=(ClampMin = "0.1", Units = "s"))
 	float LeaderboardRefreshInterval = 0.5f;
 
-	// 매치 시계 + 종료 카운트다운 (비우면 C++ 기본 위젯 사용)
-	UPROPERTY(EditDefaultsOnly, Category = "UI")
-	TSubclassOf<UTBMatchTimerWidget> MatchTimerWidgetClass;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UTBMatchTimerWidget> MatchTimerWidget;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UTBLobbyReadyWidget> LobbyReadyWidget;
-
 private:
 	void HandleAttributeChanged(const FOnAttributeChangeData& Data);
 	void RefreshResourceHUD();
@@ -115,17 +104,6 @@ private:
 	TWeakObjectPtr<UTBInteractionComponent> BoundInteraction; //캐릭터와 함께 사라질 수 있음
 	FDelegateHandle FocusChangedHandle;
 	
-	// 컷신이 끝난 뒤 열 직업 선택 창 (컷신 시작 시 열려 있었거나, 매치 후 로비 복귀로 보류된 경우)
-	bool bCinematicMode = false;
-	bool bReopenClassSelectAfterCinematic = false;
-	void OpenDeferredClassSelect();
-
-	// 매치 후 복귀했는데 엔딩 컷신이 시작되지 않으면(1등 접속 끊김 등) 이 시간 뒤 직업 선택 창을 엶
-	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "1.0", Units = "s"))
-	float ClassSelectFallbackDelay = 25.0f;
-	FTimerHandle ClassSelectFallbackTimer;
-	TArray<TPair<TWeakObjectPtr<UUserWidget>, ESlateVisibility>> CinematicHiddenWidgets;
-
 	TArray<FTBLeaderboardRowData> BuildLeaderboardRows() const;
 	void RefreshLeaderboard();
 	FTimerHandle LeaderboardRefreshTimer;
