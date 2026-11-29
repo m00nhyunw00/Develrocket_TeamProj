@@ -9,6 +9,7 @@
 class AActor;
 class UTBMeleeTraceComponent;
 class USkeletalMeshComponent;
+struct FTBMeleeHitData;
 
 // 플레이어·몬스터 공통 근접 공격 어빌리티
 UCLASS(Blueprintable)
@@ -40,6 +41,12 @@ protected:
 
 	virtual FName GetActionMontageStartSection() const override;
 
+	// 검 트레일이 후속 공격의 동작까지 이어지지 않도록 수명 연결
+	virtual bool ShouldKeepAttackVisualUntilAbilityEnd() const override
+	{
+		return true;
+	}
+
 private:
 	// 서버에서 실제 재생한 타수를 소유 클라이언트에 전달
 	UFUNCTION(Client, Reliable)
@@ -50,7 +57,7 @@ private:
 	int32 NextSectionIndex = 0;
 	int32 LocalPlayedIndex = INDEX_NONE;
 	
-	void HandleMeleeHit(const FHitResult& HitResult);
+    void HandleMeleeHit(const FTBMeleeHitData& Impact);
 
 	TWeakObjectPtr<UTBMeleeTraceComponent> ActiveTrace;
 	TWeakObjectPtr<USkeletalMeshComponent> AttackMesh;

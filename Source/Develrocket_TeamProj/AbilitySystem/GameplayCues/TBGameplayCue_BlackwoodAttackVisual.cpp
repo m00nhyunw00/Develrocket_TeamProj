@@ -2,6 +2,22 @@
 
 #include "NiagaraSystem.h"
 
+bool FTBBlackwoodAttackVisualSettings::Serialize(FArchive& Ar)
+{
+	return FTBAttackVisualSettings::Serialize(Ar);
+}
+
+void FTBBlackwoodAttackVisualSettings::PostSerialize(const FArchive& Ar)
+{
+	if (ShouldMigrateLegacySettings(Ar))
+	{
+		Enhanced.AttachedSystem = EnhancedSystem_DEPRECATED;
+		Enhanced.TrailSystem = EnhancedTrailSystem_DEPRECATED;
+		Enhanced.MuzzleImpactSystem = EnhancedMuzzleImpactSystem_DEPRECATED;
+	}
+	FTBAttackVisualSettings::PostSerialize(Ar);
+}
+
 bool UTBGameplayCue_BlackwoodAttackVisual::ResolveSettings(const FGameplayCueParameters& Parameters, FTBAttackVisualSettings& OutSettings) const
 {
 	const FTBBlackwoodAttackVisualSettings* Settings = BlackwoodAttackVisuals.FindByPredicate(
@@ -18,14 +34,17 @@ bool UTBGameplayCue_BlackwoodAttackVisual::ResolveSettings(const FGameplayCuePar
 	OutSettings = static_cast<const FTBAttackVisualSettings&>(*Settings);
 	if (Parameters.NormalizedMagnitude > 0.5f)
 	{
-		OutSettings.NormalSystem = Settings->EnhancedSystem;
-		if (IsValid(Settings->EnhancedTrailSystem.Get()))
+		if (FTBAttackAttachedVisualSettings* Attachment = OutSettings.GetAttachmentSettings())
 		{
-			OutSettings.TrailSystem = Settings->EnhancedTrailSystem;
+			Attachment->NormalSystem = Settings->Enhanced.AttachedSystem;
 		}
-		if (IsValid(Settings->EnhancedMuzzleImpactSystem.Get()))
+		if (IsValid(Settings->Enhanced.TrailSystem.Get()))
 		{
-			OutSettings.MuzzleImpactSystem = Settings->EnhancedMuzzleImpactSystem;
+			OutSettings.Firearm.TrailSystem = Settings->Enhanced.TrailSystem;
+		}
+		if (IsValid(Settings->Enhanced.MuzzleImpactSystem.Get()))
+		{
+			OutSettings.Firearm.MuzzleImpactSystem = Settings->Enhanced.MuzzleImpactSystem;
 		}
 	}
 

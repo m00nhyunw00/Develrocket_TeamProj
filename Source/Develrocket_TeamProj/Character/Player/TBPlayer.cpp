@@ -458,11 +458,11 @@ FHitResult ATBPlayer::TraceHitscanShot(
     // 비생명체에 사용할 기본 탄착 Cue
     FGameplayTag ImpactCueTag = DefaultImpactCueTag;
 
-    // 캐릭터에 설정된 혈액 Cue 선택
+    // 피격 대상의 혈액 종류에 맞는 총격 Cue 선택
     if (const ATBCharacterBase* HitCharacter =
         Cast<ATBCharacterBase>(HitResult.GetActor()))
     {
-        ImpactCueTag = HitCharacter->GetBloodImpactCueTag();
+        ImpactCueTag = HitCharacter->GetImpactCueTag(ETBImpactType::Bullet);
 
         // 혈액 Cue 미설정 시 기본 붉은 혈액 연출
         if (!ImpactCueTag.IsValid())

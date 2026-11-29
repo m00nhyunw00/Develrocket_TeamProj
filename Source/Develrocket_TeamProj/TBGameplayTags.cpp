@@ -48,6 +48,9 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Blood_World, "GameplayCue.Impact.Blood.World");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Blood_Flesh_Red, "GameplayCue.Impact.Blood.Flesh.Red");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Blood_Flesh_Green, "GameplayCue.Impact.Blood.Flesh.Green");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Slash_World, "GameplayCue.Impact.Slash.World");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Slash_Flesh_Red, "GameplayCue.Impact.Slash.Flesh.Red");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Slash_Flesh_Green, "GameplayCue.Impact.Slash.Flesh.Green");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack, "GameplayCue.Blackwood.Attack");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Fire, "GameplayCue.Blackwood.Attack.Fire");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Melee, "GameplayCue.Blackwood.Attack.Melee");

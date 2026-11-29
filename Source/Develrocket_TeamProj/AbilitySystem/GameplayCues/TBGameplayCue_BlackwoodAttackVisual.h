@@ -4,23 +4,52 @@
 #include "AbilitySystem/GameplayCues/TBGameplayCue_AttackVisual.h"
 #include "TBGameplayCue_BlackwoodAttackVisual.generated.h"
 
-// 공통 공격 연출에 추가할 블랙우드 강화 설정
+// 블랙우드 강화 공격에서 교체할 이펙트
 USTRUCT(BlueprintType)
-struct DEVELROCKET_TEAMPROJ_API FTBBlackwoodAttackVisualSettings : public FTBAttackVisualSettings
+struct DEVELROCKET_TEAMPROJ_API FTBBlackwoodEnhancedAttackVisualSettings
 {
 	GENERATED_BODY()
 
 	// 강화 공격의 부착 이펙트, 미지정 시 재생 생략
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blackwood|Enhanced")
-	TObjectPtr<UNiagaraSystem> EnhancedSystem = nullptr;
+	TObjectPtr<UNiagaraSystem> AttachedSystem = nullptr;
 
 	// 강화 공격의 총격 궤적, 미지정 시 일반 궤적 사용
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blackwood|Enhanced")
-	TObjectPtr<UNiagaraSystem> EnhancedTrailSystem = nullptr;
+	TObjectPtr<UNiagaraSystem> TrailSystem = nullptr;
 
 	// 강화 공격의 총구 발사 이펙트, 미지정 시 일반 이펙트 사용
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blackwood|Enhanced")
-	TObjectPtr<UNiagaraSystem> EnhancedMuzzleImpactSystem = nullptr;
+	TObjectPtr<UNiagaraSystem> MuzzleImpactSystem = nullptr;
+};
+
+// 공통 공격 종류별 설정과 블랙우드 전용 강화 설정
+USTRUCT(BlueprintType)
+struct DEVELROCKET_TEAMPROJ_API FTBBlackwoodAttackVisualSettings : public FTBAttackVisualSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blackwood")
+	FTBBlackwoodEnhancedAttackVisualSettings Enhanced;
+
+	// 상속 구조체에서도 동일한 패키지 버전과 기본 직렬화 사용
+	bool Serialize(FArchive& Ar);
+	void PostSerialize(const FArchive& Ar);
+
+private:
+	// 기존 BP의 강화 참조를 읽기 위한 호환 필드
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> EnhancedSystem_DEPRECATED = nullptr;
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> EnhancedTrailSystem_DEPRECATED = nullptr;
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> EnhancedMuzzleImpactSystem_DEPRECATED = nullptr;
+};
+
+template<>
+struct TStructOpsTypeTraits<FTBBlackwoodAttackVisualSettings> : public TStructOpsTypeTraitsBase2<FTBBlackwoodAttackVisualSettings>
+{
+	enum { WithSerializer = true, WithPostSerialize = true };
 };
 
 UCLASS(Blueprintable, HideCategories = (AttackVisuals))

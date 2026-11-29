@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "GameplayCueNotify_Static.h"
@@ -13,109 +13,211 @@ class USkeletalMeshComponent;
 class UWorld;
 class ATBPlayer;
 
+// 공격별로 편집하고 재생할 연출 종류
+UENUM(BlueprintType)
+enum class ETBAttackVisualType : uint8
+{
+	Firearm,
+	BladeTrail,
+	BodyAfterimage
+};
+
 // 검 한 자루의 트레일 양끝 소켓
 USTRUCT(BlueprintType)
 struct DEVELROCKET_TEAMPROJ_API FTBAttackTrailSegment
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Trail")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trail")
 	FName StartSocket = NAME_None;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Trail")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trail")
 	FName EndSocket = NAME_None;
 };
 
-// 공격 Cue 태그별 공통 연출 설정
+// 총의 부착 연출과 검 트레일이 공유하는 위치·크기·방출 종료 설정
+USTRUCT(BlueprintType)
+struct DEVELROCKET_TEAMPROJ_API FTBAttackAttachedVisualSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attachment")
+	TObjectPtr<UNiagaraSystem> NormalSystem = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attachment")
+	FName SocketName = NAME_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attachment")
+	FVector LocationOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attachment")
+	FRotator RotationOffset = FRotator::ZeroRotator;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attachment")
+	FVector EffectScale = FVector::OneVector;
+
+	// 메시 소켓 대신 캐릭터 루트에 부착
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attachment")
+	bool bAttachToCharacterRoot = false;
+
+	// 방출 종료 후 정리까지 허용할 시간, 0이면 즉시 정리
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attachment", meta = (ClampMin = "0.0", Units = "s"))
+	float TrailFadeOutDuration = 0.0f;
+};
+
+// 총격 궤적·총구 및 총 자체의 부착 연출
+USTRUCT(BlueprintType)
+struct DEVELROCKET_TEAMPROJ_API FTBAttackFirearmSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Firearm")
+	FTBAttackAttachedVisualSettings WeaponEffect;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Firearm")
+	TObjectPtr<UNiagaraSystem> TrailSystem = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Firearm")
+	TObjectPtr<UNiagaraSystem> MuzzleImpactSystem = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Firearm")
+	FVector MuzzleImpactScale = FVector(0.8f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Firearm", meta = (ClampMin = "0.001", Units = "s"))
+	float MuzzleImpactDuration = 0.10428184f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Firearm", meta = (ClampMin = "0.001", Units = "s"))
+	float FirstPersonMuzzleImpactDuration = 0.0333333f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Firearm")
+	FName MuzzleSocketName = TEXT("weapon_end");
+};
+
+// 한 자루 또는 여러 자루의 검 소켓 트레일
+USTRUCT(BlueprintType)
+struct DEVELROCKET_TEAMPROJ_API FTBAttackBladeTrailSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BladeTrail")
+	FTBAttackAttachedVisualSettings Attachment;
+
+	// TrailSegments가 비어 있을 때 Attachment.SocketName과 한 쌍으로 사용
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BladeTrail")
+	FName TrailEndSocketName = NAME_None;
+
+	// 각 소켓 쌍마다 독립 트레일 생성
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BladeTrail", meta = (TitleProperty = "StartSocket"))
+	TArray<FTBAttackTrailSegment> TrailSegments;
+
+	// 소켓 인덱스 0=시작, 1=끝을 전달할 Niagara Skeletal Mesh 파라미터
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BladeTrail")
+	FName TrailMeshParameterName = TEXT("User.TrailMesh");
+};
+
+// 실제 3인칭 몸의 자세를 복사하는 반투명 잔상
+USTRUCT(BlueprintType)
+struct DEVELROCKET_TEAMPROJ_API FTBAttackBodyAfterimageSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BodyAfterimage")
+	TObjectPtr<UMaterialInterface> Material = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BodyAfterimage", meta = (ClampMin = "0.01", Units = "s"))
+	float SnapshotLifetime = 0.16f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BodyAfterimage", meta = (ClampMin = "0.01", Units = "s"))
+	float SnapshotInterval = 0.04f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BodyAfterimage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float Opacity = 0.14f;
+};
+
+// 공격 Cue 태그별 연출 종류와 해당 종류의 설정
 USTRUCT(BlueprintType)
 struct DEVELROCKET_TEAMPROJ_API FTBAttackVisualSettings
 {
 	GENERATED_BODY()
 
-	// 실제 호출된 하위 Cue 태그와 정확히 일치하는 설정 선택
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (Categories = "GameplayCue"))
 	FGameplayTag CueTag;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
-	TObjectPtr<UNiagaraSystem> NormalSystem = nullptr;
+	ETBAttackVisualType VisualType = ETBAttackVisualType::Firearm;
 
-	// TrailSegments가 비어 있을 때 사용하는 기존 부착 소켓
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
-	FName SocketName = NAME_None;
-
-	// TrailSegments가 비어 있을 때 SocketName과 한 쌍으로 사용하는 끝 소켓
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Trail")
-	FName TrailEndSocketName = NAME_None;
-
-	// 소켓 쌍마다 독립 트레일 재생, 비어 있으면 기존 단일 소켓 설정 사용
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Trail", meta = (TitleProperty = "StartSocket"))
-	TArray<FTBAttackTrailSegment> TrailSegments;
-
-	// 도신 구간을 샘플링할 Niagara Skeletal Mesh 파라미터, 소켓 인덱스 0=시작, 1=끝
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Trail")
-	FName TrailMeshParameterName = TEXT("User.TrailMesh");
-
-	// 기존 Notify에서 사용하던 부착 위치 보정
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
-	FVector LocationOffset = FVector::ZeroVector;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
-	FRotator RotationOffset = FRotator::ZeroRotator;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
-	FVector EffectScale = FVector::OneVector;
-
-	// 루프형 시스템도 지정 시간 이후 정리
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (ClampMin = "0.01"))
+	// 공격별 방출 시간, 지속형 Cue는 실제 어빌리티 시간 사용
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (ClampMin = "0.01", Units = "s"))
 	float EffectDuration = 0.5f;
 
-	// 카메라·검 대신 캐릭터 루트를 따라 이동 흔적 방출
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Trail")
-	bool bAttachToCharacterRoot = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (EditCondition = "VisualType == ETBAttackVisualType::Firearm", EditConditionHides))
+	FTBAttackFirearmSettings Firearm;
 
-	// 방출 종료 후 잔상 유지 상한, 0이면 기존처럼 즉시 정리
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Trail", meta = (ClampMin = "0.0", Units = "s"))
-	float TrailFadeOutDuration = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (EditCondition = "VisualType == ETBAttackVisualType::BladeTrail", EditConditionHides))
+	FTBAttackBladeTrailSettings BladeTrail;
 
-	// 지정 시 Niagara 대신 3인칭 몸의 포즈 잔상 재생
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Afterimage")
-	TObjectPtr<UMaterialInterface> AfterimageMaterial = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (EditCondition = "VisualType == ETBAttackVisualType::BodyAfterimage", EditConditionHides))
+	FTBAttackBodyAfterimageSettings BodyAfterimage;
 
-	// 각 포즈 잔상이 사라지는 데 걸리는 시간
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Afterimage", meta = (ClampMin = "0.01", Units = "s"))
-	float SnapshotLifetime = 0.16f;
+	// 선택한 종류의 부착 설정, 몸 잔상은 부착 설정을 사용하지 않음
+	FTBAttackAttachedVisualSettings* GetAttachmentSettings();
+	const FTBAttackAttachedVisualSettings* GetAttachmentSettings() const;
 
-	// 이동 중 포즈 잔상을 남기는 간격
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Afterimage", meta = (ClampMin = "0.01", Units = "s"))
-	float SnapshotInterval = 0.04f;
+	// 기본 프로퍼티 직렬화를 유지하면서 설정 버전 기록
+	bool Serialize(FArchive& Ar);
 
-	// 포즈 잔상의 초기 불투명도
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Afterimage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float AfterimageOpacity = 0.14f;
+	// 기존 BP의 평면 설정을 종류별 그룹으로 한 번만 이전
+	void PostSerialize(const FArchive& Ar);
+	static bool ShouldMigrateLegacySettings(const FArchive& Ar);
 
-	// 총구와 서버 판정 끝점을 연결할 총격 궤적
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Beam")
-	TObjectPtr<UNiagaraSystem> TrailSystem = nullptr;
+private:
+	// 기존 에셋 로드 전용 필드, 편집·새 저장에는 사용하지 않음
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> NormalSystem_DEPRECATED = nullptr;
+	UPROPERTY()
+	FName SocketName_DEPRECATED = NAME_None;
+	UPROPERTY()
+	FName TrailEndSocketName_DEPRECATED = NAME_None;
+	UPROPERTY()
+	TArray<FTBAttackTrailSegment> TrailSegments_DEPRECATED;
+	UPROPERTY()
+	FName TrailMeshParameterName_DEPRECATED = TEXT("User.TrailMesh");
+	UPROPERTY()
+	FVector LocationOffset_DEPRECATED = FVector::ZeroVector;
+	UPROPERTY()
+	FRotator RotationOffset_DEPRECATED = FRotator::ZeroRotator;
+	UPROPERTY()
+	FVector EffectScale_DEPRECATED = FVector::OneVector;
+	UPROPERTY()
+	bool bAttachToCharacterRoot_DEPRECATED = false;
+	UPROPERTY()
+	float TrailFadeOutDuration_DEPRECATED = 0.0f;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> AfterimageMaterial_DEPRECATED = nullptr;
+	UPROPERTY()
+	float SnapshotLifetime_DEPRECATED = 0.16f;
+	UPROPERTY()
+	float SnapshotInterval_DEPRECATED = 0.04f;
+	UPROPERTY()
+	float AfterimageOpacity_DEPRECATED = 0.14f;
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> TrailSystem_DEPRECATED = nullptr;
+	UPROPERTY()
+	TObjectPtr<UNiagaraSystem> MuzzleImpactSystem_DEPRECATED = nullptr;
+	UPROPERTY()
+	FVector MuzzleImpactScale_DEPRECATED = FVector(0.8f);
+	UPROPERTY()
+	float MuzzleImpactDuration_DEPRECATED = 0.10428184f;
+	UPROPERTY()
+	float FirstPersonMuzzleImpactDuration_DEPRECATED = 0.0333333f;
+	UPROPERTY()
+	FName MuzzleSocketName_DEPRECATED = TEXT("weapon_end");
+};
 
-	// 일반 공격의 총구 발사 이펙트
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Muzzle")
-	TObjectPtr<UNiagaraSystem> MuzzleImpactSystem = nullptr;
-
-	// 총구 발사 이펙트의 상대 크기
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Muzzle")
-	FVector MuzzleImpactScale = FVector(0.8f);
-
-	// 다른 플레이어 화면의 총구 이펙트 방출 시간
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Muzzle", meta = (ClampMin = "0.001"))
-	float MuzzleImpactDuration = 0.10428184f;
-
-	// 본인 1인칭 화면의 총구 이펙트 방출 시간
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Muzzle", meta = (ClampMin = "0.001"))
-	float FirstPersonMuzzleImpactDuration = 0.0333333f;
-
-	// 총격 궤적과 발사 이펙트가 공유할 캐릭터 메시의 총구 소켓
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects|Muzzle")
-	FName MuzzleSocketName = TEXT("weapon_end");
+template<>
+struct TStructOpsTypeTraits<FTBAttackVisualSettings> : public TStructOpsTypeTraitsBase2<FTBAttackVisualSettings>
+{
+	enum { WithSerializer = true, WithPostSerialize = true };
 };
 
 UCLASS(Blueprintable)

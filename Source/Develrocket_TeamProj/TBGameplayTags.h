@@ -62,6 +62,9 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Blood_World);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Blood_Flesh_Red);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Blood_Flesh_Green);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Slash_World);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Slash_Flesh_Red);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Slash_Flesh_Green);
 	
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Blackwood_Attack);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Blackwood_Attack_Fire);

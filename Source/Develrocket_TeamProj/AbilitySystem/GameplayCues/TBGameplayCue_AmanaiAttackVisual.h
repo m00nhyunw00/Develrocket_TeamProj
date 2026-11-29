@@ -19,6 +19,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "AmanaiAttackVisuals", meta = (TitleProperty = "CueTag"))
 	TArray<FTBAttackVisualSettings> AmanaiAttackVisuals;
 
-	// 검 소켓 트레일과 실제 돌진 시간에 맞춘 루트 트레일 선택
+	// 양손 검 트레일과 실제 돌진 시간에 맞춘 몸 잔상 선택
 	virtual bool ResolveSettings(const FGameplayCueParameters& Parameters, FTBAttackVisualSettings& OutSettings) const override;
 };

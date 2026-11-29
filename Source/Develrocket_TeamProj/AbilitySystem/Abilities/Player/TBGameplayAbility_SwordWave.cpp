@@ -10,6 +10,9 @@ UTBGameplayAbility_SwordWave::UTBGameplayAbility_SwordWave()
 
 	// 몽타주 종료 또는 허용된 입력에 의한 취소까지 동작 유지
 	bWaitForRecovery = true;
+
+    // 비행 중인 참격의 명중에도 검격 피격 연출 사용
+    bUseSlashImpact = true;
 }
 
 bool UTBGameplayAbility_SwordWave::GetProjectileLaunchTransform_Implementation(FTransform& OutTransform) const

@@ -16,6 +16,40 @@
 #include "Components/TBMeleeTraceComponent.h"
 #include "Components/TBOutlineComponent.h"
 #include "Projectiles/TBProjectile.h"
+#include "Serialization/CustomVersion.h"
+
+namespace
+{
+    const FGuid ImpactBloodVersionGuid(0xE28368A4, 0x7C9345BB, 0x9C040DE2, 0xB2C2F914);
+    constexpr int32 SeparateBloodTypeVersion = 1;
+    FCustomVersionRegistration ImpactBloodVersionRegistration(ImpactBloodVersionGuid, SeparateBloodTypeVersion, TEXT("TBImpactBloodType"));
+}
+
+void ATBCharacterBase::Serialize(FArchive& Ar)
+{
+    Ar.UsingCustomVersion(ImpactBloodVersionGuid);
+    Super::Serialize(Ar);
+}
+
+void ATBCharacterBase::PostLoad()
+{
+    Super::PostLoad();
+    if (GetLinkerCustomVersion(ImpactBloodVersionGuid) < SeparateBloodTypeVersion && BloodImpactCueTag_DEPRECATED.IsValid())
+    {
+        ImpactBloodType = BloodImpactCueTag_DEPRECATED == TBGameplayTags::GameplayCue_Impact_Blood_Flesh_Green
+            ? ETBImpactBloodType::Green : ETBImpactBloodType::Red;
+    }
+}
+
+FGameplayTag ATBCharacterBase::GetImpactCueTag(ETBImpactType ImpactType) const
+{
+    const bool bGreen = ImpactBloodType == ETBImpactBloodType::Green;
+    if (ImpactType == ETBImpactType::Slash)
+    {
+        return bGreen ? TBGameplayTags::GameplayCue_Impact_Slash_Flesh_Green : TBGameplayTags::GameplayCue_Impact_Slash_Flesh_Red;
+    }
+    return bGreen ? TBGameplayTags::GameplayCue_Impact_Blood_Flesh_Green : TBGameplayTags::GameplayCue_Impact_Blood_Flesh_Red;
+}
 
 // 기본 이동 컴포넌트를 프로젝트의 커스텀 클래스로 교체
 ATBCharacterBase::ATBCharacterBase(const FObjectInitializer& ObjectInitializer)

@@ -29,7 +29,7 @@ public:
     FTBProjectileFinished OnFinished;
 
     // 발사 전 공격 정보 초기화
-    bool InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker);
+    bool InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker, bool bInUseSlashImpact = false);
 
     // 서버에서 투사체 발사
     virtual bool Launch();
@@ -52,6 +52,10 @@ protected:
     // Pawn 관통 여부
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile")
     bool bPiercing = false;
+
+    // 참격 투사체의 상처 방향을 결정할 메시 로컬 축
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Impact")
+    FVector SlashLocalDirection = FVector::UpVector;
 
     // 서버 투사체 수명
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile", meta = (ClampMin = "0.1"))
@@ -82,6 +86,9 @@ private:
 
     // 명중 시 공격자의 행동 가능 상태 검사 여부
     bool bRequireUnblockedDamageSource = false;
+
+    // 발사 어빌리티에서 선택한 검격 피격 연출 사용 여부
+    bool bUseSlashImpact = false;
 
     // 피해를 허용하는 대상 클래스
     UPROPERTY(Transient)

@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/TBGameplayAbility_Attack.h"
+#include "AbilitySystem/GameplayCues/TBImpactFunctionLibrary.h"
 #include "Character/TBCharacterBase.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -83,7 +84,7 @@ void ATBProjectile::BeginPlay()
     SetLifeSpan(FMath::Max(LifeSeconds, 0.1f));
 }
 
-bool ATBProjectile::InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker)
+bool ATBProjectile::InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker, bool bInUseSlashImpact)
 {
     if (!HasAuthority() || bLaunched || bResolved || !IsValid(InAttacker) || InAttacker != GetOwner() || !FMath::IsFinite(InDamage) || InDamage <= 0.0f || InAllowedTargetClasses.IsEmpty())
     {
@@ -103,6 +104,7 @@ bool ATBProjectile::InitializeAttackDamage(ATBCharacterBase* InAttacker, float I
     DamageAtLaunch = InDamage;
     DamageTargetClasses = InAllowedTargetClasses;
     bRequireUnblockedDamageSource = bInRequireUnblockedAttacker;
+    bUseSlashImpact = bInUseSlashImpact;
 
     DamagedActors.Reset();
 
@@ -159,10 +161,19 @@ void ATBProjectile::ApplyHitDamage(const FHitResult& HitResult)
     // 피해 처리 중 재진입에 대비한 선행 기록
     DamagedActors.Add(TargetKey);
 
+    // 진행 방향과 독립적으로 현재 참격 면의 축을 월드 방향으로 변환
+    const FVector SlashDirection = GetActorTransform().TransformVectorNoScale(SlashLocalDirection.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
+
     if (!Attacker->ApplyProjectileDamage(HitResult, DamageAtLaunch))
     {
         // 피해 적용에 실패한 대상의 기록 해제
         DamagedActors.Remove(TargetKey);
+        return;
+    }
+
+    if (bUseSlashImpact)
+    {
+        TBImpact::ExecuteSlash(Attacker, HitResult, SlashDirection);
     }
 }
 
