@@ -172,7 +172,7 @@ private:
 	TWeakObjectPtr<AActor> DrainInstigator;               // 지금 나를 흡혈 중인 플레이어
 	FTimerHandle CorpseTimer;
 
-	FActiveGameplayEffectHandle BleedEffectHandle;        // 현재 적용 중인 출혈 GE
+	FActiveGameplayEffectHandle BleedEffectHandle;        // 현재 적용 중인 출혈 GE	
 	FDelegateHandle OutOfBloodHandle;
 	FDelegateHandle BleedingTagHandle;
 	

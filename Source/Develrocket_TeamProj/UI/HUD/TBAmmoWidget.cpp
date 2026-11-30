@@ -3,6 +3,15 @@
 
 void UTBAmmoWidget::SetAmmo(int32 CurrentAmmo, int32 AmmoAtLastReload, int32 MagazineSize, bool bCanReload)
 {
+	if (bInfiniteAmmo)
+	{
+		if (ReloadText)
+		{
+			ReloadText->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		return;
+	}
+
 	if (AmmoText)
 	{
 		const FString AmmoString = FString::Printf(TEXT("%d / %d"), CurrentAmmo, AmmoAtLastReload);

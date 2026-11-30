@@ -17,6 +17,7 @@ class UTBLeaderboardWidget;
 class UTBClassSelectWidget;
 class UTBMatchTimerWidget;
 class ATBPlayerState;
+class UTBCharacterClassData;
 
 struct FOnAttributeChangeData;
 
@@ -104,6 +105,12 @@ private:
 	void RefreshSkillCooldownHUD();
 	void RefreshSkillBar();        // 직업 데이터 기준으로 슬롯·쿨다운 구독을 다시 만듦
 	void UnbindSkillCooldowns();
+
+	// 직업 데이터의 HUD 위젯 클래스로 교체 (지금과 같으면 아무것도 안 함)
+	void ApplyClassHUDWidget(const UTBCharacterClassData* ClassData);
+
+	// 위젯을 새로 만들 때 다시 적용해야 하는 상태 (강화 패널은 LevelManager가 있는 맵에서만)
+	bool bShowPowerPanel = false;
 	void NotifyShotFired();
 	
 	void HandleFocusedActorChanged(AActor* NewFocus);

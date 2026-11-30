@@ -54,7 +54,8 @@ void ATBPlayerHUD::BeginPlay()
         if (HUDWidget)
         {
             HUDWidget->AddToViewport();
-            if (bHasLevelManager)
+            bShowPowerPanel = bHasLevelManager;     // 직업별 위젯으로 교체될 때도 다시 적용하기 위해 기억
+            if (bShowPowerPanel)
             {
                 HUDWidget->ShowPowerPanel();
             }
@@ -379,18 +380,74 @@ void ATBPlayerHUD::UnbindSkillCooldowns()
     GetWorldTimerManager().ClearTimer(SkillCooldownRefreshTimer);
 }
 
+void ATBPlayerHUD::ApplyClassHUDWidget(const UTBCharacterClassData* ClassData)
+{
+    APlayerController* PC = GetOwningPlayerController();
+    if (!PC || !PC->IsLocalController())
+    {
+        return;
+    }
+
+    const TSubclassOf<UTBPlayerHUDWidget> DesiredClass =
+        (ClassData && ClassData->HUDWidgetClass) ? ClassData->HUDWidgetClass : HUDWidgetClass;
+    if (!DesiredClass || (HUDWidget && HUDWidget->GetClass() == DesiredClass))
+    {
+        return;
+    }
+
+    UTBPlayerHUDWidget* NewWidget = CreateWidget<UTBPlayerHUDWidget>(PC, DesiredClass);
+    if (!NewWidget)
+    {
+        return;
+    }
+
+    if (UTBPlayerHUDWidget* OldWidget = HUDWidget)
+    {
+        // 컷신 중 교체되면 복구 목록도 새 위젯으로 넘김
+        for (TPair<TWeakObjectPtr<UUserWidget>, ESlateVisibility>& Entry : CinematicHiddenWidgets)
+        {
+            if (Entry.Key.Get() == OldWidget)
+            {
+                Entry.Key = NewWidget;
+            }
+        }
+        OldWidget->RemoveFromParent();
+    }
+
+    HUDWidget = NewWidget;
+    HUDWidget->AddToViewport();
+    HUDWidget->HideInteractPrompt();
+    if (bShowPowerPanel)
+    {
+        HUDWidget->ShowPowerPanel();
+    }
+    if (bCinematicMode)
+    {
+        HUDWidget->SetVisibility(ESlateVisibility::Collapsed);
+    }
+}
+
 void ATBPlayerHUD::RefreshSkillBar()
 {
     UnbindSkillCooldowns();
+
+    UAbilitySystemComponent* ASC = BoundASC.Get();
+    const ATBPlayerState* PlayerState = BoundPowerPlayerState.Get();
+    const UTBCharacterClassData* ClassData = PlayerState ? PlayerState->GetClassData() : nullptr;
+
+    // 직업이 바뀌면 HUD 위젯(탄약·조준점 등)부터 직업별로 교체하고, 새 위젯에 체력·탄약·강화 수치를 다시 채움
+    const UTBPlayerHUDWidget* PreviousWidget = HUDWidget;
+    ApplyClassHUDWidget(ClassData);
+    if (HUDWidget && HUDWidget != PreviousWidget)
+    {
+        RefreshResourceHUD();
+        RefreshPowerHUD();
+    }
 
     if (!HUDWidget)
     {
         return;
     }
-
-    UAbilitySystemComponent* ASC = BoundASC.Get();
-    const ATBPlayerState* PlayerState = BoundPowerPlayerState.Get();
-    const UTBCharacterClassData* ClassData = PlayerState ? PlayerState->GetClassData() : nullptr;
 
     // 직업 데이터가 아직 복제 전이면 비워 두고, OnClassDataChangedEvent 때 다시 채움
     if (!ASC || !ClassData)
