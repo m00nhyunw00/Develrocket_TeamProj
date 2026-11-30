@@ -12,6 +12,7 @@
 #include "InputCoreTypes.h"
 #include "TBGameplayTags.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
+#include "AbilitySystem/Abilities/Player/TBGameplayAbility_Roll.h"
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "Character/Monster/TBMonster.h"
 #include "Character/Human/TBCitizen.h"
@@ -87,18 +88,189 @@ void ATBPlayer::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	// 서버와 소유 클라이언트에서 몸체 회전 계산, 다른 클라이언트는 이동 복제 사용
+	if (HasAuthority() || IsLocallyControlled())
+	{
+		UpdateRollBodyRotation(DeltaSeconds);
+	}
+
 	if (!IsLocallyControlled() || !FirstPersonCamera)
 	{
 		return;
 	}
 
 	FVector CameraLocation = FirstPersonCamera->GetRelativeLocation();
+	float TargetCameraHeight = BaseEyeHeight;
 
-	// 현재 자세의 눈높이를 목표로 카메라 높이 보간
-	CameraLocation.Z = FMath::FInterpTo(CameraLocation.Z, BaseEyeHeight, DeltaSeconds, CameraHeightInterpSpeed);
+	const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	const bool bRolling = ASC && ASC->GetAvatarActor() == this && ASC->HasMatchingGameplayTag(TBGameplayTags::State_Rolling);
+	if (bRolling)
+	{
+		bRollCameraHeightTransition = true;
+	}
+
+	// 자연 블렌드아웃이 시작되면 구르기 종료 전부터 카메라 복귀
+	if (bRolling && Cast<UTBGameplayAbility_Roll>(ASC->GetAnimatingAbility()) && ASC->GetCurrentMontage())
+	{
+		// 실제 앉기 없이 기존 Crouch의 눈높이와 캡슐 높이 차이를 카메라에 반영
+		const UCapsuleComponent* Capsule = GetCapsuleComponent();
+		const float CrouchedHalfHeight = FMath::Max(Capsule->GetUnscaledCapsuleRadius(), GetCharacterMovement()->GetCrouchedHalfHeight());
+		const float CapsuleHeightDifference = FMath::Max(0.0f, Capsule->GetUnscaledCapsuleHalfHeight() - CrouchedHalfHeight);
+		TargetCameraHeight = CrouchedEyeHeight - CapsuleHeightDifference;
+	}
+
+	// 구르기는 낮은 FPS에서도 한 프레임에 끝나지 않도록 지수 보간, 앉기는 기존 보간 유지
+	if (bRollCameraHeightTransition)
+	{
+		const float Alpha = 1.0f - FMath::Exp(-RollCameraHeightInterpSpeed * DeltaSeconds);
+		CameraLocation.Z = FMath::Lerp(CameraLocation.Z, static_cast<double>(TargetCameraHeight), Alpha);
+	}
+	else
+	{
+		CameraLocation.Z = FMath::FInterpTo(CameraLocation.Z, BaseEyeHeight, DeltaSeconds, CameraHeightInterpSpeed);
+	}
+	if (!bRolling && bRollCameraHeightTransition && FMath::IsNearlyEqual(CameraLocation.Z, static_cast<double>(TargetCameraHeight), 0.01))
+	{
+		CameraLocation.Z = TargetCameraHeight;
+		bRollCameraHeightTransition = false;
+	}
 
 	FirstPersonCamera->SetRelativeLocation(CameraLocation);
 	UpdateBloodPulseVisual();
+}
+
+void ATBPlayer::BeginRollBodyRotation(double TargetYaw, float RotationDuration)
+{
+	// 연속 구르기에서도 임시 false 대신 최초 회전 설정 보존
+	if (!bHasRollRotationOverride)
+	{
+		bRollSavedUseControllerRotationYaw = bUseControllerRotationYaw;
+		bHasRollRotationOverride = true;
+	}
+
+	bRollRotationRecovering = false;
+	bUseControllerRotationYaw = false;
+	RollStartYaw = GetActorRotation().Yaw;
+	RollTargetYaw = FMath::IsFinite(TargetYaw) ? TargetYaw : RollStartYaw;
+	ActiveRollStartRotationDuration = FMath::IsFinite(RotationDuration) && RotationDuration > 0.0f ? RotationDuration : 0.1f;
+	RollStartRotationElapsed = 0.0f;
+	bRollRotationStarting = true;
+	bRollRootMotionDirectionLocked = true;
+	if (HasAuthority())
+	{
+		ForceNetUpdate();
+	}
+}
+
+void ATBPlayer::FinishRollBodyRotation(float InterpSpeed, float YawTolerance)
+{
+	if (!bHasRollRotationOverride)
+	{
+		return;
+	}
+
+	// 시작 회전 중 취소된 경우 현재 몸체 방향에서 복귀 시작
+	bRollRotationStarting = false;
+	bRollRootMotionDirectionLocked = false;
+	if (HasAuthority())
+	{
+		ForceNetUpdate();
+	}
+
+	if (IsDead())
+	{
+		ClearRollBodyRotation(false);
+		return;
+	}
+
+	if (!Controller || !bRollSavedUseControllerRotationYaw)
+	{
+		ClearRollBodyRotation(true);
+		return;
+	}
+
+	ActiveRollRecoveryInterpSpeed = FMath::IsFinite(InterpSpeed) && InterpSpeed > 0.0f ? InterpSpeed : 12.0f;
+	ActiveRollRecoveryYawTolerance = FMath::IsFinite(YawTolerance) ? FMath::Clamp(YawTolerance, 0.01f, 5.0f) : 1.0f;
+	bRollRotationRecovering = true;
+}
+
+void ATBPlayer::UpdateRollBodyRotation(float DeltaSeconds)
+{
+	if (!bRollRotationStarting && !bRollRotationRecovering)
+	{
+		return;
+	}
+
+	if (IsDead() || !Controller)
+	{
+		ClearRollBodyRotation(!IsDead());
+		return;
+	}
+
+	if (bRollRotationStarting)
+	{
+		RollStartRotationElapsed = FMath::Min(RollStartRotationElapsed + DeltaSeconds, ActiveRollStartRotationDuration);
+		const float Alpha = RollStartRotationElapsed / ActiveRollStartRotationDuration;
+		const float SmoothedAlpha = FMath::SmoothStep(0.0f, 1.0f, Alpha);
+		FRotator BodyRotation = GetActorRotation();
+		BodyRotation.Yaw = RollStartYaw + FMath::FindDeltaAngleDegrees(RollStartYaw, RollTargetYaw) * SmoothedAlpha;
+		SetActorRotation(BodyRotation);
+		if (Alpha >= 1.0f)
+		{
+			bRollRotationStarting = false;
+		}
+		return;
+	}
+
+	// 카메라 회전은 유지하고 매 프레임 최신 시선 방향으로 몸체 Yaw만 보간
+	FRotator BodyRotation = GetActorRotation();
+	const double TargetYaw = Controller->GetControlRotation().Yaw;
+	BodyRotation.Yaw = FMath::RInterpTo(FRotator(0.0, BodyRotation.Yaw, 0.0), FRotator(0.0, TargetYaw, 0.0), DeltaSeconds, ActiveRollRecoveryInterpSpeed).Yaw;
+	const bool bReachedTarget = FMath::Abs(FMath::FindDeltaAngleDegrees(BodyRotation.Yaw, TargetYaw)) <= ActiveRollRecoveryYawTolerance;
+	if (bReachedTarget)
+	{
+		BodyRotation.Yaw = TargetYaw;
+	}
+	SetActorRotation(BodyRotation);
+
+	if (bReachedTarget)
+	{
+		ClearRollBodyRotation(true);
+	}
+}
+
+void ATBPlayer::ClearRollBodyRotation(bool bRestoreControllerYaw)
+{
+	if (bHasRollRotationOverride && bRestoreControllerYaw)
+	{
+		bUseControllerRotationYaw = bRollSavedUseControllerRotationYaw;
+	}
+	bHasRollRotationOverride = false;
+	bRollRotationStarting = false;
+	bRollRotationRecovering = false;
+	if (bRollRootMotionDirectionLocked)
+	{
+		bRollRootMotionDirectionLocked = false;
+		if (HasAuthority())
+		{
+			ForceNetUpdate();
+		}
+	}
+}
+
+FTransform ATBPlayer::AlignRollRootMotion(const FTransform& WorldRootMotion, UCharacterMovementComponent* Movement, float DeltaSeconds)
+{
+	if (!bRollRootMotionDirectionLocked || IsDead())
+	{
+		return WorldRootMotion;
+	}
+
+	// 원래 이동량과 높이를 보존하고 수평 이동 방향만 구르기 방향으로 보정
+	const double MeshBodyYaw = (GetMesh()->GetComponentQuat() * GetBaseRotationOffset().Inverse()).Rotator().Yaw;
+	const double YawOffset = FMath::FindDeltaAngleDegrees(MeshBodyYaw, RollTargetYaw);
+	FTransform AlignedRootMotion = WorldRootMotion;
+	AlignedRootMotion.SetTranslation(FQuat(FVector::UpVector, FMath::DegreesToRadians(YawOffset)).RotateVector(WorldRootMotion.GetTranslation()));
+	return AlignedRootMotion;
 }
 
 bool ATBPlayer::TryGetFirstPersonCameraLocation(FVector& OutLocation) const
@@ -124,6 +296,8 @@ void ATBPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATBPlayer, bPawnDead);
+	DOREPLIFETIME_CONDITION(ATBPlayer, RollTargetYaw, COND_SimulatedOnly);
+	DOREPLIFETIME_CONDITION(ATBPlayer, bRollRootMotionDirectionLocked, COND_SimulatedOnly);
 }
 
 void ATBPlayer::Die(ATBPlayerState* Killer)
@@ -216,6 +390,7 @@ void ATBPlayer::OnRep_PawnDead()
 
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
+	ClearRollBodyRotation(false);
 
 	// 카메라 회전이 몸체에 반영되지 않도록 설정
 	bUseControllerRotationYaw = false;
@@ -596,6 +771,7 @@ bool ATBPlayer::TryGetWeaponSocketLocation(FName SocketName, FVector& OutLocatio
 void ATBPlayer::BeginPlay()
 {
 	Super::BeginPlay();
+	GetCharacterMovement()->ProcessRootMotionPostConvertToWorld.BindUObject(this, &ATBPlayer::AlignRollRootMotion);
 	SetCharacterOutlineColor(1.0f, 0.0f, 0.0f);
 
 	// 기존 Blueprint에 저장된 값과 관계없이 실행 시 표시 규칙 적용
@@ -618,6 +794,11 @@ void ATBPlayer::OnRep_PlayerState()
 void ATBPlayer::OnRep_Controller()
 {
 	Super::OnRep_Controller();
+
+	if (!Controller && bHasRollRotationOverride)
+	{
+		ClearRollBodyRotation(!IsDead());
+	}
 
 	// 현재 캐릭터에 연결된 ASC만 갱신하여 다른 Avatar의 정보 변경 방지
 	if (IsValid(AbilitySystemComponent.Get()) && AbilitySystemComponent->GetAvatarActor() == this)
@@ -758,6 +939,8 @@ void ATBPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 
 void ATBPlayer::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
+	// 실제 자세 전환은 기존 앉기 보간 속도로 처리
+	bRollCameraHeightTransition = false;
 	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
 
 	const UCharacterMovementComponent* MovementComponent = GetCharacterMovement();
@@ -778,6 +961,7 @@ void ATBPlayer::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdju
 
 void ATBPlayer::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
+	bRollCameraHeightTransition = false;
 	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
 
 	const UCharacterMovementComponent* MovementComponent = GetCharacterMovement();
@@ -833,6 +1017,7 @@ void ATBPlayer::UninitializeAbilitySystem()
 {
 	ClearJumpTag();
 	Super::UninitializeAbilitySystem();
+	ClearRollBodyRotation(!IsDead());
 }
 
 void ATBPlayer::Landed(const FHitResult& Hit)
@@ -949,6 +1134,7 @@ void ATBPlayer::SetDrainCutsceneView(bool bCutsceneView)
 
 void ATBPlayer::UpdateCameraHeight()
 {
+	bRollCameraHeightTransition = false;
 	if (!FirstPersonCamera)
 	{
 		return;

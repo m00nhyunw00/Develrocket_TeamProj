@@ -55,8 +55,8 @@ protected:
 	virtual void HandleActionMontageCompleted();
 	virtual void HandleActionMontageInterrupted();
 	
-	// 몽타주 재생중 끊길 시 재생할 가상함수 ----------------------
-	virtual bool ShouldAllowMontageInterruptAfterBlendOut() const { return false; }
+	// 플레이어 액션은 자연 블렌드아웃 중에도 실행 주체와 중단 콜백 유지
+	virtual bool ShouldAllowMontageInterruptAfterBlendOut() const;
 	
 	// 3인칭 우선, 1인칭만 있으면 해당 몽타주의 완료 대기 ----------------------
 	// 몽타주가 없거나 false인 경우 자식에서 EndAbility 호출
@@ -70,6 +70,11 @@ protected:
 	virtual UAnimInstance* GetFirstPersonAnimInstance() const;
 
 private:
+	// 활성 목록에서 빠진 블렌드아웃 인스턴스도 이번 실행의 ID로 추적
+	void TrackThirdPersonMontage();
+	TWeakObjectPtr<UAnimInstance> PlayingThirdPersonAnimInstance;
+	int32 ThirdPersonMontageInstanceID = INDEX_NONE;
+
 	// 몽타주 태스크 콜백 ----------------------
 
 	UFUNCTION()

@@ -32,6 +32,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Roll", meta = (ClampMin = "0.01", Units = "s"))
 	float RollDuration = 0.25f;
 
+	// 구르기 시작 시 이동 방향으로 몸체를 정렬하는 시간
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Roll", meta = (ClampMin = "0.01", Units = "s"))
+	float RollStartRotationDuration = 0.1f;
+
+	// 구르기 종료 후 시선 방향으로 몸체가 복귀하는 보간 속도
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Roll", meta = (ClampMin = "0.1"))
+	float RollRecoveryInterpSpeed = 12.0f;
+
+	// 컨트롤러 회전 추종을 다시 시작할 잔여 각도
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Roll", meta = (ClampMin = "0.01", ClampMax = "5.0", Units = "deg"))
+	float RollRecoveryYawTolerance = 1.0f;
+
 private:
 	TWeakObjectPtr<ACharacter> RollingCharacter;
 	

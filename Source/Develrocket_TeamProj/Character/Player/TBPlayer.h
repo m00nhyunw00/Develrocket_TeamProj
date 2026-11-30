@@ -11,6 +11,7 @@ class ATBPlayerState;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UAnimMontage;
+class UCharacterMovementComponent;
 struct FInputActionValue;
 
 USTRUCT()
@@ -94,6 +95,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Character|Combat")
 	virtual void StopMobility();
+
+	// 구르기 시작 방향으로 몸체 정렬 및 종료 후 시선 방향 복귀
+	void BeginRollBodyRotation(double TargetYaw, float RotationDuration);
+	void FinishRollBodyRotation(float InterpSpeed, float YawTolerance);
 
 	// 근접 공격 및 스킬 입력 요청 ----------------------
 
@@ -230,6 +235,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Camera", meta = (ClampMin = "0.1"))
 	float CameraHeightInterpSpeed = 20.0f;
 
+	// 구르기 카메라 하강·복귀 속도, 높이는 기존 Crouch 설정 공유
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Roll", meta = (ClampMin = "0.1"))
+	float RollCameraHeightInterpSpeed = 30.0f;
+
 	// 카메라 반동 설정 ----------------------
 
 	// 캐릭터별 반동 강도 배율
@@ -353,6 +362,30 @@ protected:
 	TObjectPtr<UInputAction> ClassSelectAction;
 
 private:
+	// 구르기 시작 정렬과 어빌리티 종료 이후의 몸체 회전 복귀 상태
+	// 구르기 태그 회수 후에도 카메라 복귀가 끝날 때까지 전용 속도 유지
+	bool bRollCameraHeightTransition = false;
+
+	void UpdateRollBodyRotation(float DeltaSeconds);
+	void ClearRollBodyRotation(bool bRestoreControllerYaw);
+	// 몸체 정렬 중에도 애니메이션 루트 모션의 이동 방향 유지
+	FTransform AlignRollRootMotion(const FTransform& WorldRootMotion, UCharacterMovementComponent* Movement, float DeltaSeconds);
+	bool bHasRollRotationOverride = false;
+	bool bRollRotationStarting = false;
+	bool bRollRotationRecovering = false;
+	bool bRollSavedUseControllerRotationYaw = true;
+	// 시작 시 확정한 이동 방향으로 최단 경로 회전
+	double RollStartYaw = 0.0;
+	// 원격 캐릭터의 루트 모션 예측에도 동일한 이동 방향 적용
+	UPROPERTY(Replicated)
+	double RollTargetYaw = 0.0;
+	UPROPERTY(Replicated)
+	bool bRollRootMotionDirectionLocked = false;
+	float ActiveRollStartRotationDuration = 0.1f;
+	float RollStartRotationElapsed = 0.0f;
+	float ActiveRollRecoveryInterpSpeed = 12.0f;
+	float ActiveRollRecoveryYawTolerance = 1.0f;
+
 	void UpdateBloodPulseVisual();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Blood Pulse")
