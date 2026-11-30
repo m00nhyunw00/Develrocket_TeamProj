@@ -130,7 +130,7 @@ protected:
 	void InitializeAbilitySystem(UAbilitySystemComponent* InASC, AActor* InOwnerActor);
 
 	// Avatar 연결 해제 및 외부 소유 ASC 참조 정리
-	void UninitializeAbilitySystem();
+	virtual void UninitializeAbilitySystem();
 
 	// 몬스터는 직접 생성하고 플레이어는 PlayerState에서 연결하는 공통 ASC 참조
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GAS")

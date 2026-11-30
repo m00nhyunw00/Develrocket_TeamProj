@@ -116,6 +116,8 @@ public:
 
 	// 기본 점프 검사 전에 실제 앉기 상태 해제
 	virtual void CheckJumpInput(float DeltaTime) override;
+	virtual void OnJumped_Implementation() override;
+	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode) override;
 
 	// 착지 후 유지 중인 앉기 입력 복구
 	virtual void Landed(const FHitResult& Hit) override;
@@ -394,6 +396,11 @@ private:
 
 	void InputJumpStarted();
 	void InputJumpStopped();
+
+	// 착지·이동 중단·Pawn 교체 시 이 Pawn이 추가한 점프 태그만 회수
+	void ClearJumpTag();
+	virtual void UninitializeAbilitySystem() override;
+	bool bOwnsJumpTag = false;
 
 	// 앉기 입력 및 유지 상태 ----------------------
 

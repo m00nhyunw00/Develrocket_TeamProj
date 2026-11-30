@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
+#include "AbilitySystem/Abilities/Player/TBGameplayAbility_Reload.h"
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "AbilitySystem/Attributes/TBPlayerAttributeSet.h"
 #include "Blueprint/UserWidget.h"
@@ -472,12 +473,17 @@ void ATBPlayerHUD::RefreshResourceHUD()
     // 실제 체력 표시
     HUDWidget->SetHealth(Attributes->GetBlood(), Attributes->GetMaxBlood());
 
-    // 실제 재장전 가능 여부
-    const bool bCanReload = Attributes->GetBlood() > KINDA_SMALL_NUMBER &&Attributes->GetLoadedBlood() < Attributes->GetMaxLoadedBlood();
+    // 부여된 재장전 어빌리티의 발당 비용으로 표시 갱신
+    const bool bCanReload = ASC->GetActivatableAbilities().ContainsByPredicate(
+        [Attributes](const FGameplayAbilitySpec& Spec)
+        {
+            const auto* Reload = Cast<UTBGameplayAbility_Reload>(Spec.Ability);
+            return Reload && Reload->GetReloadableRounds(*Attributes) > 0;
+        });
 
     // 현재 잔탄 / 마지막 재장전 완료 당시 잔탄
     HUDWidget->SetAmmo(
-FMath::RoundToInt(Attributes->GetLoadedBlood()),
+        FMath::RoundToInt(Attributes->GetLoadedBlood()),
         FMath::RoundToInt(Attributes->GetAmmoAtLastReload()),
         FMath::RoundToInt(Attributes->GetMaxLoadedBlood()),
         bCanReload);

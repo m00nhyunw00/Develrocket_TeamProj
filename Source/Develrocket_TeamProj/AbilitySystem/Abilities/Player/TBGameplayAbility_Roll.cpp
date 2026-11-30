@@ -15,6 +15,7 @@ UTBGameplayAbility_Roll::UTBGameplayAbility_Roll()
 
 	// 구르기 실행 중 일반 이동·점프 입력 차단
 	ActivationOwnedTags.AddTag(TBGameplayTags::State_MovementBlocked);
+	ActivationOwnedTags.AddTag(TBGameplayTags::State_Rolling);
 
 	// 사망·기절 상태에서는 발동 불가
 	ActivationBlockedTags.AddTag(TBGameplayTags::State_Dead);
