@@ -168,6 +168,10 @@ void UTBGameplayAbility_Action::PlayThirdPersonActionMontage(const FGameplayAbil
         {
             EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         }
+        else
+        {
+            TrackThirdPersonMontage();
+        }
 
         return;
     }
@@ -187,6 +191,27 @@ void UTBGameplayAbility_Action::PlayThirdPersonActionMontage(const FGameplayAbil
     MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnMontageInterrupted);
 
     MontageTask->ReadyForActivation();
+    TrackThirdPersonMontage();
+}
+
+void UTBGameplayAbility_Action::TrackThirdPersonMontage()
+{
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+
+    if (IsActive() && ASC && ASC->GetAnimatingAbility() == this && AnimInstance)
+    {
+        if (FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(ThirdPersonMontage))
+        {
+            PlayingThirdPersonAnimInstance = AnimInstance;
+            ThirdPersonMontageInstanceID = Instance->GetInstanceID();
+        }
+    }
+}
+
+bool UTBGameplayAbility_Action::ShouldAllowMontageInterruptAfterBlendOut() const
+{
+    return Cast<ATBPlayer>(GetAvatarActorFromActorInfo()) != nullptr;
 }
 
 UAnimInstance* UTBGameplayAbility_Action::GetFirstPersonAnimInstance() const
@@ -295,6 +320,35 @@ void UTBGameplayAbility_Action::EndAbility(const FGameplayAbilitySpecHandle Hand
     PlayingFirstPersonAnimInstance.Reset();
     FirstPersonMontageInstanceID = INDEX_NONE;
 
+    // 자연 블렌드아웃 이후에는 GAS 태스크가 찾지 못하므로 해당 인스턴스만 정리
+    if (UAnimInstance* AnimInstance = PlayingThirdPersonAnimInstance.Get())
+    {
+        if (FAnimMontageInstance* Instance = AnimInstance->GetMontageInstanceForID(ThirdPersonMontageInstanceID))
+        {
+            if (Instance->IsStopped() && bShouldStopMontage)
+            {
+                if (MontageTask)
+                {
+                    if (Instance->OnMontageEnded.IsBoundToObject(MontageTask))
+                    {
+                        Instance->OnMontageEnded.Unbind();
+                    }
+                    if (Instance->OnMontageBlendingOutStarted.IsBoundToObject(MontageTask))
+                    {
+                        Instance->OnMontageBlendingOutStarted.Unbind();
+                    }
+                }
+
+                FAlphaBlend BlendOut = Instance->GetBlend();
+                BlendOut.SetBlendTime(FMath::Min(0.1f, BlendOut.GetBlendTimeRemaining()));
+                Instance->Stop(BlendOut, bWasCancelled);
+            }
+        }
+    }
+
+    PlayingThirdPersonAnimInstance.Reset();
+    ThirdPersonMontageInstanceID = INDEX_NONE;
+
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 
     MontageTask = nullptr;
@@ -310,20 +364,21 @@ bool UTBGameplayAbility_Action::CanCancelByInput(const FGameplayTag& InputTag, b
 
     UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 
-    UAnimInstance* AnimInstance = CurrentActorInfo->GetAnimInstance();
+    UAnimInstance* AnimInstance = PlayingThirdPersonAnimInstance.Get();
     UAnimMontage* Montage = ThirdPersonMontage.Get();
 
-    // 이번 어빌리티가 실제로 재생 중인 몽타주 확인
+    // 자연 블렌드아웃 여부와 관계없이 이번 실행의 몽타주만 판정
     if (!ASC || !AnimInstance || !Montage
+        || AnimInstance != CurrentActorInfo->GetAnimInstance()
         || ASC->GetAnimatingAbility() != this
-        || ASC->GetCurrentMontage() != Montage)
+        || ASC->GetAvatarActor() != GetAvatarActorFromActorInfo())
     {
         return false;
     }
 
-    FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(Montage);
+    FAnimMontageInstance* Instance = AnimInstance->GetMontageInstanceForID(ThirdPersonMontageInstanceID);
 
-    if (!Instance)
+    if (!Instance || Instance->Montage != Montage)
     {
         return false;
     }

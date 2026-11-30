@@ -2,6 +2,7 @@
 
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
 #include "AbilitySystemComponent.h"
+#include "Character/Player/TBPlayer.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
@@ -13,11 +14,13 @@ UTBGameplayAbility_Roll::UTBGameplayAbility_Roll()
 	
 	SetAssetTags(FGameplayTagContainer(TBGameplayTags::Ability_Combat_Mobility));
 
-	// 구르기 실행 중 일반 이동·점프 입력 차단
+	// 구르기도 전투 액션으로 처리하여 ANS 밖의 일반 공격 발동 차단
+	ActivationOwnedTags.AddTag(TBGameplayTags::State_Combat);
 	ActivationOwnedTags.AddTag(TBGameplayTags::State_MovementBlocked);
 	ActivationOwnedTags.AddTag(TBGameplayTags::State_Rolling);
 
-	// 사망·기절 상태에서는 발동 불가
+	// 다른 전투 액션에서는 ANS를 통한 전환만 허용
+	ActivationBlockedTags.AddTag(TBGameplayTags::State_Combat);
 	ActivationBlockedTags.AddTag(TBGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(TBGameplayTags::State_Stunned);
 }
@@ -56,9 +59,17 @@ void UTBGameplayAbility_Roll::OnActionCommitted()
 	}
 	
 	RollingCharacter = Character;
-	bSavedUseControllerRotationYaw = Character->bUseControllerRotationYaw;
-	Character->bUseControllerRotationYaw = false;
-	Character->SetActorRotation(FRotator(0.0, Direction.Rotation().Yaw, 0.0));
+	if (ATBPlayer* Player = Cast<ATBPlayer>(Character))
+	{
+		const float StartRotationDuration = FMath::IsFinite(RollStartRotationDuration) && RollStartRotationDuration > 0.0f ? RollStartRotationDuration : 0.1f;
+		Player->BeginRollBodyRotation(Direction.Rotation().Yaw, FMath::Min(StartRotationDuration, RollDuration));
+	}
+	else
+	{
+		bSavedUseControllerRotationYaw = Character->bUseControllerRotationYaw;
+		Character->bUseControllerRotationYaw = false;
+		Character->SetActorRotation(FRotator(0.0, Direction.Rotation().Yaw, 0.0));
+	}
 
 	// 충돌 여부와 관계없이 같은 시간 동안 일정한 속도 적용
 	const float RollSpeed = RollDistance / RollDuration;
@@ -89,6 +100,12 @@ void UTBGameplayAbility_Roll::RestoreBodyRotation()
 
 	if (!Character)
 	{
+		return;
+	}
+
+	if (ATBPlayer* Player = Cast<ATBPlayer>(Character))
+	{
+		Player->FinishRollBodyRotation(RollRecoveryInterpSpeed, RollRecoveryYawTolerance);
 		return;
 	}
 	
