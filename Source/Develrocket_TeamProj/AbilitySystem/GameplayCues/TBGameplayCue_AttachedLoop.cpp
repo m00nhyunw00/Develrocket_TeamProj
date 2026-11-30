@@ -23,7 +23,7 @@ bool ATBGameplayCue_AttachedLoop::WhileActive_Implementation(AActor* MyTarget, c
 
     // 자기 강화와 아군에게 받은 강화 모두 효과를 받은 캐릭터에 표시
     ACharacter* Character = Cast<ACharacter>(MyTarget);
-    // 이펙트와 소리 중 하나만 지정돼도 동작 (소리 전용 / 이펙트 전용 Cue 모두 허용)
+    // 이펙트·소리 중 하나만 지정돼도 동작, 소리 전용·이펙트 전용 Cue 허용
     if (!IsValid(Character) || GetNetMode() == NM_DedicatedServer || (!IsValid(LoopSystem) && !IsValid(LoopSound)))
     {
         return false;
@@ -48,7 +48,7 @@ bool ATBGameplayCue_AttachedLoop::WhileActive_Implementation(AActor* MyTarget, c
         return false;
     }
 
-    // 소리는 이펙트와 같은 메시·소켓에 붙여 캐릭터를 따라다니게 함
+    // 소리를 이펙트와 같은 메시·소켓에 부착해 캐릭터 추적
     StartLoopSound(Mesh);
 
     if (IsValid(LoopSystem))
@@ -80,21 +80,19 @@ void ATBGameplayCue_AttachedLoop::StopLoopEffect()
 
     ActiveEffect = nullptr;
 
-    // Remove·Recycle·EndPlay 모두 이 함수를 거치므로 소리도 여기서 함께 정지
+    // Remove·Recycle·EndPlay 공통 정리 경로에서 소리도 함께 정지
     StopLoopSound();
 }
 
 void ATBGameplayCue_AttachedLoop::StartLoopSound(USceneComponent* AttachTo)
 {
-    // 소리가 없거나 이미 재생 중이면 중복 재생하지 않음
+    // 소리 미지정·이미 재생 중이면 중복 재생 방지
     if (!IsValid(LoopSound.Get()) || IsValid(ActiveSound) || !IsValid(AttachTo))
     {
         return;
     }
 
-    // [이해] 반환된 컴포넌트를 보관해야 OnRemove에서 끌 수 있음 (PlaySoundAtLocation은 끌 수 없음)
-    // [이해] bStopWhenAttachedToDestroyed: 캐릭터가 사라지면 소리도 같이 정지
-    // [이해] 반복 여부는 사운드 에셋의 Looping 설정을 따름
+    // OnRemove에서 정지할 수 있도록 오디오 컴포넌트 보관, 캐릭터 제거 시 함께 정지
     ActiveSound = UGameplayStatics::SpawnSoundAttached(
         LoopSound.Get(), AttachTo, SocketName,
         LocationOffset, EAttachLocation::KeepRelativeOffset,
@@ -105,7 +103,7 @@ void ATBGameplayCue_AttachedLoop::StopLoopSound()
 {
     if (IsValid(ActiveSound))
     {
-        // 뚝 끊기지 않도록 짧게 페이드아웃, 자동 정리(bAutoDestroy)로 컴포넌트는 스스로 사라짐
+        // 급격한 끊김 방지용 짧은 페이드아웃, 컴포넌트는 bAutoDestroy로 자동 정리
         ActiveSound->FadeOut(0.2f, 0.0f);
     }
 

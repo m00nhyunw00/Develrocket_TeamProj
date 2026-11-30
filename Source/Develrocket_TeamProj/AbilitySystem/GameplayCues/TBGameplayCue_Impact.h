@@ -58,11 +58,11 @@ protected:
     float DecalFadeDuration = 1.0f;
 
     // 피격 위치에서 재생할 3D 효과음, 미지정 시 소리 없음
-    // [이해] 거리 감쇠·동시 재생 제한·SoundClass는 Cue가 아니라 사운드 에셋 쪽에서 지정
+    // 감쇠·동시 재생 제한·SoundClass는 사운드 에셋에서 지정
     UPROPERTY(EditDefaultsOnly, Category = "Impact|Sound")
     TObjectPtr<USoundBase> ImpactSound = nullptr;
 
-    // 피격 효과음 재생, 파생 Cue에서 공격 방식별로 바꿀 수 있도록 virtual
+    // 피격 효과음 재생, 파생 Cue에서 공격 방식별 재정의 가능
     virtual void PlayImpactSound(AActor* MyTarget, const FGameplayCueParameters& Parameters, const FVector& SoundLocation) const;
 
     // 공격 방식별 파티클 및 표면 내 회전 확장

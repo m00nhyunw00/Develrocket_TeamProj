@@ -39,7 +39,7 @@ bool UTBGameplayCue_Impact::OnExecute_Implementation(AActor* MyTarget, const FGa
     const bool bTargetSpawned = SpawnParticle(MyTarget, TargetBloodSystem.Get(), SpawnLocation, ImpactNormal, TargetBloodColor, Parameters);
     bool bSpawned = bAttackSpawned || bTargetSpawned;
 
-    // 데칼 유무와 무관하게 재생되도록 데칼 처리 전에 호출
+    // 데칼 유무와 무관하게 재생되도록 데칼 처리 전 호출
     PlayImpactSound(MyTarget, Parameters, SpawnLocation);
 
     if (!IsValid(DecalMaterial.Get()))
@@ -89,15 +89,13 @@ bool UTBGameplayCue_Impact::OnExecute_Implementation(AActor* MyTarget, const FGa
 
 void UTBGameplayCue_Impact::PlayImpactSound(AActor* MyTarget, const FGameplayCueParameters& Parameters, const FVector& SoundLocation) const
 {
-    // 사운드를 지정하지 않은 Cue는 소리 없이 시각 연출만 재생
+    // 사운드 미지정 Cue는 시각 연출만 재생
     if (!IsValid(ImpactSound.Get()))
     {
         return;
     }
 
-    // [이해] 피격음은 짧고 위치에 고정되므로 컴포넌트를 붙이지 않는 fire-and-forget 재생
-    // [이해] 이 함수는 이미 전용 서버 검사를 통과한 뒤 호출됨 (OnExecute 상단)
-    // [이해] 감쇠·동시 재생 제한·SoundClass는 ImpactSound 에셋에 지정된 값을 그대로 사용
+    // 짧고 위치가 고정된 피격음이라 컴포넌트 없이 일회성 재생, 전용 서버 검사는 OnExecute에서 처리
     UGameplayStatics::PlaySoundAtLocation(MyTarget, ImpactSound.Get(), SoundLocation);
 }
 

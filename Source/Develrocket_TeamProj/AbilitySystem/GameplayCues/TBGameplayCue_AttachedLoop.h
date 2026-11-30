@@ -43,8 +43,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Effects")
 	FVector EffectScale = FVector::OneVector;
 
-	// 상태가 유지되는 동안 반복 재생할 소리, 미지정 시 소리 없음
-	// [이해] 사운드 에셋 쪽에서 Looping이 켜져 있어야 끊기지 않고 반복됨
+	// 상태 유지 중 반복 재생할 소리, 미지정 시 소리 없음
+	// 반복 여부는 사운드 에셋의 Looping 설정 사용
 	UPROPERTY(EditDefaultsOnly, Category = "Sound")
 	TObjectPtr<USoundBase> LoopSound;
 
@@ -59,7 +59,7 @@ private:
 
 	void StopLoopEffect();
 
-	// 이펙트와 같은 위치에 루프 사운드 부착 / 정지
+	// 이펙트와 같은 위치의 루프 사운드 부착·정지
 	void StartLoopSound(USceneComponent* AttachTo);
 	void StopLoopSound();
 };

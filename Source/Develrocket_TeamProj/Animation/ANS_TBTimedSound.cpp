@@ -14,7 +14,7 @@ void UANS_TBTimedSound::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSeque
 		return;
 	}
 
-	// 캐릭터를 따라다니도록 메시에 붙여 재생, 메시가 사라지면 소리도 정지
+	// 캐릭터를 따라가도록 메시에 부착, 메시 제거 시 함께 정지
 	UAudioComponent* Audio = UGameplayStatics::SpawnSoundAttached(
 		Sound.Get(), MeshComp, AttachName, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset,
 		/*bStopWhenAttachedToDestroyed=*/true, VolumeMultiplier, 1.0f, 0.0f,
@@ -36,14 +36,14 @@ void UANS_TBTimedSound::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenc
 	if (IsValid(MeshComp))
 	{
 		const FName Tag = GetComponentTag();
-		// 복사본으로 순회 — 페이드 중 정리되며 자식 목록이 바뀔 수 있음
+		// 페이드 중 정리로 자식 목록이 바뀔 수 있어 복사본으로 순회
 		const TArray<TObjectPtr<USceneComponent>> Children = MeshComp->GetAttachChildren();
 		for (USceneComponent* Child : Children)
 		{
 			UAudioComponent* Audio = Cast<UAudioComponent>(Child);
 			if (IsValid(Audio) && Audio->ComponentHasTag(Tag))
 			{
-				// 태그를 먼저 지워 다음 재장전이 겹쳐 시작돼도 새 소리는 건드리지 않게 함
+				// 태그를 먼저 제거해 겹쳐 시작된 다음 구간의 새 소리는 제외
 				Audio->ComponentTags.Remove(Tag);
 				Audio->FadeOut(FadeOutTime, 0.0f);
 			}

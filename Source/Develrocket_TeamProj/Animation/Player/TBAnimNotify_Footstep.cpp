@@ -15,16 +15,16 @@ void UTBAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 		return;
 	}
 
-	// [이해] 에디터 애니메이션 미리보기에는 캐릭터가 없으므로 검사 없이 재생 (작업자가 타이밍을 들어볼 수 있게)
+	// 캐릭터가 없는 에디터 미리보기는 상태 검사 없이 재생해 타이밍 확인 허용
 	if (const ACharacter* Character = Cast<ACharacter>(MeshComp->GetOwner()))
 	{
-		// 웅크리기(Ctrl) 중에는 무음 — bIsCrouched는 다른 클라이언트에도 복제됨
+		// 웅크리기 중 무음, bIsCrouched는 다른 클라이언트에도 복제
 		if (Character->bIsCrouched)
 		{
 			return;
 		}
 
-		// 점프·낙하 중 블렌드로 섞여 들어온 발소리는 무시
+		// 점프·낙하 중 블렌드로 섞여 들어온 발소리 무시
 		const UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
 		if (Movement && !Movement->IsMovingOnGround())
 		{
@@ -43,7 +43,7 @@ void UTBAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 		: MeshComp->GetComponentLocation();
 	const float Pitch = 1.0f + FMath::FRandRange(-PitchVariance, PitchVariance);
 
-	// [이해] 3인칭 메시는 소유자 화면에서 숨겨져도 애니메이션이 돌아서 본인에게도 한 번만 들림
+	// 3인칭 메시는 소유자 화면에서 숨겨져도 애니메이션이 갱신되어 본인에게도 한 번만 재생
 	UGameplayStatics::PlaySoundAtLocation(MeshComp, Sound, Location, VolumeMultiplier, Pitch);
 }
 
