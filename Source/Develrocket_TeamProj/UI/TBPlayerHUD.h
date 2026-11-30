@@ -102,6 +102,8 @@ private:
 	void RefreshPowerHUD();
 	void HandleSkillCooldownTagChanged(const FGameplayTag Tag, int32 NewCount);
 	void RefreshSkillCooldownHUD();
+	void RefreshSkillBar();        // 직업 데이터 기준으로 슬롯·쿨다운 구독을 다시 만듦
+	void UnbindSkillCooldowns();
 	void NotifyShotFired();
 	
 	void HandleFocusedActorChanged(AActor* NewFocus);

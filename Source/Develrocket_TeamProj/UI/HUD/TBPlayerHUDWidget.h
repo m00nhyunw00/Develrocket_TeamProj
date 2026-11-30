@@ -14,6 +14,7 @@ class UTBInteractPromptWidget;
 class UTBDamageIndicatorWidget;
 class UFont;
 class UTextBlock;
+struct FTBSkillUIInfo;
 
 /**
  *
@@ -35,6 +36,7 @@ public:
 	void SetShowHitMarker(bool bIsKill);
 	void SetAmmo(int32 CurrentAmmo, int32 AmmoAtLastReload, int32 MagazineSize, bool bCanReload);
 	void SetSkill(int32 Index, UTexture2D* Icon, const FText& Key);
+	void SetSkills(const TArray<FTBSkillUIInfo>& Skills);
 	void SetSkillCooldownRemaining(int32 Index, float RemainingSeconds);
 	void ShowInteractPrompt(const FText& Key, const FText& Prompt);
 	void HideInteractPrompt();

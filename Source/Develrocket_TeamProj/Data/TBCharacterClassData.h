@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Data/TBSkillUIInfo.h"
 #include "TBCharacterClassData.generated.h"
 
 class ATBPlayer;
@@ -69,4 +70,9 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "PrimaryAttack", meta = (ClampMin = "0.01"))
 	float PrimaryAttackInterval = 0.1f;
+	
+	// UI ----------------------
+	// HUD 스킬 슬롯 목록 (배열 순서 = 화면 왼쪽부터 슬롯 순서)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TArray<FTBSkillUIInfo> Skills;
 };

@@ -25,6 +25,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 #include "TBGameplayTags.h"
+#include "Data/TBCharacterClassData.h"
 #include "TimerManager.h"
 
 namespace
@@ -57,10 +58,6 @@ void ATBPlayerHUD::BeginPlay()
             {
                 HUDWidget->ShowPowerPanel();
             }
-            
-            // 슬롯별 표시 키 설정
-            HUDWidget->SetSkill(0, nullptr, FText::FromString(TEXT("Q")));
-            HUDWidget->SetSkill(1, nullptr, FText::FromString(TEXT("E")));
         }
     }
 
@@ -299,7 +296,7 @@ void ATBPlayerHUD::BindAbilitySystem(UAbilitySystemComponent* InASC)
     {
         RefreshResourceHUD();
         RefreshPowerHUD();
-        RefreshSkillCooldownHUD();
+        RefreshSkillBar();
         return;
     }
 
@@ -309,6 +306,8 @@ void ATBPlayerHUD::BindAbilitySystem(UAbilitySystemComponent* InASC)
     {
         BoundPowerPlayerState = PlayerState;
         PlayerState->OnPowerPointsChanged.AddUObject(this, &ThisClass::RefreshPowerHUD);
+        // 로비에서 직업이 바뀌어도 ASC는 그대로라서 이벤트로 스킬바를 다시 채움
+        PlayerState->OnClassDataChangedEvent.AddUObject(this, &ThisClass::RefreshSkillBar);
     }
     
     // 체력 및 탄약 속성 구독
@@ -331,14 +330,8 @@ void ATBPlayerHUD::BindAbilitySystem(UAbilitySystemComponent* InASC)
         AttributeBindings.Emplace(Attribute, Handle);
     }
 
-    const FGameplayTag SkillCooldownTags[] = {TBGameplayTags::Cooldown_Skill1, TBGameplayTags::Cooldown_Skill2};
-    for (const FGameplayTag& Tag : SkillCooldownTags)
-    {
-        const FDelegateHandle Handle = InASC->RegisterGameplayTagEvent(Tag, EGameplayTagEventType::NewOrRemoved)
-            .AddUObject(this, &ThisClass::HandleSkillCooldownTagChanged);
-        SkillCooldownBindings.Emplace(Tag, Handle);
-    }
-    RefreshSkillCooldownHUD();
+    // 직업 데이터의 스킬 목록대로 슬롯 생성 + 쿨다운 태그 구독
+    RefreshSkillBar();
 
     // 기본 공격 발사 이벤트 구독
     if (UTBAbilitySystemComponent* ASC = Cast<UTBAbilitySystemComponent>(InASC))
@@ -358,6 +351,68 @@ void ATBPlayerHUD::HandleAttributeChanged(const FOnAttributeChangeData& Data)
 
 void ATBPlayerHUD::HandleSkillCooldownTagChanged(const FGameplayTag, int32)
 {
+    RefreshSkillCooldownHUD();
+}
+
+void ATBPlayerHUD::UnbindSkillCooldowns()
+{
+    if (UAbilitySystemComponent* ASC = BoundASC.Get())
+    {
+        for (const auto& Binding : SkillCooldownBindings)
+        {
+            if (Binding.Key.IsValid())
+            {
+                ASC->UnregisterGameplayTagEvent(Binding.Value, Binding.Key, EGameplayTagEventType::NewOrRemoved);
+            }
+        }
+    }
+
+    if (HUDWidget)
+    {
+        for (int32 Index = 0; Index < SkillCooldownBindings.Num(); ++Index)
+        {
+            HUDWidget->SetSkillCooldownRemaining(Index, 0.0f);
+        }
+    }
+
+    SkillCooldownBindings.Reset();
+    GetWorldTimerManager().ClearTimer(SkillCooldownRefreshTimer);
+}
+
+void ATBPlayerHUD::RefreshSkillBar()
+{
+    UnbindSkillCooldowns();
+
+    if (!HUDWidget)
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = BoundASC.Get();
+    const ATBPlayerState* PlayerState = BoundPowerPlayerState.Get();
+    const UTBCharacterClassData* ClassData = PlayerState ? PlayerState->GetClassData() : nullptr;
+
+    // 직업 데이터가 아직 복제 전이면 비워 두고, OnClassDataChangedEvent 때 다시 채움
+    if (!ASC || !ClassData)
+    {
+        HUDWidget->SetSkills(TArray<FTBSkillUIInfo>());
+        return;
+    }
+
+    HUDWidget->SetSkills(ClassData->Skills);
+
+    // 배열 순서 = 슬롯 순서. 태그가 비어도 자리는 채워 인덱스를 맞춤
+    for (const FTBSkillUIInfo& Skill : ClassData->Skills)
+    {
+        FDelegateHandle Handle;
+        if (Skill.CooldownTag.IsValid())
+        {
+            Handle = ASC->RegisterGameplayTagEvent(Skill.CooldownTag, EGameplayTagEventType::NewOrRemoved)
+                .AddUObject(this, &ThisClass::HandleSkillCooldownTagChanged);
+        }
+        SkillCooldownBindings.Emplace(Skill.CooldownTag, Handle);
+    }
+
     RefreshSkillCooldownHUD();
 }
 
@@ -484,9 +539,13 @@ void ATBPlayerHUD::RefreshLeaderboard()
 
 void ATBPlayerHUD::UnbindAbilitySystem()
 {
+    // ASC가 살아 있을 때 먼저 쿨다운 구독 해제
+    UnbindSkillCooldowns();
+
     if (ATBPlayerState* PlayerState = BoundPowerPlayerState.Get())
     {
         PlayerState->OnPowerPointsChanged.RemoveAll(this);
+        PlayerState->OnClassDataChangedEvent.RemoveAll(this);
     }
     BoundPowerPlayerState.Reset();
 
@@ -496,10 +555,6 @@ void ATBPlayerHUD::UnbindAbilitySystem()
         {
             ASC->GetGameplayAttributeValueChangeDelegate(Binding.Key).Remove(Binding.Value);
         }
-        for (const auto& Binding : SkillCooldownBindings)
-        {
-            ASC->UnregisterGameplayTagEvent(Binding.Value, Binding.Key, EGameplayTagEventType::NewOrRemoved);
-        }
 
         if (UTBAbilitySystemComponent* TBASC = Cast<UTBAbilitySystemComponent>(ASC))
         {
@@ -507,15 +562,6 @@ void ATBPlayerHUD::UnbindAbilitySystem()
         }
     }
 
-    GetWorldTimerManager().ClearTimer(SkillCooldownRefreshTimer);
-    if (HUDWidget)
-    {
-        for (int32 Index = 0; Index < SkillCooldownBindings.Num(); ++Index)
-        {
-            HUDWidget->SetSkillCooldownRemaining(Index, 0.0f);
-        }
-    }
-    SkillCooldownBindings.Reset();
     AttributeBindings.Reset();
     ShotFiredHandle.Reset();
     BoundASC.Reset();
