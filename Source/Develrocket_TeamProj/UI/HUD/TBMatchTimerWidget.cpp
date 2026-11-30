@@ -7,12 +7,22 @@
 #include "Framework/TBLevelManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Styling/CoreStyle.h"
+#include "Engine/Font.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
 	// 숫자가 커졌다 돌아오는 시간 / 다음 숫자 직전에 사라지기 시작하는 시점 (초 단위 비율)
 	constexpr float CountdownPopDuration = 0.35f;
 	constexpr float CountdownFadeStart = 0.7f;
+}
+
+UTBMatchTimerWidget::UTBMatchTimerWidget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	static const ConstructorHelpers::FObjectFinder<UFont> Font(
+		TEXT("/Game/_Game/Blueprints/UI/Fonts/Cinzel-Bold_Font.Cinzel-Bold_Font"));
+	TimerFont = Font.Object;
 }
 
 TSharedRef<SWidget> UTBMatchTimerWidget::RebuildWidget()
@@ -33,7 +43,7 @@ void UTBMatchTimerWidget::BuildDefaultLayout()
 	auto MakeText = [this, Root](FName Name, int32 FontSize, const FAnchors& Anchors, const FVector2D& Offset)
 	{
 		UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
-		Text->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", FontSize));
+		Text->SetFont(TimerFont ? FSlateFontInfo(TimerFont, FontSize) : FCoreStyle::GetDefaultFontStyle("Bold", FontSize));
 		Text->SetJustification(ETextJustify::Center);
 		Text->SetShadowOffset(FVector2D(2.0f, 2.0f));
 		Text->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f));
@@ -108,6 +118,22 @@ void UTBMatchTimerWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 		// 경고 구간: 1초 주기로 밝기 맥동
 		const float Frac = FMath::Frac(Remaining);
 		TimerText->SetRenderOpacity(bWarning ? 0.55f + 0.45f * Frac : 1.0f);
+	}
+
+	// 시간 종료: 카운트다운 자리에 TIME UP 고정 표시 (로비로 이동할 때까지)
+	if (CountdownText && Manager->IsMatchEnded())
+	{
+		if (!bShowingTimeUp)
+		{
+			bShowingTimeUp = true;
+			CountdownText->SetText(TimeUpText);
+			CountdownText->SetColorAndOpacity(FSlateColor(WarningColor));
+			CountdownText->SetRenderScale(FVector2D(1.0f));
+			CountdownText->SetRenderOpacity(1.0f);
+			CountdownText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		LastShownSeconds = Seconds;
+		return;
 	}
 
 	// 중앙 카운트다운 5 4 3 2 1 (0이 되면 사라짐)

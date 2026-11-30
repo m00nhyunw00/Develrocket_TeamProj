@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Character/Monster/TBMonster.h"
 #include "Character/Player/TBPlayer.h"
 #include "Net/UnrealNetwork.h"
@@ -684,6 +685,21 @@ void ATBLevelManager::OnRep_MatchEnded()
 	if (UTBMatchResultSubsystem* Results = GetGameInstance()->GetSubsystem<UTBMatchResultSubsystem>())
 	{
 		Results->MarkReturningFromMatch();
+	}
+
+	// 시간 종료 순간부터 로비 이동까지 내 조작을 막고 화면을 어둡게 (맵 이동 시 PlayerController가 새로 생겨 자동 해제)
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->IsLocalController())
+	{
+		PC->SetIgnoreMoveInput(true);
+		PC->SetIgnoreLookInput(true);
+		if (APawn* Pawn = PC->GetPawn())
+		{
+			Pawn->DisableInput(PC);
+		}
+		if (PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->StartCameraFade(0.0f, 1.0f, FMath::Max(0.1f, ReturnToLobbyDelay), FLinearColor::Black, false, true);
+		}
 	}
 
 	OnMatchEndedEvent.Broadcast();
