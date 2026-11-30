@@ -103,4 +103,5 @@ void ATBGameModeBase::SetPlayerDefaults(APawn* PlayerPawn)
 	// State.Invulnerable은 리스폰 무적 GE도 쓰는 태그라 직접 개수를 건드리지 않고, 로비 전용 태그 하나만 부여
 	// (피격 무시는 ATBCharacterBase::ReceiveAttackHit에서 State.Lobby도 검사)
 	ASC->SetLooseGameplayTagCount(TBGameplayTags::State_Lobby, 1, EGameplayTagReplicationState::TagOnly);
+	UE_LOG(LogTemp, Log, TEXT("[TBGameMode] 로비 규칙 적용: %s"), *GetNameSafe(PlayerPawn));
 }

@@ -1,7 +1,9 @@
 #include "AbilitySystem/Attributes/TBPlayerAttributeSet.h"
 
+#include "AbilitySystemComponent.h"
 #include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
+#include "TBGameplayTags.h"
 
 UTBPlayerAttributeSet::UTBPlayerAttributeSet()
 {
@@ -26,6 +28,23 @@ void UTBPlayerAttributeSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME_CONDITION_NOTIFY(UTBPlayerAttributeSet, AmmoAtLastReload, COND_OwnerOnly, REPNOTIFY_Always);
 
 	DOREPLIFETIME_CONDITION_NOTIFY(UTBPlayerAttributeSet, MoveSpeedBonus, COND_None, REPNOTIFY_Always);
+}
+
+bool UTBPlayerAttributeSet::PreGameplayEffectExecute(FGameplayEffectModCallbackData& Data)
+{
+	if (!Super::PreGameplayEffectExecute(Data))
+	{
+		return false;
+	}
+
+	// 로비: 혈액 감소 수정자만 건너뜀 (같은 GE의 다른 수정자, 예: 재장전의 탄창 충전은 그대로 적용)
+	const bool bReducesBlood = Data.EvaluatedData.Attribute == GetBloodAttribute() && Data.EvaluatedData.Magnitude < 0.0f;
+	if (bReducesBlood && Data.Target.HasMatchingGameplayTag(TBGameplayTags::State_Lobby))
+	{
+		return false;
+	}
+
+	return true;
 }
 
 void UTBPlayerAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
