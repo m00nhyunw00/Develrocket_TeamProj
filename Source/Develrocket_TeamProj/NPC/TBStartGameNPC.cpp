@@ -8,6 +8,9 @@
 ATBStartGameNPC::ATBStartGameNPC()
 {
 	InteractPrompt = FText::FromString(TEXT("게임 시작"));
+
+	// 반응 몽타주를 Multicast로 모든 클라에 보내려면 복제 액터여야 함
+	bReplicates = true;
 }
 
 void ATBStartGameNPC::BeginPlay()
@@ -56,8 +59,26 @@ void ATBStartGameNPC::Interact_Implementation(AActor* InteractInstigator)
 		return;
 	}
 
+	// 시작 조건을 만족할 때만 반응 연출 (조건 미달이면 연출 없이 무시)
+	if (!Manager->CanStartGame())
+	{
+		return;
+	}
+
+	Multicast_PlayStartReact();
+
 	// 인원/준비 조건은 StartGame 안에서 다시 검사
 	Manager->StartGame();
+}
+
+void ATBStartGameNPC::InteractLocal_Implementation(AActor* InteractInstigator)
+{
+	// 부모의 로컬 재생은 호스트 화면에만 보이므로 호출하지 않음 (Multicast_PlayStartReact가 대신함)
+}
+
+void ATBStartGameNPC::Multicast_PlayStartReact_Implementation()
+{
+	PlayReactMontage();
 }
 
 bool ATBStartGameNPC::IsHostPawn(const AActor* InteractInstigator)

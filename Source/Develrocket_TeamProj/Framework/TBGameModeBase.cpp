@@ -1,5 +1,8 @@
 ﻿#include "Framework/TBGameModeBase.h"
 
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "TBGameplayTags.h"
 #include "Character/Player/TBPlayer.h"
 #include "Data/TBCharacterClassData.h"
 #include "Engine/GameInstance.h"
@@ -77,4 +80,27 @@ void ATBGameModeBase::RespawnPlayerInPlace(APlayerController* PlayerController)
 		UE_LOG(LogTemp, Warning, TEXT("[TBGameMode] 제자리 스폰 실패, PlayerStart로 재시도"));
 		RestartPlayer(PlayerController);
 	}
+}
+
+void ATBGameModeBase::SetPlayerDefaults(APawn* PlayerPawn)
+{
+	Super::SetPlayerDefaults(PlayerPawn);
+
+	if (!bApplyLobbyRules)
+	{
+		return;
+	}
+
+	// 플레이어 ASC는 PlayerState 소유라 폰이 바뀌어도 유지됨 → Add 대신 Set으로 개수를 1로 고정해 중복 누적 방지
+	// TagOnly: 클라에도 복제되어 예측 실행(재장전 CheckCost 등)에서도 같은 판정
+	UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(PlayerPawn);
+	if (!ASC)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[TBGameMode] 로비 규칙 적용 실패, ASC 없음: %s"), *GetNameSafe(PlayerPawn));
+		return;
+	}
+
+	// State.Invulnerable은 리스폰 무적 GE도 쓰는 태그라 직접 개수를 건드리지 않고, 로비 전용 태그 하나만 부여
+	// (피격 무시는 ATBCharacterBase::ReceiveAttackHit에서 State.Lobby도 검사)
+	ASC->SetLooseGameplayTagCount(TBGameplayTags::State_Lobby, 1, EGameplayTagReplicationState::TagOnly);
 }

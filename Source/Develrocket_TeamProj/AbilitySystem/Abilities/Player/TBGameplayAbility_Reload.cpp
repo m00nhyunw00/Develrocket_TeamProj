@@ -26,7 +26,7 @@ UTBGameplayAbility_Reload::UTBGameplayAbility_Reload()
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Draining);
 }
 
-int32 UTBGameplayAbility_Reload::GetReloadableRounds(const UTBPlayerAttributeSet& Attributes) const
+int32 UTBGameplayAbility_Reload::GetReloadableRounds(const UTBPlayerAttributeSet& Attributes, bool bIgnoreBloodCost) const
 {
     if (BloodCostPerRound < 1)
     {
@@ -34,6 +34,13 @@ int32 UTBGameplayAbility_Reload::GetReloadableRounds(const UTBPlayerAttributeSet
     }
 
     const int32 MissingRounds = FMath::FloorToInt(Attributes.GetMaxLoadedBlood() - Attributes.GetLoadedBlood());
+
+    // 로비: 혈액 보유량과 무관하게 빈 탄창만큼 장전
+    if (bIgnoreBloodCost)
+    {
+        return FMath::Max(0, MissingRounds);
+    }
+
     const int32 AffordableRounds = FMath::FloorToInt(Attributes.GetBlood() / BloodCostPerRound);
     return FMath::Max(0, FMath::Min(MissingRounds, AffordableRounds));
 }
@@ -46,7 +53,9 @@ bool UTBGameplayAbility_Reload::CheckCost(const FGameplayAbilitySpecHandle Handl
     const UTBPlayerAttributeSet* Attributes =
         IsValid(ASC) ? ASC->GetSet<UTBPlayerAttributeSet>() : nullptr;
 
-    return Attributes && GetCostGameplayEffect() && GetReloadableRounds(*Attributes) > 0;
+    // State.Lobby는 GameMode가 TagOnly로 복제하므로 예측 실행하는 클라와 서버의 판정이 같음
+    const bool bLobby = IsValid(ASC) && ASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby);
+    return Attributes && GetCostGameplayEffect() && GetReloadableRounds(*Attributes, bLobby) > 0;
 }
 
 void UTBGameplayAbility_Reload::ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo) const
@@ -69,8 +78,9 @@ void UTBGameplayAbility_Reload::ApplyCost(const FGameplayAbilitySpecHandle Handl
         return;
     }
 
-    // 재장전 완료 시점의 혈액과 탄창 여유로 다시 계산
-    const int32 ReloadAmount = GetReloadableRounds(*Attributes);
+    // 재장전 완료 시점의 혈액과 탄창 여유로 다시 계산 (로비면 혈액 무시)
+    const bool bLobby = ASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby);
+    const int32 ReloadAmount = GetReloadableRounds(*Attributes, bLobby);
     if (ReloadAmount <= 0)
     {
         return;
@@ -85,7 +95,9 @@ void UTBGameplayAbility_Reload::ApplyCost(const FGameplayAbilitySpecHandle Handl
     }
 
     // 보유 혈액 소모 및 탄창 충전량 전달
-    Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Reload_BloodCost, -static_cast<float>(ReloadAmount) * BloodCostPerRound);
+    // 로비면 혈액 소모 0, 탄창 충전만 적용
+    const float BloodCost = bLobby ? 0.0f : static_cast<float>(ReloadAmount) * BloodCostPerRound;
+    Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Reload_BloodCost, -BloodCost);
     Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Reload_LoadedGain, ReloadAmount);
 
     const FActiveGameplayEffectHandle AppliedHandle =

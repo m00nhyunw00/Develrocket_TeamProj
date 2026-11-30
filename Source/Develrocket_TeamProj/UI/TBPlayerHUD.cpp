@@ -530,12 +530,13 @@ void ATBPlayerHUD::RefreshResourceHUD()
     // 실제 체력 표시
     HUDWidget->SetHealth(Attributes->GetBlood(), Attributes->GetMaxBlood());
 
-    // 부여된 재장전 어빌리티의 발당 비용으로 표시 갱신
+    // 부여된 재장전 어빌리티의 발당 비용으로 표시 갱신 (로비면 혈액 무시, 재장전 어빌리티와 같은 판정)
+    const bool bLobby = ASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby);
     const bool bCanReload = ASC->GetActivatableAbilities().ContainsByPredicate(
-        [Attributes](const FGameplayAbilitySpec& Spec)
+        [Attributes, bLobby](const FGameplayAbilitySpec& Spec)
         {
             const auto* Reload = Cast<UTBGameplayAbility_Reload>(Spec.Ability);
-            return Reload && Reload->GetReloadableRounds(*Attributes) > 0;
+            return Reload && Reload->GetReloadableRounds(*Attributes, bLobby) > 0;
         });
 
     // 현재 잔탄 / 마지막 재장전 완료 당시 잔탄

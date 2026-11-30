@@ -78,6 +78,13 @@ bool UTBGameplayAbility_BloodPulse::CheckCost(FGameplayAbilitySpecHandle Handle,
 	FGameplayTagContainer* OptionalRelevantTags) const
 {
 	const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+
+	// 로비: 혈액 비용 면제
+	if (ASC && ASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby))
+	{
+		return true;
+	}
+
 	const FGameplayAttribute Blood = UTBAttributeSetBase::GetBloodAttribute();
 	return ASC && ASC->HasAttributeSetForAttribute(Blood) && FMath::IsFinite(BloodCost) && BloodCost >= 0.0f
 		&& ASC->GetNumericAttribute(Blood) >= BloodCost + 1.0f;
@@ -86,6 +93,13 @@ bool UTBGameplayAbility_BloodPulse::CheckCost(FGameplayAbilitySpecHandle Handle,
 void UTBGameplayAbility_BloodPulse::ApplyCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	FGameplayAbilityActivationInfo ActivationInfo) const
 {
+	// 로비: 혈액 비용 면제
+	const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+	if (ASC && ASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby))
+	{
+		return;
+	}
+
 	const FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(
 		Handle, ActorInfo, ActivationInfo, CostGameplayEffectClass, GetAbilityLevel(Handle, ActorInfo));
 	if (Spec.IsValid())
