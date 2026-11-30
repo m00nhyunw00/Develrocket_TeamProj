@@ -69,6 +69,9 @@ private:
 	void ShowCurrentLine();
 	void CheckDistance();
 	void RestoreGameInput();
+
+	// 대사를 넘기는 키인지: 고정 키(C·Space·Enter) + 플레이어 상호작용 액션에 매핑된 키
+	bool IsAdvanceKey(const FKey& Key) const;
 	
 	// 동적 델리게이트에 바인딩
 	UFUNCTION()

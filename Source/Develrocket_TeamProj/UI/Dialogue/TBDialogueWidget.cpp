@@ -1,7 +1,10 @@
 #include "UI/Dialogue/TBDialogueWidget.h"
 
 #include "Animation/WidgetAnimation.h"
+#include "Character/Player/TBPlayer.h"
 #include "Components/TextBlock.h"
+#include "Engine/LocalPlayer.h"
+#include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
@@ -142,7 +145,7 @@ FReply UTBDialogueWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKe
 	const FKey Key = InKeyEvent.GetKey();
 
 	// 진행 키: 위젯이 삼켜서 상호작용 GA로 안 넘어가게
-	if (Key == EKeys::F || Key == EKeys::SpaceBar || Key == EKeys::Enter)
+	if (IsAdvanceKey(Key))
 	{
 		AdvanceLine();
 		return FReply::Handled();
@@ -192,6 +195,25 @@ void UTBDialogueWidget::CheckDistance()
 	{
 		CloseDialogue();
 	}
+}
+
+bool UTBDialogueWidget::IsAdvanceKey(const FKey& Key) const
+{
+	if (Key == EKeys::C || Key == EKeys::SpaceBar || Key == EKeys::Enter)
+	{
+		return true;
+	}
+
+	// 상호작용 키(IMC에서 IA_Interact에 매핑된 키)로도 넘김
+	// → 대화를 연 키로 계속 넘길 수 있고, IMC에서 키를 바꿔도 자동으로 따라감
+	const APlayerController* PC = GetOwningPlayer();
+	const ATBPlayer* Player = PC ? Cast<ATBPlayer>(PC->GetPawn()) : nullptr;
+	const UInputAction* InteractAction = Player ? Player->GetInteractAction() : nullptr;
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	const UEnhancedInputLocalPlayerSubsystem* InputSubsystem =
+		LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+
+	return InteractAction && InputSubsystem && InputSubsystem->QueryKeysMappedToAction(InteractAction).Contains(Key);
 }
 
 void UTBDialogueWidget::RestoreGameInput()

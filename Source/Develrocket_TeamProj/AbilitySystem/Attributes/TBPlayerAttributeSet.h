@@ -17,8 +17,11 @@ public:
 	
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	// 로비(State.Lobby)에서는 혈액을 줄이는 모든 GE 효과를 무시 (비용·피해·지속 소모 공통 차단)
+	virtual bool PreGameplayEffectExecute(FGameplayEffectModCallbackData& Data) override;
+
 	virtual void PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data) override;
-	
+
 	// 탄창 혈액 ----------------------
 
 	// 보유 혈액과 별도로 관리하는 발사용 충전 자원

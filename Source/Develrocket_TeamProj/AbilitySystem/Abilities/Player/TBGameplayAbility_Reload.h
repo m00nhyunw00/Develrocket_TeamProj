@@ -15,7 +15,8 @@ public:
 	UTBGameplayAbility_Reload();
 
 	// 현재 혈액과 탄창 여유로 장전할 수 있는 탄 수
-	int32 GetReloadableRounds(const UTBPlayerAttributeSet& Attributes) const;
+	// bIgnoreBloodCost가 true면(로비) 혈액과 무관하게 빈 탄창만큼
+	int32 GetReloadableRounds(const UTBPlayerAttributeSet& Attributes, bool bIgnoreBloodCost = false) const;
 
 	virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 

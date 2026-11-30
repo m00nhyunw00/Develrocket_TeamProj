@@ -148,7 +148,10 @@ public:
 	// 서버 피해 적용
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Player|Damage")
 	bool ApplyDamage(float Damage, AActor* DamageSource);
-	
+
+	// 상호작용 입력 액션 (대화 위젯이 같은 키로 대사를 넘기기 위해 조회)
+	UInputAction* GetInteractAction() const { return InteractAction; }
+
 	// 흡혈 처리 ----------------------
 	
 	// 흡혈 시작 시 이동 입력과 점프·앉기 유지 상태 정리

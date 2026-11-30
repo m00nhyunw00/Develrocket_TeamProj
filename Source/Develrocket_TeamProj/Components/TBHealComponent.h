@@ -13,7 +13,7 @@ class DEVELROCKET_TEAMPROJ_API UTBHealComponent : public UActorComponent
 public:
 	UTBHealComponent();
 	
-	// 플레이어의 Blood 회복을 요청, 요청 성공 여부 반환
+	// 플레이어의 Blood를 Amount만큼 회복 요청, 요청 성공 여부 반환
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Heal")
-	bool ApplyHeal();
+	bool ApplyHeal(float Amount);
 };

@@ -356,6 +356,7 @@ bool ATBCharacterBase::ReceiveAttackHit_Implementation(float Damage, AActor* Dam
     if (!HasAuthority() || !IsValid(TargetASC) || !EffectClass
         || !FMath::IsFinite(Damage) || Damage <= 0.0f
         || TargetASC->HasMatchingGameplayTag(TBGameplayTags::State_Invulnerable)
+        || TargetASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby)   // 로비에서는 피해 없음
         || !CanReceiveAttack(Damage))
     {
         return false;

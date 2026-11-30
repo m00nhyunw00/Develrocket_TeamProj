@@ -86,7 +86,7 @@ public:
 
 	// 서버 혈액 회복 ----------------------
 
-	void ApplyBloodRecovery();
+	bool ApplyBloodRecovery(float Amount);               // GE_Recover에 SetByCaller(Data.Heal)로 회복량 전달, 적용 성공 여부 반환
 	
 	// 기능 태그에 해당하는 플레이어 공격력 조회 ----------------------
 	

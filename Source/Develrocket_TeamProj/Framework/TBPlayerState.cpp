@@ -247,23 +247,26 @@ void ATBPlayerState::InitializeDeathEvents()
 	AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(UTBAttributeSetBase::GetBloodAttribute()).AddUObject(this, &ThisClass::HandleBloodChanged);
 }
 
-void ATBPlayerState::ApplyBloodRecovery()
+bool ATBPlayerState::ApplyBloodRecovery(float Amount)
 {
 	// 회복 승인 및 적용은 서버에서 수행
-	if (!HasAuthority() || !AbilitySystemComponent || !BloodRecoveryEffect)
+	if (!HasAuthority() || !AbilitySystemComponent || !BloodRecoveryEffect || Amount <= 0.f)
 	{
-		return;
+		return false;
 	}
 
 	FGameplayEffectContextHandle Context = AbilitySystemComponent->MakeEffectContext();
 	Context.AddSourceObject(this);
 
 	const FGameplayEffectSpecHandle Spec = AbilitySystemComponent->MakeOutgoingSpec(BloodRecoveryEffect, 1.0f, Context);
-
-	if (Spec.IsValid())
+	if (!Spec.IsValid())
 	{
-		AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+		return false;
 	}
+
+	// 빈칸(Data.Heal)은 적용 전에 채워야 반영됨
+	Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Heal, Amount);
+	return AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get()).WasSuccessfullyApplied();
 }
 
 bool ATBPlayerState::GetAttackDamage(const FGameplayTag& AttackId, float& OutDamage) const

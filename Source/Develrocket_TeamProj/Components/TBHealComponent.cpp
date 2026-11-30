@@ -11,8 +11,14 @@ UTBHealComponent::UTBHealComponent()
 	// 서버에서 GE가 결정되면 Blood값은 GAS가 클라이언트로 복제
 }
 
-bool UTBHealComponent::ApplyHeal()
+bool UTBHealComponent::ApplyHeal(float Amount)
 {
+	// 0 이하 회복은 의미 없음
+	if (Amount <= 0.f)
+	{
+		return false;
+	}
+
 	APawn* Pawn = Cast<APawn>(GetOwner());
 	
 	// 서버에서만 회복 처리(클라이언트가 임의로 회복하는 것 방지)
@@ -35,11 +41,8 @@ bool UTBHealComponent::ApplyHeal()
 		return false;
 	}
 	
-	// 실제 GE 적용은 PlayerState가 담당
-	PS->ApplyBloodRecovery();
-	
-	// ApplyBloodRecovery는 Void라 GE의 성공여부를 반환해 주어야함
-	return false;
+	// 실제 GE 적용은 PlayerState가 담당 (회복량은 SetByCaller로 전달)
+	return PS->ApplyBloodRecovery(Amount);
 }
 
 

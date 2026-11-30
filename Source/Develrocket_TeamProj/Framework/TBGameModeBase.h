@@ -19,4 +19,13 @@ public:
 
 	// [서버] 현재 직업 데이터로 제자리 재스폰 (기존 폰은 제거)
 	void RespawnPlayerInPlace(APlayerController* PlayerController);
+
+protected:
+	// [서버] 폰이 스폰·빙의된 직후 호출 (직업 교체로 폰이 바뀔 때마다 다시 호출됨)
+	virtual void SetPlayerDefaults(APawn* PlayerPawn) override;
+
+	// true면 이 GameMode의 플레이어에게 로비(State.Lobby) 태그를 부여 → 피격 무시 + 혈액 비용 면제
+	// 로비 BP(BP_LobbyGameMode)에서만 켬
+	UPROPERTY(EditDefaultsOnly, Category = "Rules")
+	bool bApplyLobbyRules = false;
 };
