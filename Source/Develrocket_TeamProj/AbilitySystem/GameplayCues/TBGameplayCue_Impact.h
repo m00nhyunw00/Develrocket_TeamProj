@@ -7,6 +7,7 @@
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UMaterialInterface;
+class USoundBase;
 
 // 타격 방식과 무관한 피격 파티클·혈액색·데칼 처리
 UCLASS(Abstract, Blueprintable)
@@ -55,6 +56,14 @@ protected:
     // 데칼의 페이드가 진행되는 시간
     UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal", meta = (ClampMin = "0.01"))
     float DecalFadeDuration = 1.0f;
+
+    // 피격 위치에서 재생할 3D 효과음, 미지정 시 소리 없음
+    // [이해] 거리 감쇠·동시 재생 제한·SoundClass는 Cue가 아니라 사운드 에셋 쪽에서 지정
+    UPROPERTY(EditDefaultsOnly, Category = "Impact|Sound")
+    TObjectPtr<USoundBase> ImpactSound = nullptr;
+
+    // 피격 효과음 재생, 파생 Cue에서 공격 방식별로 바꿀 수 있도록 virtual
+    virtual void PlayImpactSound(AActor* MyTarget, const FGameplayCueParameters& Parameters, const FVector& SoundLocation) const;
 
     // 공격 방식별 파티클 및 표면 내 회전 확장
     virtual bool SpawnAttackParticle(AActor* MyTarget, const FGameplayCueParameters& Parameters, const FVector& SpawnLocation, const FVector& ImpactNormal) const;

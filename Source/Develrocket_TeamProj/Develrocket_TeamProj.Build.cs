@@ -28,6 +28,8 @@ public class Develrocket_TeamProj : ModuleRules
 		PublicDependencyModuleNames.Add("PCG");
 		PrivateDependencyModuleNames.Add("Niagara");
 		PrivateDependencyModuleNames.Add("RHI");
+		PrivateDependencyModuleNames.Add("DeveloperSettings");
+		PrivateDependencyModuleNames.Add("AudioModulation");
 		PrivateDependencyModuleNames.AddRange(new string[] { "NavigationSystem" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "LevelSequence", "MovieScene", "CinematicCamera" });
 
