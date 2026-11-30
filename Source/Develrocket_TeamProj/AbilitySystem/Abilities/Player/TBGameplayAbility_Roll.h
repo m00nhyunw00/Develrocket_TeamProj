@@ -16,6 +16,9 @@ class DEVELROCKET_TEAMPROJ_API UTBGameplayAbility_Roll : public UTBGameplayAbili
 public:
 	UTBGameplayAbility_Roll();
 
+	// 서버가 ANS 이동 취소를 검증한 경우에만 종료 후 은신 허용
+	void MarkMovementCancelForStealth() { bStealthEligibleMovementCancel = true; }
+
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo,
@@ -48,6 +51,7 @@ private:
 	TWeakObjectPtr<ACharacter> RollingCharacter;
 	
 	bool bSavedUseControllerRotationYaw = true;
+	bool bStealthEligibleMovementCancel = false;
 	
 	void RestoreBodyRotation();
 };

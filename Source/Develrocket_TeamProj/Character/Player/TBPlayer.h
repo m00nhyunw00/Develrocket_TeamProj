@@ -7,6 +7,7 @@
 class UInputAction;
 class UCameraComponent;
 class UTBInteractionComponent;
+class UTBStealthComponent;
 class ATBPlayerState;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
@@ -99,6 +100,9 @@ public:
 	// 구르기 시작 방향으로 몸체 정렬 및 종료 후 시선 방향 복귀
 	void BeginRollBodyRotation(double TargetYaw, float RotationDuration);
 	void FinishRollBodyRotation(float InterpSpeed, float YawTolerance);
+
+	UFUNCTION(BlueprintPure, Category = "Character|Stealth")
+	UTBStealthComponent* GetStealthComponent() const { return StealthComponent.Get(); }
 
 	// 근접 공격 및 스킬 입력 요청 ----------------------
 
@@ -300,6 +304,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
 	TObjectPtr<UTBInteractionComponent> InteractionComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stealth")
+	TObjectPtr<UTBStealthComponent> StealthComponent;
 
 	// 흡혈 몽타주 (캐릭터마다 스켈레톤이 달라 플레이어 쪽에서 지정) ----------------------
 

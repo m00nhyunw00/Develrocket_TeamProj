@@ -135,7 +135,7 @@ void UTBGameplayAbility_Attack::OnActionCommitted()
         return;
     }
 
-    // 피해량을 확정한 뒤 강화 상태 종료
+    // 공격 시작 시 강화 여부와 피해량 확정
     bCurrentAttackEnhanced = Attacker->ConsumeAttackEnhancement(AttackId, CurrentAttackDamage);
 
     if (ShouldExecuteAttackVisualOnCommit() && AttackVisualCueTag.IsValid())
@@ -144,7 +144,7 @@ void UTBGameplayAbility_Attack::OnActionCommitted()
         Parameters.Instigator = Attacker;
         Parameters.EffectCauser = Attacker;
 
-        // 버프가 사라진 이후에도 이번 공격의 연출 선택 정보 유지
+        // 강화 상태가 바뀌어도 이번 공격의 연출 선택 정보 유지
         Parameters.NormalizedMagnitude = bCurrentAttackEnhanced ? 1.0f : 0.0f;
 
         FScopedPredictionWindow CuePredictionWindow(ASC, FPredictionKey(), false);

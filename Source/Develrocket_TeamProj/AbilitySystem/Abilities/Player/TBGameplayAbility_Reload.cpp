@@ -2,6 +2,8 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/TBPlayerAttributeSet.h"
+#include "Character/Player/TBPlayer.h"
+#include "Components/TBStealthComponent.h"
 #include "GameplayEffect.h"
 #include "TBGameplayTags.h"
 
@@ -24,6 +26,19 @@ UTBGameplayAbility_Reload::UTBGameplayAbility_Reload()
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Dead);
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Stunned);
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Draining);
+}
+
+void UTBGameplayAbility_Reload::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+    Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+    // 완료 시 비용을 확정하므로 재장전 시작 성공을 별도로 전달
+    if (IsActive())
+    {
+        if (ATBPlayer* Player = Cast<ATBPlayer>(GetAvatarActorFromActorInfo()))
+        {
+            if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->NotifyActionStarted(this);
+        }
+    }
 }
 
 int32 UTBGameplayAbility_Reload::GetReloadableRounds(const UTBPlayerAttributeSet& Attributes, bool bIgnoreBloodCost) const

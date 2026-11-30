@@ -13,6 +13,7 @@ class DEVELROCKET_TEAMPROJ_API UTBGameplayAbility_Reload : public UTBGameplayAbi
 
 public:
 	UTBGameplayAbility_Reload();
+	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 
 	// 현재 혈액과 탄창 여유로 장전할 수 있는 탄 수
 	// bIgnoreBloodCost가 true면(로비) 혈액과 무관하게 빈 탄창만큼

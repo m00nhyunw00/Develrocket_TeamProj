@@ -2,9 +2,42 @@
 
 #include "Abilities/Tasks/AbilityTask_WaitGameplayTag.h"
 #include "AbilitySystemComponent.h"
+#include "AbilitySystem/Attributes/TBAttributeSetBase.h"
+#include "Character/Player/TBPlayer.h"
+#include "Components/TBStealthComponent.h"
 #include "Engine/World.h"
 #include "GameplayEffect.h"
 #include "TBGameplayTags.h"
+
+namespace
+{
+    // 비용은 Blood의 단일 음수 Scalable Float Modifier로 제한
+    bool IsBloodCostEffect(const UGameplayEffect* Effect)
+    {
+        if (!Effect || Effect->DurationPolicy != EGameplayEffectDurationType::Instant
+            || Effect->Modifiers.Num() != 1 || !Effect->Executions.IsEmpty())
+        {
+            return false;
+        }
+
+        const FGameplayModifierInfo& Modifier = Effect->Modifiers[0];
+        return Modifier.Attribute == UTBAttributeSetBase::GetBloodAttribute()
+            && Modifier.ModifierOp == EGameplayModOp::AddBase
+            && Modifier.ModifierMagnitude.GetMagnitudeCalculationType() == EGameplayEffectMagnitudeCalculation::ScalableFloat;
+    }
+
+    bool GetBloodCostDelta(const FGameplayEffectSpecHandle& Spec, float& OutDelta)
+    {
+        if (!Spec.IsValid() || !IsBloodCostEffect(Spec.Data->Def))
+        {
+            return false;
+        }
+
+        Spec.Data->CalculateModifierMagnitudes();
+        OutDelta = Spec.Data->GetModifierMagnitude(0);
+        return FMath::IsFinite(OutDelta) && OutDelta <= 0.0f;
+    }
+}
 
 UTBGameplayAbility_Empower::UTBGameplayAbility_Empower()
 {
@@ -24,25 +57,16 @@ void UTBGameplayAbility_Empower::ActivateAbility(
     FGameplayAbilityActivationInfo ActivationInfo,
     const FGameplayEventData* TriggerEventData)
 {
-    const UGameplayEffect* Effect = BuffEffectClass ? BuffEffectClass.GetDefaultObject() : nullptr;
-
     if (!ActorInfo || !ActorInfo->IsNetAuthority() || !ActorInfo->AbilitySystemComponent.IsValid()
-        || !Effect
-        || Effect->DurationPolicy != EGameplayEffectDurationType::HasDuration
-        || !FMath::IsFinite(InitialSpeedBonus) || InitialSpeedBonus < 0.0f
-        || !FMath::IsFinite(InitialDamageReduction)
-        || InitialDamageReduction < 0.0f || InitialDamageReduction > 1.0f
-        || !FMath::IsFinite(AttackDamageMultiplier)
-        || AttackDamageMultiplier < 1.0f)
+        || !GetWorld() || !HasValidConfiguration())
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
-    // 비용과 쿨다운을 적용하기 전에 강화 GE의 지속 시간 검증
+    // 시작 비용·쿨다운 적용 전 강화 GE 생성 확인
     FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(BuffEffectClass, GetAbilityLevel());
-    const float BuffDuration = Spec.IsValid() ? Spec.Data->GetDuration() : 0.0f;
-    if (!FMath::IsFinite(BuffDuration) || BuffDuration <= 0.0f)
+    if (!Spec.IsValid())
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
@@ -55,24 +79,42 @@ void UTBGameplayAbility_Empower::ActivateAbility(
         return;
     }
 
+    UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get();
     Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_MoveSpeedBonus, InitialSpeedBonus);
-    BuffHandle = ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
+    const FActiveGameplayEffectHandle AppliedBuff = ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
 
-    if (!BuffHandle.IsValid())
+    // 효과 적용 콜백에서 먼저 종료된 경우 남은 버프 회수
+    if (!IsActive())
+    {
+        if (IsValid(ASC) && AppliedBuff.IsValid()) ASC->RemoveActiveGameplayEffect(AppliedBuff);
+        return;
+    }
+
+    BuffHandle = AppliedBuff;
+
+    if (!HasActiveBuff())
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
-    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (ATBPlayer* Player = Cast<ATBPlayer>(GetAvatarActorFromActorInfo()))
+    {
+        if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->NotifyActionStarted(this);
+    }
+
+    if (!IsActive())
+    {
+        return;
+    }
 
     if (auto* RemovedDelegate = ASC->OnGameplayEffectRemoved_InfoDelegate(BuffHandle))
     {
         RemovedDelegate->AddUObject(this, &ThisClass::OnBuffRemoved);
     }
 
-    // 활성 중에만 서버에서 이동 속도 보너스 갱신
-    GetWorld()->GetTimerManager().SetTimer(UpdateTimer, this, &ThisClass::UpdateSpeedBonus, 0.1f, true);
+    // 시작 비용과 분리하여 On 1초 후부터 매초 유지 비용 적용
+    GetWorld()->GetTimerManager().SetTimer(CostTimer, this, &ThisClass::ApplyPeriodicCost, 1.0f, true, 1.0f);
 
     const FGameplayTag InterruptTags[] = {
         TBGameplayTags::State_Dead,
@@ -94,53 +136,106 @@ void UTBGameplayAbility_Empower::ActivateAbility(
     }
 }
 
-float UTBGameplayAbility_Empower::GetRemainingRatio() const
+bool UTBGameplayAbility_Empower::HasValidConfiguration() const
 {
-    const UWorld* World = GetWorld();
+    const UGameplayEffect* Buff = BuffEffectClass ? BuffEffectClass.GetDefaultObject() : nullptr;
+    const UGameplayEffect* PeriodicCost = PeriodicCostEffectClass ? PeriodicCostEffectClass.GetDefaultObject() : nullptr;
+    return bCommitOnActivate && Buff && Buff->DurationPolicy == EGameplayEffectDurationType::Infinite
+        && IsBloodCostEffect(GetCostGameplayEffect()) && IsBloodCostEffect(PeriodicCost)
+        && FMath::IsFinite(InitialSpeedBonus) && InitialSpeedBonus >= 0.0f
+        && FMath::IsFinite(InitialDamageReduction) && InitialDamageReduction >= 0.0f && InitialDamageReduction <= 1.0f
+        && FMath::IsFinite(AttackDamageMultiplier) && AttackDamageMultiplier >= 1.0f;
+}
+
+bool UTBGameplayAbility_Empower::CheckCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
+{
+    UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+    if (!IsValid(ASC) || !HasValidConfiguration())
+    {
+        return false;
+    }
+
+    const float Level = GetAbilityLevel(Handle, ActorInfo);
+    const FGameplayEffectContextHandle Context = MakeEffectContext(Handle, ActorInfo);
+    const FGameplayEffectSpecHandle InitialCostSpec = ASC->MakeOutgoingSpec(GetCostGameplayEffect()->GetClass(), Level, Context);
+    const FGameplayEffectSpecHandle PeriodicCostSpec = ASC->MakeOutgoingSpec(PeriodicCostEffectClass, Level, Context);
+    float InitialDelta = 0.0f;
+    float PeriodicDelta = 0.0f;
+    if (!GetBloodCostDelta(InitialCostSpec, InitialDelta) || !GetBloodCostDelta(PeriodicCostSpec, PeriodicDelta))
+    {
+        return false;
+    }
+
+    // 로비의 혈액 비용 면제는 보유량 검사에도 동일하게 적용
+    if (ASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby))
+    {
+        return true;
+    }
+
+    if (!Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags))
+    {
+        return false;
+    }
+
+    // 시작 비용으로 혈액이 고갈되는 발동 제외
+    const float CurrentBlood = ASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute());
+    return FMath::IsFinite(CurrentBlood) && CurrentBlood + InitialDelta >= 1.0f;
+}
+
+bool UTBGameplayAbility_Empower::HasActiveBuff() const
+{
     const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-    if (!IsActive() || !World || !IsValid(ASC) || !BuffHandle.IsValid())
-    {
-        return 0.0f;
-    }
-
-    // 이번 강화에 적용된 효과의 실제 지속 시간과 남은 시간 조회
-    const FActiveGameplayEffect* ActiveBuff = ASC->GetActiveGameplayEffect(BuffHandle);
-    if (!ActiveBuff)
-    {
-        return 0.0f;
-    }
-
-    const float TotalDuration = ActiveBuff->GetDuration();
-    if (!FMath::IsFinite(TotalDuration) || TotalDuration <= 0.0f)
-    {
-        return 0.0f;
-    }
-
-    const float RemainingTime = ActiveBuff->GetTimeRemaining(World->GetTimeSeconds());
-    return FMath::Clamp(RemainingTime / TotalDuration, 0.0f, 1.0f);
+    return IsActive() && IsValid(ASC) && BuffHandle.IsValid()
+        && ASC->GetActiveGameplayEffect(BuffHandle) != nullptr;
 }
 
 float UTBGameplayAbility_Empower::GetDamageReduction() const
 {
-    return InitialDamageReduction * GetRemainingRatio();
+    return HasActiveBuff() ? InitialDamageReduction : 0.0f;
 }
 
-void UTBGameplayAbility_Empower::UpdateSpeedBonus()
+void UTBGameplayAbility_Empower::ApplyPeriodicCost()
 {
     UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-
-    if (!IsActive() || !IsValid(ASC) || !BuffHandle.IsValid())
+    if (!IsActive() || !CurrentActorInfo || !CurrentActorInfo->IsNetAuthority())
     {
         return;
     }
 
-    ASC->UpdateActiveGameplayEffectSetByCallerMagnitude(BuffHandle,TBGameplayTags::Data_MoveSpeedBonus,InitialSpeedBonus * GetRemainingRatio());
+    if (!IsValid(ASC) || !HasActiveBuff() || ASC->GetAvatarActor() != GetAvatarActorFromActorInfo())
+    {
+        OnInterrupted();
+        return;
+    }
+
+    // 로비에서는 유지 비용과 혈액 부족에 의한 자동 해제 제외
+    if (ASC->HasMatchingGameplayTag(TBGameplayTags::State_Lobby))
+    {
+        return;
+    }
+
+    const FGameplayEffectSpecHandle CostSpec = MakeOutgoingGameplayEffectSpec(PeriodicCostEffectClass, GetAbilityLevel());
+    float BloodDelta = 0.0f;
+    const float CurrentBlood = ASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute());
+    if (!GetBloodCostDelta(CostSpec, BloodDelta) || !FMath::IsFinite(CurrentBlood)
+        || CurrentBlood + BloodDelta < 1.0f)
+    {
+        OnInterrupted();
+        return;
+    }
+
+    // 평가한 동일 Spec 적용, 시작 비용과 쿨다운 재적용 방지
+    const FActiveGameplayEffectHandle Result = ApplyGameplayEffectSpecToOwner(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, CostSpec);
+    if (!Result.WasSuccessfullyApplied() && IsActive())
+    {
+        OnInterrupted();
+    }
 }
 
 bool UTBGameplayAbility_Empower::ConsumeForAttack(float& InOutDamage)
 {
     if (!CurrentActorInfo || !CurrentActorInfo->IsNetAuthority()
-        || GetRemainingRatio() <= 0.0f
+        || !HasActiveBuff()
         || !FMath::IsFinite(InOutDamage) || InOutDamage <= 0.0f)
     {
         return false;
@@ -153,10 +248,8 @@ bool UTBGameplayAbility_Empower::ConsumeForAttack(float& InOutDamage)
         return false;
     }
 
-    // 버프 종료 전에 이번 공격에 사용할 피해량 확정
+    // 강화는 유지하고 이번 공격에 사용할 피해량만 확정
     InOutDamage = EnhancedDamage;
-
-    EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo,true, false);
 
     return true;
 }
@@ -181,9 +274,14 @@ void UTBGameplayAbility_Empower::EndAbility(
     bool bReplicateEndAbility,
     bool bWasCancelled)
 {
+    if (!IsEndAbilityValid(Handle, ActorInfo))
+    {
+        return;
+    }
+
     if (UWorld* World = GetWorld())
     {
-        World->GetTimerManager().ClearTimer(UpdateTimer);
+        World->GetTimerManager().ClearTimer(CostTimer);
     }
 
     UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
