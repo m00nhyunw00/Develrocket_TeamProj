@@ -113,8 +113,18 @@ bool ATBMonster::GetAttackDamage(const FGameplayTag& AttackId, float& OutDamage)
 
 bool ATBMonster::ApplyMeleeDamage(const FHitResult& HitResult, float Damage)
 {
+	return !IsActionBlocked() && ApplyAttackHit(HitResult, Damage);
+}
+
+bool ATBMonster::ApplyProjectileDamage(const FHitResult& HitResult, float Damage)
+{
+	return GetMonsterBehavior() == ETBMonsterBehavior::Anasimus && ApplyAttackHit(HitResult, Damage);
+}
+
+bool ATBMonster::ApplyAttackHit(const FHitResult& HitResult, float Damage)
+{
 	// 서버 판정 및 공격자 상태 검증
-	if (!HasAuthority() || IsDead() || IsActionBlocked())
+	if (!HasAuthority() || IsDead())
 	{
 		return false;
 	}

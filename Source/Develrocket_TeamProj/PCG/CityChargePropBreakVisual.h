@@ -1,0 +1,44 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "CityChargePropBreakVisual.generated.h"
+
+class UNiagaraSystem;
+class UStaticMesh;
+class UStaticMeshComponent;
+
+UCLASS(NotBlueprintable)
+class ACityChargePropBreakVisual : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    ACityChargePropBreakVisual();
+    void Play(UStaticMesh& Mesh, const FVector& Direction, bool bInStreetlight);
+    virtual void Tick(float DeltaSeconds) override;
+
+private:
+    struct FFragmentMotion
+    {
+        UStaticMeshComponent* Component = nullptr;
+        FBox Bounds;
+        FVector StartPivot;
+        FVector Displacement;
+        FVector SpinAxis;
+        double SpinRadians = 0.0;
+        double Lift = 0.0;
+        double GroundHeight = 0.0;
+        float Duration = 0.f;
+    };
+
+    UPROPERTY() TArray<TObjectPtr<UStaticMesh>> BollardFragments;
+    UPROPERTY() TArray<TObjectPtr<UStaticMesh>> StreetlightFragments;
+    UPROPERTY() TObjectPtr<UNiagaraSystem> Dust;
+    UPROPERTY() TObjectPtr<UNiagaraSystem> Sparks;
+
+    TArray<FFragmentMotion> Fragments;
+    FTransform InitialTransform;
+    float Age = 0.f;
+    float MotionDuration = 0.f;
+};
