@@ -1,0 +1,26 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "TBSkillUIInfo.generated.h"
+
+class UTexture2D;
+
+// HUD 스킬 슬롯 한 칸에 표시할 정보 (직업 DataAsset에서 채움)
+USTRUCT(BlueprintType)
+struct FTBSkillUIInfo
+{
+	GENERATED_BODY()
+
+	// 슬롯 아이콘
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
+	TObjectPtr<UTexture2D> Icon;
+
+	// 키 표시 ("Q", "E", "Shift", "RMB")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
+	FText Key;
+
+	// 이 태그가 ASC에 붙어 있는 동안 쿨다운으로 표시
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
+	FGameplayTag CooldownTag;
+};

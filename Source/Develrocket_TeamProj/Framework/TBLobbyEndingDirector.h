@@ -14,6 +14,7 @@ class USkeletalMeshComponent;
 class ULevelSequence;
 class ULevelSequencePlayer;
 class UTBDialogueWidget;
+class UNiagaraSystem;
 
 // 1등 플레이어가 할 동작
 UENUM(BlueprintType)
@@ -44,6 +45,10 @@ struct FTBEndingCue
 
 	UPROPERTY(EditAnywhere, Category = "Ending")
 	ETBEndingWinnerAction WinnerAction = ETBEndingWinnerAction::None;
+
+	// 1등 목(WinnerBloodBone)에 붙여 터뜨릴 이펙트 (물어뜯는 순간의 피 분출 등)
+	UPROPERTY(EditAnywhere, Category = "Ending")
+	TArray<TObjectPtr<UNiagaraSystem>> WinnerBloodEffects;
 };
 
 // 캐릭터마다 스켈레톤이 달라서 1등 몽타주는 직업(폰 클래스)별로 지정
@@ -148,6 +153,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Ending|LoreNPC", meta = (Units = "deg"))
 	float NPCMeshForwardYawOffset = -90.0f;
 
+	// LoreNPC가 Cue 애니(흡혈 등)를 재생하는 동안 액터에 더할 회전
+	// 현재 흡혈 애니(AS_LoreNPC_LiftBite)는 LoreNPC 대기 애니를 바탕으로 만들어 정면이 같으므로 0
+	// 다른 캐릭터 애니를 리타깃해 정면이 반대(BoundedWidow는 표준 +Y와 반대)인 애니를 쓴다면 180
+	UPROPERTY(EditAnywhere, Category = "Ending|LoreNPC", meta = (Units = "deg"))
+	float NPCCueAnimYawOffset = 0.0f;
+
 	// 흡혈 정렬 ----------------------
 	// LoreNPC(약 2m)와 1등의 키가 달라 애니만으로는 입과 목이 맞지 않음
 	// → 흡혈하는 동안 1등을 움직여(필요하면 들어 올려) 1등 목을 LoreNPC 입 위치에 붙임
@@ -163,6 +174,10 @@ protected:
 	// 1등 목 본 (앞에서부터 찾음)
 	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align")
 	TArray<FName> WinnerNeckBones = { TEXT("neck_02"), TEXT("neck_01"), TEXT("head") };
+
+	// Cue의 피 이펙트를 붙일 1등 본 (물리는 목)
+	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align")
+	FName WinnerBloodBone = TEXT("neck_02");
 
 	// 1등이 입 위치를 따라가는 속도 (클수록 바로 붙음)
 	UPROPERTY(EditAnywhere, Category = "Ending|Drain Align", meta = (ClampMin = "0.1"))
@@ -240,6 +255,11 @@ private:
 	EDrainAlignState DrainAlignState = EDrainAlignState::None;
 	FVector WinnerGroundLocation = FVector::ZeroVector;   // 들어 올리기 전 위치
 	bool bWinnerMovementDisabled = false;
+
+	// LoreNPC가 Cue 애니 재생 중이라 NPCCueAnimYawOffset만큼 돌려 둔 상태
+	bool bNPCCueAnimRotated = false;
+	float GetNPCFacingYawOffset() const { return NPCMeshForwardYawOffset + (bNPCCueAnimRotated ? NPCCueAnimYawOffset : 0.0f); }
+	void SetNPCCueAnimRotated(bool bRotated);
 
 	// LoreNPC 원래 회전 (컷신이 끝나면 복구)
 	bool bNPCRotationSaved = false;
