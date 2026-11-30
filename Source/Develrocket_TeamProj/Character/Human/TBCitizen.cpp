@@ -23,6 +23,12 @@ ATBCitizen::ATBCitizen(const FObjectInitializer& ObjectInitializer) : Super(Obje
 	AIControllerClass = ATBCitizenAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
+	// 시민은 수가 많고 정밀 동기화가 필요 없으므로 복제 빈도·거리 축소 (기본 100Hz / 15000)
+	// 다른 클라 화면에서는 CharacterMovement 보간으로 부드럽게 보임
+	SetNetUpdateFrequency(20.f);
+	SetMinNetUpdateFrequency(5.f);
+	SetNetCullDistanceSquared(FMath::Square(10000.f));
+
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->MaxWalkSpeed = WalkSpeed;
 	MoveComp->bOrientRotationToMovement = true;
