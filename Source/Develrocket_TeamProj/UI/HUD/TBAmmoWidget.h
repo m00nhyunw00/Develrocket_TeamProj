@@ -26,4 +26,8 @@ protected:
 	FLinearColor AmmoLowColor = FLinearColor(0.70f, 0.13f, 0.23f, 1.f);
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UTextBlock> AmmoText;
+
+	// 근접 직업(아마나이): 탄약 수를 쓰지 않고 WBP에 배치한 ∞·무기 아이콘을 그대로 둠, NO AMMO/RELOAD도 안 띄움
+	UPROPERTY(EditDefaultsOnly, Category="UI")
+	bool bInfiniteAmmo = false;
 };

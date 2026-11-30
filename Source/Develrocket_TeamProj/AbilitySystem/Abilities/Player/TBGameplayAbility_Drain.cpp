@@ -48,9 +48,16 @@ bool UTBGameplayAbility_Drain::PrepareInteraction(const FGameplayAbilitySpecHand
 		return false;
 	}
 
-	// 캐릭터마다 스켈레톤이 달라, 플레이어에 흡혈 몽타주가 지정돼 있으면 시민 몽타주 대신 사용
-	// (1인칭은 섞이지 않도록 플레이어 값으로 함께 교체, 비어 있으면 재생 안 함)
-	if (UAnimMontage* PlayerDrainMontage = Player->GetDrainMontage())
+	// 몽타주 우선순위: GA 기본값(GA_CR_Drain 등 직업별 자식) → 플레이어 BP의 흡혈 몽타주 → 시민 몽타주
+	// 부모(Interaction)가 실행마다 시민 몽타주로 덮어쓰므로, 직업별 값은 인스턴스가 아니라 CDO에서 읽음
+	// (1인칭은 섞이지 않도록 3인칭과 같은 출처에서 함께 교체, 비어 있으면 재생 안 함)
+	const UTBGameplayAbility_Drain* Defaults = GetClass()->GetDefaultObject<UTBGameplayAbility_Drain>();
+	if (Defaults && Defaults->ThirdPersonMontage)
+	{
+		ThirdPersonMontage = Defaults->ThirdPersonMontage;
+		FirstPersonMontage = Defaults->FirstPersonMontage;
+	}
+	else if (UAnimMontage* PlayerDrainMontage = Player->GetDrainMontage())
 	{
 		ThirdPersonMontage = PlayerDrainMontage;
 		FirstPersonMontage = Player->GetDrainFirstPersonMontage();
@@ -105,6 +112,16 @@ bool UTBGameplayAbility_Drain::PrepareInteraction(const FGameplayAbilitySpecHand
 	if (ActorInfo->IsLocallyControlled())
 	{
 		StartDrainCamera(Player);
+	}
+
+	// [서버] 흡혈 몽타주는 PlayerState의 ASC를 통해 다른 클라에 복제되는데 PlayerState는 갱신 빈도가 낮음(기본 1회/초)
+	// 시민 Victim 몽타주는 상태 변경 즉시 전송(ForceNetUpdate)되므로, 이번 프레임에 같이 보내 시작 시점을 맞춤
+	if (ActorInfo->IsNetAuthority())
+	{
+		if (AActor* ASCOwner = ActorInfo->OwnerActor.Get())
+		{
+			ASCOwner->ForceNetUpdate();
+		}
 	}
 
 	return true;

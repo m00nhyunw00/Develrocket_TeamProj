@@ -9,6 +9,7 @@ class ATBPlayer;
 class UGameplayAbility;
 class UGameplayEffect;
 class UTexture2D;
+class UTBPlayerHUDWidget;
 
 // 직업 하나의 고정 데이터 (런타임에 수정하지 않는 읽기 전용 에셋)
 UCLASS(BlueprintType)
@@ -72,6 +73,10 @@ public:
 	float PrimaryAttackInterval = 0.1f;
 	
 	// UI ----------------------
+	// 직업별 HUD 위젯 (탄약·조준점 등이 직업마다 다름). 비우면 BP_TBPlayerHUD의 HUDWidgetClass 사용
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<UTBPlayerHUDWidget> HUDWidgetClass;
+
 	// HUD 스킬 슬롯 목록 (배열 순서 = 화면 왼쪽부터 슬롯 순서)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
 	TArray<FTBSkillUIInfo> Skills;
