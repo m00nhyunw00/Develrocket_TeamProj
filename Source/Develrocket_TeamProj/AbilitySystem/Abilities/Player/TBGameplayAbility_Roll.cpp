@@ -3,6 +3,7 @@
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
 #include "AbilitySystemComponent.h"
 #include "Character/Player/TBPlayer.h"
+#include "Components/TBStealthComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
@@ -27,6 +28,7 @@ UTBGameplayAbility_Roll::UTBGameplayAbility_Roll()
 
 void UTBGameplayAbility_Roll::OnActionCommitted()
 {
+	bStealthEligibleMovementCancel = false;
 	Super::OnActionCommitted();
 
 	ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
@@ -91,6 +93,13 @@ void UTBGameplayAbility_Roll::OnActionCommitted()
 	}
 	
 	Task->ReadyForActivation();
+	if (IsActive())
+	{
+		if (ATBPlayer* Player = Cast<ATBPlayer>(Character))
+		{
+			if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->NotifyActionStarted(this);
+		}
+	}
 }
 
 void UTBGameplayAbility_Roll::RestoreBodyRotation()
@@ -123,7 +132,17 @@ void UTBGameplayAbility_Roll::EndAbility(const FGameplayAbilitySpecHandle Handle
 	const FGameplayAbilityActivationInfo ActivationInfo,
 	bool bReplicateEndAbility, bool bWasCancelled)
 {
+	if (!IsActive()) return;
+	TWeakObjectPtr<ATBPlayer> Player = Cast<ATBPlayer>(RollingCharacter.Get());
+	const bool bGrantStealth = Player.IsValid() && (!bWasCancelled || bStealthEligibleMovementCancel);
+	bStealthEligibleMovementCancel = false;
 	RestoreBodyRotation();
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+
+	// 기존 액션의 소유 태그가 회수된 이후 서버에서 은신 시작
+	if (bGrantStealth && !IsActive() && Player.IsValid() && Player->HasAuthority())
+	{
+		if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->StartStealth();
+	}
 }

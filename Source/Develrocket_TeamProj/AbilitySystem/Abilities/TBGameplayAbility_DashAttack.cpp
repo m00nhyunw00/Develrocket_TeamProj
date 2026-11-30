@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
+#include "GameplayEffect.h"
 #include "TBGameplayTags.h"
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
 
@@ -20,6 +21,74 @@ UTBGameplayAbility_DashAttack::UTBGameplayAbility_DashAttack()
 
     // 질풍참 실행 중 일반 이동·점프 입력 차단
     ActivationOwnedTags.AddTag(TBGameplayTags::State_MovementBlocked);
+}
+
+void UTBGameplayAbility_DashAttack::ActivateAbility(FGameplayAbilitySpecHandle Handle,
+    const FGameplayAbilityActorInfo* ActorInfo,
+    FGameplayAbilityActivationInfo ActivationInfo,
+    const FGameplayEventData* TriggerEventData)
+{
+    // 부모의 CommitAbility에서 새 쿨타임을 적용하기 전에 추적 정보 초기화
+    DashCooldownHandle.Invalidate();
+    bCooldownResetThisActivation = false;
+    Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+}
+
+void UTBGameplayAbility_DashAttack::ApplyCooldown(FGameplayAbilitySpecHandle Handle,
+    const FGameplayAbilityActorInfo* ActorInfo,
+    FGameplayAbilityActivationInfo ActivationInfo) const
+{
+    if (!ActorInfo || !ActorInfo->AbilitySystemComponent.IsValid())
+    {
+        return;
+    }
+
+    // 클라이언트 예측 및 초기화 기능을 사용하지 않는 경우 기존 처리
+    if (!ActorInfo->IsNetAuthority() || !bResetCooldownOnKill || bUsePlayerPrimaryAttackCooldown)
+    {
+        Super::ApplyCooldown(Handle, ActorInfo, ActivationInfo);
+        return;
+    }
+
+    UGameplayEffect* CooldownGE = GetCooldownGameplayEffect();
+    if (!CooldownGE)
+    {
+        return;
+    }
+
+    // 이번 질풍참의 쿨타임 효과를 한 번 적용하고 핸들 저장
+    DashCooldownHandle = ApplyGameplayEffectToOwner(Handle, ActorInfo, ActivationInfo,
+        CooldownGE, GetAbilityLevel(Handle, ActorInfo));
+}
+
+void UTBGameplayAbility_DashAttack::OnMeleeTargetKilled(AActor* KilledTarget)
+{
+    if (!bResetCooldownOnKill || bCooldownResetThisActivation || !IsActive()
+        || !IsValid(KilledTarget) || !CurrentActorInfo || !CurrentActorInfo->IsNetAuthority())
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    AActor* Avatar = GetAvatarActorFromActorInfo();
+    if (!IsValid(ASC) || !IsValid(Avatar) || ASC->GetAvatarActor() != Avatar
+        || !DashCooldownHandle.IsValid() || !ASC->GetActiveGameplayEffect(DashCooldownHandle))
+    {
+        return;
+    }
+
+    // 효과 제거 콜백 재진입 시 중복 초기화 방지
+    const FActiveGameplayEffectHandle HandleToRemove = DashCooldownHandle;
+    DashCooldownHandle.Invalidate();
+    bCooldownResetThisActivation = true;
+
+    if (ASC->RemoveActiveGameplayEffect(HandleToRemove))
+    {
+        if (AActor* ASCOwner = ASC->GetOwner())
+        {
+            ASCOwner->ForceNetUpdate();
+        }
+    }
 }
 
 void UTBGameplayAbility_DashAttack::OnActionCommitted()
@@ -141,6 +210,8 @@ void UTBGameplayAbility_DashAttack::EndAbility(FGameplayAbilitySpecHandle Handle
     FGameplayAbilityActivationInfo ActivationInfo,
     bool bReplicateEndAbility, bool bWasCancelled)
 {
+    // 정상 종료·취소는 남은 쿨타임을 유지하고 추적 정보만 정리
+    DashCooldownHandle.Invalidate();
     PendingDashDirection = FVector::ZeroVector;
     FinishDashTravel();
 

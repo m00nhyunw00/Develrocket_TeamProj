@@ -41,6 +41,14 @@ private:
 	// 서버에서 직접 부여한 기본 Ability의 핸들 기록
 	UPROPERTY(Transient)
 	TArray<FGameplayAbilitySpecHandle> StartupAbilityHandles;
+
+	// 서버의 강화 활성 상태를 기준으로 On/Off 결정
+	UFUNCTION(Server, Reliable)
+	void ServerRequestEmpowerToggle(
+		ATBPlayer* RequestAvatar,
+		FGameplayAbilitySpecHandle TargetHandle,
+		FGameplayAbilitySpecHandle SourceHandle,
+		FPredictionKey SourcePredictionKey);
 	
 	// 요청 당시의 캐릭터와 어빌리티 실행을 확인한 뒤 전환 처리
 	UFUNCTION(Server, Reliable)

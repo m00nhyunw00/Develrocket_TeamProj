@@ -30,14 +30,20 @@ public:
 		bool bReplicateEndAbility,
 		bool bWasCancelled) override;
 
+	virtual bool CheckCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+
 protected:
 	// 입력 유지 중 적용할 Infinite 효과
 	UPROPERTY(EditDefaultsOnly, Category = "Hold")
 	TSubclassOf<UGameplayEffect> StateEffectClass;
 
-	// 지정 시 서버에서 1초마다 적용할 혈액 1 소모 Instant 효과
+	// 지정 시 서버에서 1초마다 적용할 혈액 소모 Instant 효과
 	UPROPERTY(EditDefaultsOnly, Category = "Hold")
 	TSubclassOf<UGameplayEffect> PeriodicCostEffectClass;
+
+	// 활성화 시에도 유지 비용을 한 번 적용하여 짧은 반복 입력의 무료 사용 방지
+	UPROPERTY(EditDefaultsOnly, Category = "Hold")
+	bool bApplyPeriodicCostOnActivate = false;
 
 	virtual bool ShouldWaitForMontageEnd() const override
 	{
@@ -48,6 +54,8 @@ private:
 	FActiveGameplayEffectHandle StateEffectHandle;
 	FTimerHandle CostTimer;
 
+	// 즉시 비용 옵션에 사용하는 단일 Blood 비용 Spec 생성과 금액 평가
+	bool BuildPeriodicBloodCostSpec(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayEffectSpecHandle& OutSpec, float& OutBloodDelta) const;
 	void ApplyPeriodicCost();
 
 	UFUNCTION()

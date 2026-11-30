@@ -1,6 +1,8 @@
 ﻿#include "AbilitySystem/Abilities/TBGameplayAbility_Melee.h"
 
 #include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "AbilitySystem/GameplayCues/TBImpactFunctionLibrary.h"
 #include "Character/TBCharacterBase.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -123,8 +125,33 @@ void UTBGameplayAbility_Melee::HandleMeleeHit(const FTBMeleeHitData& Impact)
     ATBCharacterBase* Attacker =
         Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
 
-    // 이번 어빌리티 실행에서 확정한 피해량 전달
+    // 피해 처리 중 대상 소멸이나 ASC 연결 변경을 확인하기 위한 참조
+    const TWeakObjectPtr<AActor> Target = HitResult.GetActor();
+    const TWeakObjectPtr<UAbilitySystemComponent> TargetASC =
+        UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target.Get());
+
+    // 이번 피해 적용 직전의 생존 상태
+    const bool bWasAlive = Target.IsValid() && TargetASC.IsValid()
+        && TargetASC->GetAvatarActor() == Target.Get()
+        && !TargetASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead)
+        && TargetASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute()) > 0.0f;
+
+    // 이번 어빌리티 실행에서 확정한 피해량 적용
     const bool bApplied = Attacker->ApplyMeleeDamage(HitResult, CurrentAttackDamage);
+
+    // 동일 대상이 이번 피해 호출에서 생존 상태로부터 사망했는지 확인
+    const bool bKilledByThisHit = bApplied && bWasAlive
+        && Target.IsValid() && TargetASC.IsValid()
+        && TargetASC->GetAvatarActor() == Target.Get()
+        && UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target.Get()) == TargetASC.Get()
+        && TargetASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute()) <= 0.0f
+        && TargetASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead);
+
+    if (bKilledByThisHit)
+    {
+        OnMeleeTargetKilled(Target.Get());
+    }
+
     if (bApplied && bUseSlashImpact)
     {
         // 피해가 거부된 대상에는 혈흔을 생성하지 않음

@@ -26,6 +26,7 @@ class DEVELROCKET_TEAMPROJ_API UTBOutlineComponent : public UActorComponent
 
 public:
 	void SetOutlineSuppressed(bool bSuppressed);
+	void SetStealthSuppressed(bool bSuppressed);
 	bool CanRevealWithBloodPulse() const;
 	void RevealWithBloodPulse(float Duration);
 	void ClearBloodPulseReveal();
@@ -57,6 +58,7 @@ private:
 	FTBOutlineStyle Style;
 
 	bool bOutlineSuppressed = false;
+	bool bStealthSuppressed = false;
 	FTimerHandle BloodPulseRevealTimer;
 
 	void RefreshOutline();

@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
+#include "Components/TBStealthComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -104,7 +105,8 @@ void UTBBloodBarComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void UTBBloodBarComponent::BindAbilitySystem(UAbilitySystemComponent* InASC)
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
-	if (BoundASC.Get() == InASC && BloodChangedHandle.IsValid() && MaxBloodChangedHandle.IsValid() && DeadTagChangedHandle.IsValid())
+	if (BoundASC.Get() == InASC && BloodChangedHandle.IsValid() && MaxBloodChangedHandle.IsValid()
+		&& DeadTagChangedHandle.IsValid() && StealthTagChangedHandle.IsValid())
 	{
 		RefreshBloodBar();
 		return;
@@ -116,7 +118,8 @@ void UTBBloodBarComponent::BindAbilitySystem(UAbilitySystemComponent* InASC)
 	BloodChangedHandle = InASC->GetGameplayAttributeValueChangeDelegate(UTBAttributeSetBase::GetBloodAttribute()).AddUObject(this, &ThisClass::HandleBloodChanged);
 	MaxBloodChangedHandle = InASC->GetGameplayAttributeValueChangeDelegate(UTBAttributeSetBase::GetMaxBloodAttribute()).AddUObject(this, &ThisClass::HandleBloodChanged);
 	// 체력이 남아 있어도 사망 상태가 적용되면 즉시 표시를 갱신합니다.
-	DeadTagChangedHandle = InASC->RegisterGameplayTagEvent(TBGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &ThisClass::HandleDeadTagChanged);
+	DeadTagChangedHandle = InASC->RegisterGameplayTagEvent(TBGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &ThisClass::HandleVisibilityTagChanged);
+	StealthTagChangedHandle = InASC->RegisterGameplayTagEvent(TBGameplayTags::State_Stealthed, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &ThisClass::HandleVisibilityTagChanged);
 	RefreshBloodBar();
 }
 
@@ -127,11 +130,13 @@ void UTBBloodBarComponent::UnbindAbilitySystem()
 		ASC->GetGameplayAttributeValueChangeDelegate(UTBAttributeSetBase::GetBloodAttribute()).Remove(BloodChangedHandle);
 		ASC->GetGameplayAttributeValueChangeDelegate(UTBAttributeSetBase::GetMaxBloodAttribute()).Remove(MaxBloodChangedHandle);
 		ASC->UnregisterGameplayTagEvent(DeadTagChangedHandle, TBGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved);
+		ASC->UnregisterGameplayTagEvent(StealthTagChangedHandle, TBGameplayTags::State_Stealthed, EGameplayTagEventType::NewOrRemoved);
 	}
 	BoundASC.Reset();
 	BloodChangedHandle.Reset();
 	MaxBloodChangedHandle.Reset();
 	DeadTagChangedHandle.Reset();
+	StealthTagChangedHandle.Reset();
 	if (UTBOverheadBloodBarWidget* BloodWidget = Cast<UTBOverheadBloodBarWidget>(GetUserWidgetObject()))
 	{
 		BloodWidget->SetBlood(0.0f, 0.0f);
@@ -144,7 +149,7 @@ void UTBBloodBarComponent::HandleBloodChanged(const FOnAttributeChangeData& Data
 	RefreshBloodBar();
 }
 
-void UTBBloodBarComponent::HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount)
+void UTBBloodBarComponent::HandleVisibilityTagChanged(FGameplayTag Tag, int32 NewCount)
 {
 	UpdateBarVisibility();
 }
@@ -171,7 +176,11 @@ void UTBBloodBarComponent::UpdateBarVisibility()
 	UAbilitySystemComponent* ASC = BoundASC.Get();
 	APlayerController* Viewer = World ? World->GetFirstPlayerController() : nullptr;
 	const APawn* ViewerPawn = IsValid(Viewer) ? Viewer->GetPawn() : nullptr;
+	const UTBStealthComponent* Stealth = IsValid(Target) ? Target->FindComponentByClass<UTBStealthComponent>() : nullptr;
+	// 피해 갱신과 가시성 타이머에서도 은신 및 복귀 페이드 중 혈액바 노출 방지
+	const bool bStealthSuppressed = Stealth && (Stealth->IsStealthed() || Stealth->GetStealthVisibility() < 1.0f);
 	if (!bLocallySelected || !World || !IsValid(Target) || Target->IsHidden() || !IsValid(ASC) || !IsValid(Viewer)
+		|| bStealthSuppressed || ASC->HasMatchingGameplayTag(TBGameplayTags::State_Stealthed)
 		|| ASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead)
 		|| ASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute()) <= 0.0f
 		|| ASC->GetNumericAttribute(UTBAttributeSetBase::GetMaxBloodAttribute()) <= 0.0f

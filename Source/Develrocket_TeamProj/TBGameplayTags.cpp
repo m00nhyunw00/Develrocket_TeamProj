@@ -13,6 +13,7 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(State_Reloading, "State.Reloading");
 	UE_DEFINE_GAMEPLAY_TAG(State_Jumping, "State.Jumping");
 	UE_DEFINE_GAMEPLAY_TAG(State_Rolling, "State.Rolling");
+	UE_DEFINE_GAMEPLAY_TAG(State_Stealthed, "State.Stealthed");
 	UE_DEFINE_GAMEPLAY_TAG(State_Sprinting, "State.Sprinting");
 	UE_DEFINE_GAMEPLAY_TAG(State_Empowered, "State.Empowered");
 	UE_DEFINE_GAMEPLAY_TAG(State_Lobby, "State.Lobby");
