@@ -17,11 +17,25 @@ UTBGameplayAbility_Reload::UTBGameplayAbility_Reload()
 
     // 재장전의 상태 및 실행 제한
     ActivationOwnedTags.AddTag(TBGameplayTags::State_Combat);
+    ActivationOwnedTags.AddTag(TBGameplayTags::State_Reloading);
+    CancelAbilitiesWithTag.AddTag(TBGameplayTags::Ability_Combat_Aim);
 
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Combat);
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Dead);
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Stunned);
     ActivationBlockedTags.AddTag(TBGameplayTags::State_Draining);
+}
+
+int32 UTBGameplayAbility_Reload::GetReloadableRounds(const UTBPlayerAttributeSet& Attributes) const
+{
+    if (BloodCostPerRound < 1)
+    {
+        return 0;
+    }
+
+    const int32 MissingRounds = FMath::FloorToInt(Attributes.GetMaxLoadedBlood() - Attributes.GetLoadedBlood());
+    const int32 AffordableRounds = FMath::FloorToInt(Attributes.GetBlood() / BloodCostPerRound);
+    return FMath::Max(0, FMath::Min(MissingRounds, AffordableRounds));
 }
 
 bool UTBGameplayAbility_Reload::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
@@ -32,18 +46,7 @@ bool UTBGameplayAbility_Reload::CheckCost(const FGameplayAbilitySpecHandle Handl
     const UTBPlayerAttributeSet* Attributes =
         IsValid(ASC) ? ASC->GetSet<UTBPlayerAttributeSet>() : nullptr;
 
-    if (!Attributes || !GetCostGameplayEffect())
-    {
-        return false;
-    }
-
-    // 현재 탄창에서 추가로 채울 수 있는 양 계산
-    const float MissingAmmo =
-        Attributes->GetMaxLoadedBlood() - Attributes->GetLoadedBlood();
-
-    // 탄창에 빈 공간이 있고 보유 혈액이 있을 때 허용
-    return MissingAmmo > KINDA_SMALL_NUMBER
-        && Attributes->GetBlood() > KINDA_SMALL_NUMBER;
+    return Attributes && GetCostGameplayEffect() && GetReloadableRounds(*Attributes) > 0;
 }
 
 void UTBGameplayAbility_Reload::ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo) const
@@ -66,15 +69,9 @@ void UTBGameplayAbility_Reload::ApplyCost(const FGameplayAbilitySpecHandle Handl
         return;
     }
 
-    // 재장전 완료 시점의 탄창 부족량 계산
-    const float MissingAmmo =
-        Attributes->GetMaxLoadedBlood() - Attributes->GetLoadedBlood();
-
-    // 보유 혈액을 초과하지 않는 범위에서 충전량 결정
-    const float ReloadAmount =
-        FMath::Min(MissingAmmo, Attributes->GetBlood());
-
-    if (ReloadAmount <= KINDA_SMALL_NUMBER)
+    // 재장전 완료 시점의 혈액과 탄창 여유로 다시 계산
+    const int32 ReloadAmount = GetReloadableRounds(*Attributes);
+    if (ReloadAmount <= 0)
     {
         return;
     }
@@ -88,7 +85,7 @@ void UTBGameplayAbility_Reload::ApplyCost(const FGameplayAbilitySpecHandle Handl
     }
 
     // 보유 혈액 소모 및 탄창 충전량 전달
-    Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Reload_BloodCost, -ReloadAmount);
+    Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Reload_BloodCost, -static_cast<float>(ReloadAmount) * BloodCostPerRound);
     Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Reload_LoadedGain, ReloadAmount);
 
     const FActiveGameplayEffectHandle AppliedHandle =

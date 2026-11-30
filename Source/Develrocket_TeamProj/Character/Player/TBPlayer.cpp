@@ -796,8 +796,48 @@ void ATBPlayer::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust
 	}
 }
 
+void ATBPlayer::OnJumped_Implementation()
+{
+	Super::OnJumped_Implementation();
+
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!bOwnsJumpTag && (HasAuthority() || IsLocallyControlled()) && ASC && ASC->GetAvatarActor() == this)
+	{
+		bOwnsJumpTag = true;
+		ASC->AddLooseGameplayTag(TBGameplayTags::State_Jumping, 1, EGameplayTagReplicationState::SimulatedTagOnly);
+	}
+}
+
+void ATBPlayer::ClearJumpTag()
+{
+	if (bOwnsJumpTag)
+	{
+		bOwnsJumpTag = false;
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+		{
+			ASC->RemoveLooseGameplayTag(TBGameplayTags::State_Jumping, 1, EGameplayTagReplicationState::SimulatedTagOnly);
+		}
+	}
+}
+
+void ATBPlayer::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	if (PrevMovementMode == MOVE_Falling && !GetCharacterMovement()->IsFalling())
+	{
+		ClearJumpTag();
+	}
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+}
+
+void ATBPlayer::UninitializeAbilitySystem()
+{
+	ClearJumpTag();
+	Super::UninitializeAbilitySystem();
+}
+
 void ATBPlayer::Landed(const FHitResult& Hit)
 {
+	ClearJumpTag();
 	Super::Landed(Hit);
 
 	// 착지 직후에는 앉기 의도만 설정하고 실제 자세 변경은 이동 컴포넌트에서 처리
