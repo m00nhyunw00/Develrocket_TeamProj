@@ -12,6 +12,8 @@ ATBReplicatedSidewalkSpline::ATBReplicatedSidewalkSpline()
 	bReplicates = true;
 	bAlwaysRelevant = true;
 	SetReplicateMovement(false);
+	NetDormancy = DORM_DormantAll;
+	SetNetUpdateFrequency(1.f);
 	PrimaryActorTick.bCanEverTick = false;
 	SplineMesh = CreateDefaultSubobject<USplineMeshComponent>(TEXT("WalkableSpline"));
 	SetRootComponent(SplineMesh);
