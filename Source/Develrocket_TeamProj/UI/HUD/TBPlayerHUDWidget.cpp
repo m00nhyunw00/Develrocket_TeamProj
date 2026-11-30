@@ -1,12 +1,5 @@
 #include "UI/HUD/TBPlayerHUDWidget.h"
 
-#include "Blueprint/WidgetTree.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
-#include "Components/Image.h"
-#include "Components/TextBlock.h"
-#include "Engine/Font.h"
-#include "Engine/Texture2D.h"
 #include "UI/HUD/TBSkillBarWidget.h"
 #include "UI/HUD/TBLowHealthOverlayWidget.h"
 #include "UI/HUD/TBCrosshairWidget.h"
@@ -15,92 +8,67 @@
 #include "UI/HUD/TBHitMarkerWidget.h"
 #include "UI/Interact/TBInteractPromptWidget.h"
 #include "UI/HUD/TBDamageIndicatorWidget.h"
-#include "UObject/ConstructorHelpers.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
 
-UTBPlayerHUDWidget::UTBPlayerHUDWidget(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+void UTBPlayerHUDWidget::NativeOnInitialized()
 {
-	static const ConstructorHelpers::FObjectFinder<UTexture2D> Texture(
-		TEXT("/Game/_Game/Blueprints/UI/Textures/T_PowerHUD_Panel.T_PowerHUD_Panel"));
-	static const ConstructorHelpers::FObjectFinder<UFont> Font(
-		TEXT("/Game/_Game/Blueprints/UI/Fonts/NotoSerifKR-Bold_Font.NotoSerifKR-Bold_Font"));
-	PowerPanelTexture = Texture.Object;
-	PowerPanelFont = Font.Object;
+	Super::NativeOnInitialized();
+
+	// 직업 HUD에 지정된 경우에만 기본 조준선과 같은 캔버스 중앙에 만들어 둠
+	HipCrosshairWidget = AddCenteredWidget(HipCrosshairClass, HipCrosshairSize);
+	HitIndicatorWidget = AddCenteredWidget(HitIndicatorClass, HitIndicatorSize);
+
+	if (HipCrosshairWidget)
+	{
+		SetAiming(false);                                            // 시작은 평소 조준선
+	}
+}
+
+UUserWidget* UTBPlayerHUDWidget::AddCenteredWidget(TSubclassOf<UUserWidget> WidgetClass, const FVector2D& Size)
+{
+	if (!WidgetClass || !Crosshair || !WidgetTree)
+	{
+		return nullptr;
+	}
+
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(Crosshair->GetParent());
+	if (!Canvas)
+	{
+		return nullptr;
+	}
+
+	UUserWidget* NewWidget = WidgetTree->ConstructWidget<UUserWidget>(WidgetClass);
+	NewWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	UCanvasPanelSlot* NewSlot = Canvas->AddChildToCanvas(NewWidget);
+	if (const UCanvasPanelSlot* CrosshairSlot = Cast<UCanvasPanelSlot>(Crosshair->Slot))
+	{
+		NewSlot->SetZOrder(CrosshairSlot->GetZOrder());
+	}
+	NewSlot->SetAnchors(FAnchors(0.5f, 0.5f));                       // 화면 정중앙
+	NewSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	NewSlot->SetPosition(FVector2D::ZeroVector);
+	NewSlot->SetSize(Size);
+	return NewWidget;
 }
 
 void UTBPlayerHUDWidget::ShowPowerPanel()
 {
-	if (PowerDamageText || !WidgetTree || !PowerPanelTexture)
+	// 피해량 강화는 체력 실루엣의 노란 테두리·숫자로 표시 (기존 스킬바 옆 패널 대체)
+	if (HealthBar)
 	{
-		return;
+		HealthBar->SetPowerVisible(true);
 	}
-
-	const UCanvasPanelSlot* SkillSlot = SkillBar ? Cast<UCanvasPanelSlot>(SkillBar->Slot) : nullptr;
-	UCanvasPanel* Canvas = SkillSlot ? Cast<UCanvasPanel>(SkillBar->GetParent()) : Cast<UCanvasPanel>(WidgetTree->RootWidget);
-	if (!Canvas)
-	{
-		return;
-	}
-
-	UCanvasPanel* Panel = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("PowerPanel"));
-	Panel->SetVisibility(ESlateVisibility::HitTestInvisible);
-	UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel);
-	PanelSlot->SetSize(FVector2D(310.0f, 103.0f));
-	if (SkillSlot && SkillSlot->GetAnchors().Minimum == SkillSlot->GetAnchors().Maximum)
-	{
-		SkillBar->ForceLayoutPrepass();
-		const FVector2D SkillSize = SkillSlot->GetAutoSize() ? SkillBar->GetDesiredSize() : SkillSlot->GetSize();
-		const FVector2D SkillAlignment = SkillSlot->GetAlignment();
-		PanelSlot->SetAnchors(SkillSlot->GetAnchors());
-		PanelSlot->SetAlignment(FVector2D(1.0f, 0.5f));
-		PanelSlot->SetPosition(SkillSlot->GetPosition() + FVector2D(
-			-SkillSize.X * SkillAlignment.X - 10.0f, SkillSize.Y * (0.5f - SkillAlignment.Y)));
-		PanelSlot->SetZOrder(SkillSlot->GetZOrder());
-	}
-	else
-	{
-		PanelSlot->SetAnchors(FAnchors(1.0f, 1.0f));
-		PanelSlot->SetAlignment(FVector2D(1.0f, 1.0f));
-		PanelSlot->SetPosition(FVector2D(-210.0f, -16.0f));
-	}
-
-	UImage* Background = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("PowerPanelBackground"));
-	Background->SetBrushFromTexture(PowerPanelTexture);
-	UCanvasPanelSlot* BackgroundSlot = Panel->AddChildToCanvas(Background);
-	BackgroundSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-	BackgroundSlot->SetOffsets(FMargin(0.0f));
-
-	PowerDamageText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("PowerDamageText"));
-	FSlateFontInfo Font = PowerDamageText->GetFont();
-	if (PowerPanelFont)
-	{
-		Font.FontObject = PowerPanelFont;
-		Font.TypefaceFontName = NAME_None;
-	}
-	Font.Size = 25.0f;
-	PowerDamageText->SetFont(Font);
-	PowerDamageText->SetColorAndOpacity(FSlateColor(FLinearColor(0.93f, 0.76f, 0.43f)));
-	UCanvasPanelSlot* LabelSlot = Panel->AddChildToCanvas(PowerDamageText);
-	LabelSlot->SetAnchors(FAnchors(0.0f, 0.5f));
-	LabelSlot->SetAlignment(FVector2D(0.0f, 0.5f));
-	LabelSlot->SetPosition(FVector2D(83.0f, 0.0f));
-	LabelSlot->SetAutoSize(true);
-	SetPowerDamageMultiplier(1.0f);
 }
 
 void UTBPlayerHUDWidget::SetPowerDamageMultiplier(float DamageMultiplier)
 {
-	if (!PowerDamageText)
+	if (HealthBar)
 	{
-		return;
+		HealthBar->SetPowerDamageMultiplier(DamageMultiplier);
 	}
-
-	const FNumberFormattingOptions NumberOptions = FNumberFormattingOptions()
-		.SetMinimumFractionalDigits(1)
-		.SetMaximumFractionalDigits(1);
-	PowerDamageText->SetText(FText::Format(
-		NSLOCTEXT("TBPowerHUD", "DamageBonus", "피해 +{0}%"),
-		FText::AsNumber((DamageMultiplier - 1.0f) * 100.0f, &NumberOptions)));
 }
 
 void UTBPlayerHUDWidget::SetHealth(float CurrentHealth, float MaxHealth)
@@ -135,20 +103,38 @@ void UTBPlayerHUDWidget::NotifyShotFired()
 
 void UTBPlayerHUDWidget::SetAiming(bool bIsAiming)
 {
-	if (!Crosshair)
+	// 평소 조준선이 없는 직업(아마나이 등)은 항상 기본 조준선 그대로
+	if (!HipCrosshairWidget)
 	{
 		return;
 	}
-	Crosshair->SetAiming(bIsAiming);
+
+	// 평소: 직업별 조준선 / 조준 중: 기본(퍼지는) 조준선
+	HipCrosshairWidget->SetVisibility(bIsAiming ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	if (Crosshair)
+	{
+		Crosshair->SetRenderOpacity(bIsAiming ? 1.0f : 0.0f);
+	}
 }
 
 void UTBPlayerHUDWidget::SetShowHitMarker(bool bIsKill)
 {
-	if (!HitMarker)
+	// 직업별 히트 인디케이터가 있으면 그 BP의 재생 이벤트를 호출 (인자 없는 Custom Event만 허용)
+	if (HitIndicatorWidget)
 	{
-		return;
+		UFunction* PlayEvent = HitIndicatorWidget->FindFunction(HitIndicationEventName);
+		if (PlayEvent && PlayEvent->NumParms == 0)
+		{
+			HitIndicatorWidget->SetColorAndOpacity(bIsKill ? HitIndicatorKillColor : FLinearColor::White);
+			HitIndicatorWidget->ProcessEvent(PlayEvent, nullptr);
+			return;
+		}
 	}
-	HitMarker->SetShowHitMarker(bIsKill);
+
+	if (HitMarker)
+	{
+		HitMarker->SetShowHitMarker(bIsKill);
+	}
 }
 
 void UTBPlayerHUDWidget::SetAmmo(int32 CurrentAmmo, int32 AmmoAtLastReload, int32 MagazineSize, bool bCanReload)

@@ -45,6 +45,9 @@ public:
 	// 피격 방향 표시 (맞은 본인 클라이언트에서 호출)
 	void ShowDamageIndicator(const FVector& Origin, AActor* Source);
 
+	// 명중 피드백 (때린 본인 클라이언트에서 호출)
+	void ShowHitMarker(bool bKilled);
+
 	// 컷신 동안 게임 HUD(체력·준비 목록·직업 선택 등)를 숨김 / 복구
 	void SetCinematicMode(bool bCinematic);
 
@@ -102,6 +105,8 @@ private:
 	void RefreshResourceHUD();
 	void RefreshPowerHUD();
 	void HandleSkillCooldownTagChanged(const FGameplayTag Tag, int32 NewCount);
+	void HandleAimingTagChanged(const FGameplayTag Tag, int32 NewCount);   // State.Aiming 붙음/떨어짐 → 조준선 교체
+	void RefreshAimingHUD();                                                // 현재 조준 태그 상태를 위젯에 반영
 	void RefreshSkillCooldownHUD();
 	void RefreshSkillBar();        // 직업 데이터 기준으로 슬롯·쿨다운 구독을 다시 만듦
 	void UnbindSkillCooldowns();
@@ -123,7 +128,8 @@ private:
 	FTimerHandle SkillCooldownRefreshTimer;
 
 	FDelegateHandle ShotFiredHandle;
-	
+	FDelegateHandle AimingTagHandle;
+
 	TWeakObjectPtr<UTBInteractionComponent> BoundInteraction; //캐릭터와 함께 사라질 수 있음
 	FDelegateHandle FocusChangedHandle;
 	
