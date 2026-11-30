@@ -110,6 +110,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Health", meta = (ClampMin = "1.0"))
 	float InitialMaxBlood = 30.f;                         // 스폰·재사용 시 MaxBlood·Blood 값
 
+	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Health", meta = (ClampMin = "0.0"))
+	float FullDrainHealAmount = 150.f;                    // 온전한 시민 흡혈 시 회복량 (다쳤으면 Blood/MaxBlood 비율만큼)
+
 	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Health")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;       // Instant, Blood += SetByCaller(Data.Damage)
 

@@ -167,9 +167,12 @@ void ATBCitizen::Interact_Implementation(AActor* InteractInstigator)
 	}
 
 	// 회복은 플레이어 쪽 HealComponent가 단일 창구 (시민은 PlayerState를 몰라도 됨)
+	// 회복량 = 온전할 때 회복량 × 남은 혈액 비율 (사망 처리 전에 읽어야 함)
 	if (UTBHealComponent* HealComp = InteractInstigator->FindComponentByClass<UTBHealComponent>())
 	{
-		HealComp->ApplyHeal();
+		const float MaxBlood = CitizenAttributes ? CitizenAttributes->GetMaxBlood() : 0.f;
+		const float BloodRatio = MaxBlood > 0.f ? FMath::Clamp(CitizenAttributes->GetBlood() / MaxBlood, 0.f, 1.f) : 0.f;
+		HealComp->ApplyHeal(FullDrainHealAmount * BloodRatio);
 	}
 
 	SetCitizenState(ETBCitizenState::Dead);
