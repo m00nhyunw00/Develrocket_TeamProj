@@ -66,6 +66,7 @@ public:
 	
 	// 플레이어와 몬스터가 공유할 바닥 액터, 범위 및 탐색 설정을 반환합니다.
 	bool GetSpawnFloorSearchParameters(AActor*& OutFloor, FBox& OutBounds, int32& OutMaxAttempts, float& OutTraceHeight) const;
+	bool HasSpawnArea() const { return IsValid(SpawnArea); }
 
 	bool IsLocalCityReady() const { return bLocalCityReady; }
 	bool IsMatchStarted() const { return bMatchStarted; }
@@ -131,6 +132,14 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category="City|Player Spawn")
 	TObjectPtr<AActor> SpawnFloor;
 
+	// Floor와 별도로 스폰 후보의 XY 범위를 지정하는 액터
+	UPROPERTY(EditInstanceOnly, Category="City|Player Spawn")
+	TObjectPtr<AActor> SpawnArea;
+
+	// 스폰 범위 밖에 있는 플레이어의 초당 혈액 피해량 (0이면 비활성화)
+	UPROPERTY(EditInstanceOnly, Category="City|Boundary Damage", meta=(ClampMin="0.0", DisplayName="Out of Bounds Damage Per Second"))
+	float OutOfBoundsDamagePerSecond = 5.0f;
+
 	UPROPERTY(EditInstanceOnly, Category="City|Player Spawn")
 	FName SpawnFloorTag = TEXT("CityFloor");
 
@@ -172,6 +181,7 @@ private:
 	// 매치 시간 ----------------------
 
 	void StartMatchTimer();     // [서버] 매치 시작 순간 한 번
+	void ApplyOutOfBoundsDamage();
 	void HandleMatchTimeUp();   // [서버] 시간 종료 → 점수 동결, 1등 결정, 결과 저장
 	void ReturnToLobby();       // [서버] 로비로 ServerTravel
 	ATBPlayerState* FindMatchWinner() const;
@@ -190,6 +200,7 @@ private:
 	TObjectPtr<APlayerState> MatchWinner;
 
 	FTimerHandle MatchTimerHandle;
+	FTimerHandle OutOfBoundsDamageTimer;
 	FTimerHandle ReturnToLobbyHandle;
 	// 도시 생성 완료 시 서버에서 설정을 런타임 풀에 한 번 복사합니다.
 	void InitializeSpawnPools();
