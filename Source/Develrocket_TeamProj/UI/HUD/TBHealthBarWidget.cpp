@@ -5,6 +5,35 @@
 #include "Components/Image.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/ProgressBar.h"
+#include "Components/TextBlock.h"
+#include "Framework/TBPlayerState.h"
+
+void UTBHealthBarWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	SetPowerVisible(false);                          // 로비에서는 숨김, 전장에서 ShowPowerPanel이 켬
+}
+
+void UTBHealthBarWidget::SetPowerVisible(bool bVisible)
+{
+	const ESlateVisibility NewVisibility = bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+	if (PowerOutline)
+	{
+		PowerOutline->SetVisibility(NewVisibility);
+	}
+}
+
+void UTBHealthBarWidget::SetPowerDamageMultiplier(float DamageMultiplier)
+{
+	const float Bonus = FMath::Max(0.0f, DamageMultiplier - 1.0f);
+	const float Ratio = FMath::Clamp(Bonus / ATBPlayerState::MaxPowerDamageBonus, 0.0f, 1.0f);
+
+	// 최대 강화(+50%)일 때 테두리 전체, 체력과 같은 방식으로 투명 여백 보정
+	if (PowerOutline)
+	{
+		PowerOutline->SetPercent(Ratio > 0.0f ? FMath::Lerp(PowerFillStart, PowerFillEnd, Ratio) : 0.0f);
+	}
+}
 
 void UTBHealthBarWidget::SetHealth(float CurrentHealth, float MaxHealth)
 {
@@ -14,7 +43,16 @@ void UTBHealthBarWidget::SetHealth(float CurrentHealth, float MaxHealth)
 		CachedMaxHealth = MaxHealth;
 		RebuildTicks(MaxHealth);
 	}
-	
+
+	// "현재 / 최대" 숫자: 0.3처럼 살아 있는 체력이 0으로 보이지 않게 현재값은 올림
+	if (HealthText)
+	{
+		HealthText->SetText(FText::Format(
+			NSLOCTEXT("TBHealthHUD", "HealthValue", "{0} / {1}"),
+			FText::AsNumber(FMath::CeilToInt(FMath::Max(CurrentHealth, 0.0f))),
+			FText::AsNumber(FMath::RoundToInt(MaxHealth))));
+	}
+
 	if (!HealthBar)
 	{
 		return;

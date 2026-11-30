@@ -51,6 +51,10 @@ public:
 	UFUNCTION(Client, Unreliable)
 	void ClientNotifyDamageTaken(FVector_NetQuantize Origin, AActor* DamageSource);
 
+	// 명중 피드백용: 몬스터·적 플레이어에게 피해가 들어갔을 때 때린 본인에게만 알림 (연출이므로 Unreliable)
+	UFUNCTION(Client, Unreliable)
+	void ClientNotifyHitConfirmed(bool bKilled);
+
 	// 빙의 및 네트워크 초기화 ----------------------
 
 	// 서버 빙의 및 클라이언트의 PlayerState·Controller 갱신 처리

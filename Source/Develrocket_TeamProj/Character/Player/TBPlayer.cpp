@@ -500,6 +500,15 @@ void ATBPlayer::ClientNotifyDamageTaken_Implementation(FVector_NetQuantize Origi
     }
 }
 
+void ATBPlayer::ClientNotifyHitConfirmed_Implementation(bool bKilled)
+{
+    APlayerController* PC = GetController<APlayerController>();
+    if (ATBPlayerHUD* PlayerHUD = PC ? PC->GetHUD<ATBPlayerHUD>() : nullptr)
+    {
+        PlayerHUD->ShowHitMarker(bKilled);
+    }
+}
+
 void ATBPlayer::ResetInputForDraining()
 {
 	// 이전 점프·앉기 요청 해제
@@ -737,8 +746,22 @@ bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, boo
 	}
 
 	// 명중 시 PS에서 다시 조회하지 않고 전달받은 피해량 사용
-	return bRangedAttack ? DispatchRangedAttackHit(*Target, Damage, this, HitResult)
+	const bool bApplied = bRangedAttack ? DispatchRangedAttackHit(*Target, Damage, this, HitResult)
 		: ITBHitInterface::Execute_ReceiveAttackHit(Target, Damage, this, HitResult);
+
+	// 몬스터·적 플레이어에게 실제 피해가 들어간 경우만 명중 피드백 (시민 제외)
+	if (bApplied)
+	{
+		if (const ATBMonster* Monster = Cast<ATBMonster>(Target))
+		{
+			ClientNotifyHitConfirmed(Monster->IsDead());
+		}
+		else if (const ATBPlayer* Victim = Cast<ATBPlayer>(Target))
+		{
+			ClientNotifyHitConfirmed(Victim->IsDead());
+		}
+	}
+	return bApplied;
 }
 
 // 빙의 및 네트워크 초기화 ----------------------

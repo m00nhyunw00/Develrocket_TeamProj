@@ -67,6 +67,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat|Power")
 	float GetPowerDamageMultiplier() const;
 
+	static constexpr float MaxPowerDamageBonus = 0.50f;   // 피해량 강화 최대치 (+50%), HUD 테두리 비율 기준
+
 	FSimpleMulticastDelegate OnPowerPointsChanged;
 
 	// 초기 데이터 적용 ----------------------

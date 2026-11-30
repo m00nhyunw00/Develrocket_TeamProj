@@ -341,9 +341,30 @@ void ATBPlayerHUD::BindAbilitySystem(UAbilitySystemComponent* InASC)
         ShotFiredHandle = ASC->OnPrimaryShotFired.AddUObject(this, &ATBPlayerHUD::NotifyShotFired);
     }
 
+    // 우클릭 조준 GA가 붙이는 State.Aiming 태그로 조준선 교체 (GA·캐릭터는 HUD를 몰라도 됨)
+    AimingTagHandle = InASC->RegisterGameplayTagEvent(TBGameplayTags::State_Aiming, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::HandleAimingTagChanged);
+
     // 연결 직후 현재 값 표시
     RefreshResourceHUD();
     RefreshPowerHUD();
+    RefreshAimingHUD();
+}
+
+void ATBPlayerHUD::HandleAimingTagChanged(const FGameplayTag, int32 NewCount)
+{
+    if (HUDWidget)
+    {
+        HUDWidget->SetAiming(NewCount > 0);
+    }
+}
+
+void ATBPlayerHUD::RefreshAimingHUD()
+{
+    if (const UAbilitySystemComponent* ASC = BoundASC.Get(); ASC && HUDWidget)
+    {
+        HUDWidget->SetAiming(ASC->HasMatchingGameplayTag(TBGameplayTags::State_Aiming));
+    }
 }
 
 void ATBPlayerHUD::HandleAttributeChanged(const FOnAttributeChangeData& Data)
@@ -443,6 +464,7 @@ void ATBPlayerHUD::RefreshSkillBar()
     {
         RefreshResourceHUD();
         RefreshPowerHUD();
+        RefreshAimingHUD();     // 조준 중 직업 HUD가 바뀌어도 새 위젯에 조준선 상태 반영
     }
 
     if (!HUDWidget)
@@ -571,6 +593,14 @@ void ATBPlayerHUD::ShowDamageIndicator(const FVector& Origin, AActor* Source)
     }
 }
 
+void ATBPlayerHUD::ShowHitMarker(bool bKilled)
+{
+    if (HUDWidget)
+    {
+        HUDWidget->SetShowHitMarker(bKilled);
+    }
+}
+
 void ATBPlayerHUD::HandleFocusedActorChanged(AActor* NewFocus)
 {
     if (!HUDWidget)
@@ -624,10 +654,16 @@ void ATBPlayerHUD::UnbindAbilitySystem()
         {
             TBASC->OnPrimaryShotFired.Remove(ShotFiredHandle);
         }
+
+        if (AimingTagHandle.IsValid())
+        {
+            ASC->UnregisterGameplayTagEvent(AimingTagHandle, TBGameplayTags::State_Aiming, EGameplayTagEventType::NewOrRemoved);
+        }
     }
 
     AttributeBindings.Reset();
     ShotFiredHandle.Reset();
+    AimingTagHandle.Reset();
     BoundASC.Reset();
 }
 
