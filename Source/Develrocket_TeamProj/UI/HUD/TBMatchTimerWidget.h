@@ -5,6 +5,7 @@
 #include "TBMatchTimerWidget.generated.h"
 
 class UTextBlock;
+class UFont;
 class ATBLevelManager;
 
 /**
@@ -16,6 +17,9 @@ UCLASS()
 class DEVELROCKET_TEAMPROJ_API UTBMatchTimerWidget : public UUserWidget
 {
 	GENERATED_BODY()
+
+public:
+	UTBMatchTimerWidget(const FObjectInitializer& ObjectInitializer);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -43,6 +47,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match Timer")
 	FLinearColor WarningColor = FLinearColor(1.0f, 0.12f, 0.08f);
 
+	// 시계·카운트다운 글꼴 (기본: Cinzel Bold, 비우면 엔진 기본 Bold)
+	UPROPERTY(EditAnywhere, Category = "Match Timer")
+	TObjectPtr<UFont> TimerFont;
+
+	// 시간 종료 시 중앙에 띄울 문구
+	UPROPERTY(EditAnywhere, Category = "Match Timer")
+	FText TimeUpText = FText::FromString(TEXT("TIME UP"));
+
 	// 숫자가 바뀔 때 커졌다가 줄어드는 크기 (1이면 효과 없음)
 	UPROPERTY(EditAnywhere, Category = "Match Timer", meta = (ClampMin = "1.0"))
 	float CountdownPopScale = 1.8f;
@@ -54,4 +66,5 @@ private:
 	TWeakObjectPtr<ATBLevelManager> CachedLevelManager;
 	float NextLevelManagerSearchTime = 0.0f;
 	int32 LastShownSeconds = INDEX_NONE;
+	bool bShowingTimeUp = false;
 };
