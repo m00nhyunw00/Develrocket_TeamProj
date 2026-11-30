@@ -50,7 +50,8 @@ public:
 	UPROPERTY()
 	TArray<TObjectPtr<UAnimSequence>> SwordDodgeSequences;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hunter|Dodge")
+	// Legacy serialized input for migration to GA_VH_Dodge.
+	UPROPERTY()
 	TArray<FTBHunterDodgeAnimation> SwordDodgeAnimations;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hunter|Dodge")

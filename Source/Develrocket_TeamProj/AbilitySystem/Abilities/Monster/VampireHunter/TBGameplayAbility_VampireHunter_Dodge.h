@@ -3,10 +3,22 @@
 #include "AbilitySystem/Abilities/TBGameplayAbility_Action.h"
 #include "TBGameplayAbility_VampireHunter_Dodge.generated.h"
 
-class UAnimSequence;
+class UAnimMontage;
 class USkeletalMeshComponent;
 
-UCLASS()
+USTRUCT(BlueprintType)
+struct FTBHunterDodgeMontage
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dodge")
+	TObjectPtr<UAnimMontage> Montage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dodge", meta = (Units = "cm"))
+	float RightOffset = 0.f;
+};
+
+UCLASS(Blueprintable)
 class DEVELROCKET_TEAMPROJ_API UTBGameplayAbility_VampireHunter_Dodge : public UTBGameplayAbility_Action
 {
 	GENERATED_BODY()
@@ -25,8 +37,11 @@ protected:
 	virtual void OnActionCommitted() override;
 	virtual bool ShouldAllowMontageInterruptAfterBlendOut() const override { return true; }
 
+	UPROPERTY(EditDefaultsOnly, Category = "Dodge")
+	TArray<FTBHunterDodgeMontage> DodgeMontages;
+
 private:
-	TWeakObjectPtr<UAnimSequence> LastDodgeSequence;
+	TWeakObjectPtr<UAnimMontage> LastDodgeMontage;
 	TWeakObjectPtr<USkeletalMeshComponent> DodgeMesh;
 	uint8 PreviousVisibilityTickOption = 0;
 	bool bStartedMotionTrail = false;

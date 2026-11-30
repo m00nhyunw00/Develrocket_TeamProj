@@ -4,8 +4,6 @@
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionMoveToForce.h"
 #include "AIController.h"
 #include "Animation/AnimMontage.h"
-#include "Animation/AnimSequence.h"
-#include "Character/Monster/TBHunterAnimationData.h"
 #include "Character/Monster/TBVampireHunter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TBHunterCombatComponent.h"
@@ -19,6 +17,15 @@ namespace
 	const FName DodgeMotionName(TEXT("HunterDodge"));
 	constexpr float DodgeMoveDuration = 0.20f;
 	constexpr float DodgeTrailDuration = 0.32f;
+
+	bool IsUsableDodgeMontage(const FTBHunterDodgeMontage& Candidate)
+	{
+		const UAnimMontage* Montage = Candidate.Montage;
+		return IsValid(Montage) && !Montage->IsDynamicMontage() && Montage->GetSkeleton()
+			&& Montage->GetPlayLength() > UE_KINDA_SMALL_NUMBER
+			&& FMath::IsFinite(Montage->RateScale) && Montage->RateScale > 0.f
+			&& FMath::IsFinite(Candidate.RightOffset);
+	}
 }
 
 UTBGameplayAbility_VampireHunter_Dodge::UTBGameplayAbility_VampireHunter_Dodge()
@@ -45,9 +52,7 @@ bool UTBGameplayAbility_VampireHunter_Dodge::CanActivateAbility(FGameplayAbility
 	const UGameplayAbility* AnimatingAbility = ASC->GetAnimatingAbility();
 	const bool bAlreadyDodging = Spec && Spec->IsActive();
 	const int32 CombatTagCount = ASC->GetTagCount(TBGameplayTags::State_Combat);
-	const UTBHunterAnimationData* Data = Hunter->GetPhaseAnimationData(true);
-	return Data && (!Data->SwordDodgeAnimations.IsEmpty() || !Data->SwordDodgeSequences.IsEmpty())
-		&& !Data->SwordFullBodySlot.IsNone()
+	return DodgeMontages.ContainsByPredicate(IsUsableDodgeMontage)
 		&& CombatTagCount <= (bAlreadyDodging ? 1 : 0)
 		&& (!AnimatingAbility || (bAlreadyDodging && AnimatingAbility == Spec->GetPrimaryInstance()))
 		&& Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
@@ -58,63 +63,38 @@ void UTBGameplayAbility_VampireHunter_Dodge::ActivateAbility(FGameplayAbilitySpe
 	const FGameplayEventData* TriggerEventData)
 {
 	ATBVampireHunter* Hunter = ActorInfo ? Cast<ATBVampireHunter>(ActorInfo->AvatarActor.Get()) : nullptr;
-	const UTBHunterAnimationData* Data = Hunter ? Hunter->GetPhaseAnimationData(true) : nullptr;
-	TArray<FTBHunterDodgeAnimation> Candidates;
-	const auto AddCandidate = [&Candidates](UAnimSequence* Sequence, float RightOffset)
+	TArray<const FTBHunterDodgeMontage*> Candidates;
+	for (const FTBHunterDodgeMontage& Entry : DodgeMontages)
 	{
-		if (IsValid(Sequence) && Sequence->GetSkeleton() && Sequence->GetPlayLength() > UE_KINDA_SMALL_NUMBER
-			&& FMath::IsFinite(Sequence->RateScale) && Sequence->RateScale > 0.f && !Sequence->IsValidAdditive()
-			&& FMath::IsFinite(RightOffset) && !Candidates.ContainsByPredicate([Sequence](const FTBHunterDodgeAnimation& Entry)
+		if (IsUsableDodgeMontage(Entry) && !Candidates.ContainsByPredicate([&Entry](const FTBHunterDodgeMontage* Existing)
 			{
-				return Entry.Sequence == Sequence;
+				return Existing->Montage == Entry.Montage;
 			}))
 		{
-			Candidates.Add({Sequence, RightOffset});
-		}
-	};
-	if (Data)
-	{
-		if (Data->SwordDodgeAnimations.IsEmpty())
-		{
-			for (UAnimSequence* Sequence : Data->SwordDodgeSequences)
-			{
-				AddCandidate(Sequence, 0.f);
-			}
-		}
-		else
-		{
-			for (const FTBHunterDodgeAnimation& Entry : Data->SwordDodgeAnimations)
-			{
-				AddCandidate(Entry.Sequence, Entry.RightOffset);
-			}
+			Candidates.Add(&Entry);
 		}
 	}
 	if (Candidates.Num() > 1)
 	{
-		Candidates.RemoveAllSwap([this](const FTBHunterDodgeAnimation& Entry)
+		Candidates.RemoveAllSwap([this](const FTBHunterDodgeMontage* Entry)
 		{
-			return Entry.Sequence == LastDodgeSequence.Get();
+			return Entry->Montage == LastDodgeMontage.Get();
 		});
 	}
-	if (Candidates.IsEmpty())
+	if (!IsValid(Hunter) || Candidates.IsEmpty())
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	const FTBHunterDodgeAnimation& Selected = Candidates[FMath::RandHelper(Candidates.Num())];
-	UAnimSequence* Sequence = Selected.Sequence;
-	ThirdPersonMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, Data->SwordFullBodySlot, 0.08f, 0.12f);
-	if (!ThirdPersonMontage)
-	{
-		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-		return;
-	}
+	const FTBHunterDodgeMontage& Selected = *Candidates[FMath::RandHelper(Candidates.Num())];
+	UAnimMontage* Montage = Selected.Montage;
+	ThirdPersonMontage = Montage;
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 	if (IsActive())
 	{
-		LastDodgeSequence = Sequence;
-		const float AnimationDuration = Sequence->GetPlayLength() / Sequence->RateScale;
+		LastDodgeMontage = Montage;
+		const float AnimationDuration = Montage->GetPlayLength() / Montage->RateScale;
 		const FVector Offset = Hunter->GetActorRightVector().GetSafeNormal2D() * Selected.RightOffset;
 		AAIController* Controller = Cast<AAIController>(Hunter->GetController());
 		if (Controller && !Offset.IsNearlyZero() && Hunter->GetCharacterMovement()->IsMovingOnGround())
