@@ -1,9 +1,11 @@
 #include "PCG/CityLayoutCoordinator.h"
+#include "PCG/CityChargePropBreakVisual.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
 #include "UObject/Package.h"
 
 namespace
@@ -12,6 +14,7 @@ const FName BollardName(TEXT("sm_bollard_a"));
 const FName StreetlightName(TEXT("sm_streetlight_a"));
 const FName BollardPackage(TEXT("/Game/_Assets/_Original/VictorianStreet/Meshes/Static/sm_bollard_a"));
 const FName StreetlightPackage(TEXT("/Game/_Assets/_Original/VictorianStreet/Meshes/Static/sm_streetlight_a"));
+constexpr double BreakVisualMaxAge = 1.0;
 
 FName GetChargePropName(const UStaticMeshComponent* Component)
 {
@@ -35,6 +38,18 @@ bool RemoveProp(UStaticMeshComponent& Component, int32 InstanceIndex)
     Component.SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Component.SetVisibility(false, true);
     return true;
+}
+
+void PlayChargePropBreak(UWorld& World, UStaticMesh& Mesh, const FTransform& Transform, const FVector& Direction,
+    bool bStreetlight)
+{
+    if (World.GetNetMode() == NM_DedicatedServer) return;
+
+    if (ACityChargePropBreakVisual* Visual = World.SpawnActor<ACityChargePropBreakVisual>(
+        ACityChargePropBreakVisual::StaticClass(), Transform))
+    {
+        Visual->Play(Mesh, Direction, bStreetlight);
+    }
 }
 
 void DisableStreetlight(UWorld& World, const FVector& PropLocation)
@@ -70,18 +85,20 @@ void DisableStreetlight(UWorld& World, const FVector& PropLocation)
 }
 
 void ApplyDestroyedProp(UWorld& World, const FDestroyedCityProp& Prop,
-    const TArray<TWeakObjectPtr<UStaticMeshComponent>>& PropComponents)
+    const TArray<TWeakObjectPtr<UStaticMeshComponent>>& PropComponents, bool bPlayVisual)
 {
     UStaticMeshComponent* MatchingComponent = nullptr;
     int32 MatchingIndex = INDEX_NONE;
+    FTransform MatchingTransform;
     double BestDistanceSquared = FMath::Square(1.0);
-    const auto ConsiderPlacement = [&](UStaticMeshComponent& Component, int32 Index, const FVector& Location)
+    const auto ConsiderPlacement = [&](UStaticMeshComponent& Component, int32 Index, const FTransform& Transform)
     {
-        const double DistanceSquared = FVector::DistSquared(Location, Prop.Location);
+        const double DistanceSquared = FVector::DistSquared(Transform.GetLocation(), Prop.Location);
         if (DistanceSquared < BestDistanceSquared)
         {
             MatchingComponent = &Component;
             MatchingIndex = Index;
+            MatchingTransform = Transform;
             BestDistanceSquared = DistanceSquared;
         }
     };
@@ -99,18 +116,22 @@ void ApplyDestroyedProp(UWorld& World, const FDestroyedCityProp& Prop,
                 FTransform Transform;
                 if (Instances->GetInstanceTransform(Index, Transform, true))
                 {
-                    ConsiderPlacement(*Instances, Index, Transform.GetLocation());
+                    ConsiderPlacement(*Instances, Index, Transform);
                 }
             }
         }
         else if (Component->IsVisible())
         {
-            ConsiderPlacement(*Component, INDEX_NONE, Component->GetComponentLocation());
+            ConsiderPlacement(*Component, INDEX_NONE, Component->GetComponentTransform());
         }
     }
 
-    if (MatchingComponent) RemoveProp(*MatchingComponent, MatchingIndex);
-    if (Prop.MeshName == StreetlightName) DisableStreetlight(World, Prop.Location);
+    const bool bStreetlight = Prop.MeshName == StreetlightName;
+    if (MatchingComponent && RemoveProp(*MatchingComponent, MatchingIndex) && bPlayVisual)
+    {
+        PlayChargePropBreak(World, *MatchingComponent->GetStaticMesh(), MatchingTransform, Prop.ImpactDirection, bStreetlight);
+    }
+    if (bStreetlight) DisableStreetlight(World, Prop.Location);
 }
 }
 
@@ -135,11 +156,13 @@ void ACityLayoutCoordinator::CacheChargePropComponents()
     }
 }
 
-bool ACityLayoutCoordinator::BreakChargePropsAlongPath(const FVector& Start, const FVector& End, const FVector& CapsuleExtent)
+bool ACityLayoutCoordinator::BreakChargePropsAlongPath(const FVector& Start, const FVector& End, const FVector& CapsuleExtent,
+    const FVector& ChargeForward)
 {
     if (!HasAuthority() || !bLocalCityReady || CompletedRevision != DestroyedProps.Revision) return false;
 
     const FVector Direction = End - Start;
+    const FVector BreakDirection = Direction.GetSafeNormal2D(UE_SMALL_NUMBER, ChargeForward.GetSafeNormal2D());
     // Include the separation left by CharacterMovement when it stops at a blocking surface.
     const FVector Extent = CapsuleExtent + FVector(1.0);
     const auto IntersectsPath = [&](const FBox& Bounds)
@@ -165,28 +188,38 @@ bool ACityLayoutCoordinator::BreakChargePropsAlongPath(const FVector& Start, con
                 FTransform Transform;
                 if (Instances->GetInstanceTransform(Index, Transform, true) && IntersectsPath(LocalBounds.TransformBy(Transform)))
                 {
-                    bBrokeProp |= BreakChargeProp(*Instances, Index, Transform.GetLocation());
+                    bBrokeProp |= BreakChargeProp(*Instances, Index, Transform, BreakDirection);
                 }
             }
         }
         else
         {
-            bBrokeProp |= BreakChargeProp(*Component, INDEX_NONE, Component->GetComponentLocation());
+            bBrokeProp |= BreakChargeProp(*Component, INDEX_NONE, Component->GetComponentTransform(), BreakDirection);
         }
     }
     return bBrokeProp;
 }
 
-bool ACityLayoutCoordinator::BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FVector& Location)
+bool ACityLayoutCoordinator::BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FTransform& Transform,
+    const FVector& Direction)
 {
     const FName MeshName = GetChargePropName(&Component);
     if (MeshName.IsNone() || !RemoveProp(Component, InstanceIndex)) return false;
 
-    if (MeshName == StreetlightName) DisableStreetlight(*GetWorld(), Location);
+    const FVector Location = Transform.GetLocation();
+    UWorld& World = *GetWorld();
+    const bool bStreetlight = MeshName == StreetlightName;
+    if (bStreetlight) DisableStreetlight(World, Location);
     FDestroyedCityProp& Prop = DestroyedProps.Props.AddDefaulted_GetRef();
     Prop.MeshName = MeshName;
     Prop.Location = Location;
+    Prop.ImpactDirection = Direction;
+    if (const AGameStateBase* GameState = World.GetGameState())
+    {
+        Prop.ServerBreakTime = GameState->GetServerWorldTimeSeconds();
+    }
     ForceNetUpdate();
+    PlayChargePropBreak(World, *Component.GetStaticMesh(), Transform, Direction, bStreetlight);
     return true;
 }
 
@@ -195,8 +228,13 @@ void ACityLayoutCoordinator::OnRep_DestroyedProps()
     UWorld* World = GetWorld();
     if (HasAuthority() || !World || !bLocalCityReady || CompletedRevision != DestroyedProps.Revision) return;
 
+    const AGameStateBase* GameState = World->GetGameState();
+    const double ServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : 0.0;
     for (; AppliedDestroyedPropCount < DestroyedProps.Props.Num(); ++AppliedDestroyedPropCount)
     {
-        ApplyDestroyedProp(*World, DestroyedProps.Props[AppliedDestroyedPropCount], ChargePropComponents);
+        const FDestroyedCityProp& Prop = DestroyedProps.Props[AppliedDestroyedPropCount];
+        const bool bPlayVisual = GameState && Prop.ServerBreakTime >= 0.0 && Prop.ServerBreakTime >= LocalCityReadyServerTime
+            && ServerTime - Prop.ServerBreakTime <= BreakVisualMaxAge;
+        ApplyDestroyedProp(*World, Prop, ChargePropComponents, bPlayVisual);
     }
 }

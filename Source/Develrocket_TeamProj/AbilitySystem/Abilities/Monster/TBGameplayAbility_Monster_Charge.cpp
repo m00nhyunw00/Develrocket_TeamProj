@@ -165,7 +165,7 @@ void UTBGameplayAbility_Monster_Charge::HandleChargeMovementUpdated(float DeltaS
 	}
 	const double Radius = Capsule->GetScaledCapsuleRadius();
 	const FVector Extent(Radius, Radius, Capsule->GetScaledCapsuleHalfHeight());
-	if (City && City->BreakChargePropsAlongPath(OldLocation, PathEnd, Extent))
+	if (City && City->BreakChargePropsAlongPath(OldLocation, PathEnd, Extent, Monster->GetActorForwardVector()))
 	{
 		LastForwardProgressTime = City->GetWorld()->GetTimeSeconds();
 	}

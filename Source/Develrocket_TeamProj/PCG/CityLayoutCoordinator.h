@@ -27,6 +27,8 @@ struct FDestroyedCityProp
 
     UPROPERTY() FName MeshName;
     UPROPERTY() FVector_NetQuantize10 Location;
+    UPROPERTY() FVector_NetQuantizeNormal ImpactDirection = FVector::ZeroVector;
+    UPROPERTY() double ServerBreakTime = -1.0;
 };
 
 USTRUCT()
@@ -72,7 +74,8 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="City") void GenerateNewCity();
     static bool IsChargeBreakableProp(const UPrimitiveComponent* Component);
-    bool BreakChargePropsAlongPath(const FVector& Start, const FVector& End, const FVector& CapsuleExtent);
+    bool BreakChargePropsAlongPath(const FVector& Start, const FVector& End, const FVector& CapsuleExtent,
+        const FVector& ChargeForward);
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
@@ -87,6 +90,7 @@ private:
     int32 AppliedDestroyedPropCount = 0;
     int32 GeneratingRevision = 0;
     int32 CompletedRevision = 0;
+    double LocalCityReadyServerTime = 0.0;
     bool bInitialized = false;
 
     UFUNCTION() void OnRep_Layout();
@@ -98,5 +102,5 @@ private:
     void BuildRoadFog();
     void ClearRoadFog();
     void CacheChargePropComponents();
-    bool BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FVector& Location);
+    bool BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FTransform& Transform, const FVector& Direction);
 };

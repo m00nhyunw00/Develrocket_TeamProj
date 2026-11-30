@@ -1,6 +1,7 @@
 #include "PCG/CityLayoutCoordinator.h"
 #include "PCG/CityNavMeshComponent.h"
 
+#include "GameFramework/GameStateBase.h"
 #include "PCGComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -100,6 +101,8 @@ void ACityLayoutCoordinator::OnGenerated(UPCGComponent* Component)
     BuildRoadFog();
     AppliedDestroyedPropCount = 0;
     CacheChargePropComponents();
+    const AGameStateBase* GameState = GetWorld()->GetGameState();
+    LocalCityReadyServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
     bLocalCityReady = true;
     OnRep_DestroyedProps();
     UE_LOG(LogCityLayout, Display, TEXT("Ready world=%s role=%d seed=%d revision=%d"),
