@@ -175,7 +175,7 @@ void ATBCitizenAIController::StopFleeing()
 
 void ATBCitizenAIController::HandleTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus)
 {
-	UE_LOG(LogTemp, Warning, TEXT("[Citizen] Perceived %s / Sensed=%d / Threat=%d"), *GetNameSafe(Actor), Stimulus.WasSuccessfullySensed(), IsThreat(Actor));   // 감지 이벤트가 오는지, 위협으로 판정되는지
+	UE_LOG(LogTemp, Verbose, TEXT("[Citizen] Perceived %s / Sensed=%d / Threat=%d"), *GetNameSafe(Actor), Stimulus.WasSuccessfullySensed(), IsThreat(Actor));   // 감지 이벤트가 오는지, 위협으로 판정되는지
 	
 	if (!IsThreat(Actor))
 	{
