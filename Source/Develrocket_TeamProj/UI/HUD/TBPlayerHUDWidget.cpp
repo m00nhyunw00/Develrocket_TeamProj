@@ -11,6 +11,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/Image.h"
 
 void UTBPlayerHUDWidget::NativeOnInitialized()
 {
@@ -18,31 +19,54 @@ void UTBPlayerHUDWidget::NativeOnInitialized()
 
 	// 직업 HUD에 지정된 경우에만 기본 조준선과 같은 캔버스 중앙에 만들어 둠
 	HipCrosshairWidget = AddCenteredWidget(HipCrosshairClass, HipCrosshairSize);
-	HitIndicatorWidget = AddCenteredWidget(HitIndicatorClass, HitIndicatorSize);
 
-	if (HipCrosshairWidget)
+	// CenterDot은 직업별 조준선이 없으면 기본 조준선을 평소 조준선으로 쓰므로 조준선 지정과 무관하게 점 생성
+	if (AimCrosshairStyle == ETBAimCrosshairStyle::CenterDot)
+	{
+		AimDotImage = CreateAimDot();
+	}
+
+	if (HipCrosshairWidget || AimDotImage)
 	{
 		SetAiming(false);                                            // 시작은 평소 조준선
 	}
 }
 
-UUserWidget* UTBPlayerHUDWidget::AddCenteredWidget(TSubclassOf<UUserWidget> WidgetClass, const FVector2D& Size)
+void UTBPlayerHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
-	if (!WidgetClass || !Crosshair || !WidgetTree)
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	// ShrinkHip: 목표 배율에 도착했으면 매 프레임 갱신 생략
+	if (!HipCrosshairWidget || FMath::IsNearlyEqual(CurrentHipCrosshairScale, TargetHipCrosshairScale, 0.001f))
 	{
-		return nullptr;
+		return;
 	}
 
-	UCanvasPanel* Canvas = Cast<UCanvasPanel>(Crosshair->GetParent());
-	if (!Canvas)
+	CurrentHipCrosshairScale = FMath::FInterpTo(CurrentHipCrosshairScale, TargetHipCrosshairScale, InDeltaTime, AimScaleInterpSpeed);
+	HipCrosshairWidget->SetRenderScale(FVector2D(CurrentHipCrosshairScale));
+}
+
+UUserWidget* UTBPlayerHUDWidget::AddCenteredWidget(TSubclassOf<UUserWidget> WidgetClass, const FVector2D& Size)
+{
+	if (!WidgetClass || !WidgetTree)
 	{
 		return nullptr;
 	}
 
 	UUserWidget* NewWidget = WidgetTree->ConstructWidget<UUserWidget>(WidgetClass);
 	NewWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	return AttachToCrosshairCanvas(NewWidget, Size) ? NewWidget : nullptr;
+}
 
-	UCanvasPanelSlot* NewSlot = Canvas->AddChildToCanvas(NewWidget);
+bool UTBPlayerHUDWidget::AttachToCrosshairCanvas(UWidget* Widget, const FVector2D& Size)
+{
+	UCanvasPanel* Canvas = Crosshair ? Cast<UCanvasPanel>(Crosshair->GetParent()) : nullptr;
+	if (!Widget || !Canvas)
+	{
+		return false;
+	}
+
+	UCanvasPanelSlot* NewSlot = Canvas->AddChildToCanvas(Widget);
 	if (const UCanvasPanelSlot* CrosshairSlot = Cast<UCanvasPanelSlot>(Crosshair->Slot))
 	{
 		NewSlot->SetZOrder(CrosshairSlot->GetZOrder());
@@ -51,7 +75,27 @@ UUserWidget* UTBPlayerHUDWidget::AddCenteredWidget(TSubclassOf<UUserWidget> Widg
 	NewSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 	NewSlot->SetPosition(FVector2D::ZeroVector);
 	NewSlot->SetSize(Size);
-	return NewWidget;
+	return true;
+}
+
+UImage* UTBPlayerHUDWidget::CreateAimDot()
+{
+	if (!WidgetTree)
+	{
+		return nullptr;
+	}
+
+	// 텍스처 없이 RoundedBox 브러시로 반지름을 높이의 절반으로 둥글려 원형 점을 그림
+	FSlateBrush DotBrush;
+	DotBrush.DrawAs = ESlateBrushDrawType::RoundedBox;
+	DotBrush.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
+	DotBrush.TintColor = FSlateColor(AimDotColor);
+	DotBrush.ImageSize = AimDotSize;
+
+	UImage* Dot = WidgetTree->ConstructWidget<UImage>();
+	Dot->SetBrush(DotBrush);
+	Dot->SetVisibility(ESlateVisibility::Collapsed);
+	return AttachToCrosshairCanvas(Dot, AimDotSize) ? Dot : nullptr;
 }
 
 void UTBPlayerHUDWidget::ShowPowerPanel()
@@ -103,34 +147,60 @@ void UTBPlayerHUDWidget::NotifyShotFired()
 
 void UTBPlayerHUDWidget::SetAiming(bool bIsAiming)
 {
+	if (AimCrosshairStyle == ETBAimCrosshairStyle::CenterDot)
+	{
+		// 평소 조준선: 직업별 조준선이 있으면 그것, 없으면 기본(퍼지는) 조준선 / 조준 중: 가운데 점만 표시
+		if (HipCrosshairWidget)
+		{
+			HipCrosshairWidget->SetVisibility(bIsAiming ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+			if (Crosshair)
+			{
+				Crosshair->SetRenderOpacity(0.0f);
+			}
+		}
+		else if (Crosshair)
+		{
+			Crosshair->SetRenderOpacity(bIsAiming ? 0.0f : 1.0f);
+		}
+
+		if (AimDotImage)
+		{
+			AimDotImage->SetVisibility(bIsAiming ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		}
+		return;
+	}
+
 	// 평소 조준선이 없는 직업(아마나이 등)은 항상 기본 조준선 그대로
 	if (!HipCrosshairWidget)
 	{
 		return;
 	}
 
-	// 평소: 직업별 조준선 / 조준 중: 기본(퍼지는) 조준선
-	HipCrosshairWidget->SetVisibility(bIsAiming ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-	if (Crosshair)
+	switch (AimCrosshairStyle)
 	{
-		Crosshair->SetRenderOpacity(bIsAiming ? 1.0f : 0.0f);
+	case ETBAimCrosshairStyle::ShrinkHip:
+		// 직업별 조준선은 계속 표시, 배율만 NativeTick에서 목표값으로 보간
+		HipCrosshairWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+		TargetHipCrosshairScale = bIsAiming ? AimHipCrosshairScale : 1.0f;
+		if (Crosshair)
+		{
+			Crosshair->SetRenderOpacity(0.0f);
+		}
+		break;
+
+	default:
+		// 평소: 직업별 조준선 / 조준 중: 기본(퍼지는) 조준선
+		HipCrosshairWidget->SetVisibility(bIsAiming ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		if (Crosshair)
+		{
+			Crosshair->SetRenderOpacity(bIsAiming ? 1.0f : 0.0f);
+		}
+		break;
 	}
 }
 
 void UTBPlayerHUDWidget::SetShowHitMarker(bool bIsKill)
 {
-	// 직업별 히트 인디케이터가 있으면 그 BP의 재생 이벤트를 호출 (인자 없는 Custom Event만 허용)
-	if (HitIndicatorWidget)
-	{
-		UFunction* PlayEvent = HitIndicatorWidget->FindFunction(HitIndicationEventName);
-		if (PlayEvent && PlayEvent->NumParms == 0)
-		{
-			HitIndicatorWidget->SetColorAndOpacity(bIsKill ? HitIndicatorKillColor : FLinearColor::White);
-			HitIndicatorWidget->ProcessEvent(PlayEvent, nullptr);
-			return;
-		}
-	}
-
 	if (HitMarker)
 	{
 		HitMarker->SetShowHitMarker(bIsKill);
