@@ -106,7 +106,8 @@ private:
 	void EnsureDayCycleController();
 	UDirectionalLightComponent* ResolveSunLight(double Now);
 	bool TracePlayer(const ATBPlayer& Player, const UDirectionalLightComponent& Sun, const FVector& Start, const FVector& Ray);
-	void UpdateSunlightDamage(ATBPlayer& Player, double Now, bool bExposed);
+	// SunOrigin: 피해 HUD 방향 호가 가리킬 태양 쪽 월드 좌표 (노출 시에만 유효)
+	void UpdateSunlightDamage(ATBPlayer& Player, double Now, bool bExposed, const FVector& SunOrigin);
 	UDaySystemComponent* GetLevelDaySystem() const;
 
 	UFUNCTION(NetMulticast, Unreliable)

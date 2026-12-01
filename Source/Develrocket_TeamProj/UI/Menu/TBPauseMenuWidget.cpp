@@ -2,6 +2,8 @@
 #include "Components/Button.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Framework/TBPlayerState.h"
+#include "Data/TBCharacterClassData.h"
 
 
 void UTBPauseMenuWidget::OpenPauseMenu()
@@ -58,7 +60,17 @@ void UTBPauseMenuWidget::OnResumeButtonClicked()
 
 void UTBPauseMenuWidget::OnGuideButtonClicked()
 {
-	UE_LOG(LogTemp, Log, TEXT("Guide Clicked"));
+	// 직업은 폰이 아니라 PlayerState의 ClassData로 판단 (폰은 리스폰·직업 교체 중 없을 수 있음)
+	const ATBPlayerState* PS = GetOwningPlayerState<ATBPlayerState>();
+	const UTBCharacterClassData* ClassData = PS ? PS->GetClassData() : nullptr;
+	if (!ClassData)
+	{
+		return;
+	}
+
+	// TODO: UTBGuideWidget 완성 후 GuideWidget->Setup(ClassData) 호출하고 표시
+	UE_LOG(LogTemp, Log, TEXT("Guide Clicked: %s (항목 %d개)"),
+		*ClassData->DisplayName.ToString(), ClassData->GuideEntries.Num());
 }
 
 void UTBPauseMenuWidget::OnQuitButtonClicked()

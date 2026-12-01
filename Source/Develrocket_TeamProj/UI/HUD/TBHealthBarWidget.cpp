@@ -6,11 +6,47 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 
 void UTBHealthBarWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	SetPowerVisible(false);                          // 로비에서는 숨김, 전장에서 ShowPowerPanel이 켬
+	HideSunBurn();                                   // 불은 태양빛 피해를 받을 때만 표시
+}
+
+void UTBHealthBarWidget::NativeDestruct()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SunBurnTimer);
+	}
+	Super::NativeDestruct();
+}
+
+void UTBHealthBarWidget::RefreshSunBurn()
+{
+	if (!SunBurnEffect)
+	{
+		return;
+	}
+
+	SunBurnEffect->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	// 같은 핸들로 다시 SetTimer하면 남은 시간이 처음부터 다시 시작됨 → 피해가 이어지는 동안 계속 켜짐
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(SunBurnTimer, this, &ThisClass::HideSunBurn, SunBurnHoldTime, false);
+	}
+}
+
+void UTBHealthBarWidget::HideSunBurn()
+{
+	if (SunBurnEffect)
+	{
+		SunBurnEffect->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UTBHealthBarWidget::SetPowerVisible(bool bVisible)

@@ -60,10 +60,19 @@ void UTBSkillSlotWidget::SetCooldownRemaining(float RemainingSeconds)
 	}
 }
 
+void UTBSkillSlotWidget::SetActiveBurning(bool bBurning)
+{
+	if (ActiveBurnEffect)
+	{
+		ActiveBurnEffect->SetVisibility(bBurning ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
 void UTBSkillSlotWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	UpdateReadyVisual(DisplayedCooldownSeconds == 0);
+	SetActiveBurning(false);
 }
 
 void UTBSkillSlotWidget::UpdateReadyVisual(bool bReady)
