@@ -13,7 +13,17 @@ class UTBSkillBarWidget;
 class UTBInteractPromptWidget;
 class UTBDamageIndicatorWidget;
 class UTexture2D;
+class UImage;
 struct FTBSkillUIInfo;
+
+// 조준(State.Aiming) 중 조준선 표시 방식, 직업 HUD BP에서 선택
+UENUM()
+enum class ETBAimCrosshairStyle : uint8
+{
+	DefaultSpread,   // 직업별 조준선을 숨기고 기본(퍼지는) 조준선 표시
+	ShrinkHip,       // 직업별 조준선을 유지한 채 크기만 줄임 (블랙우드)
+	CenterDot        // 평소 조준선(직업별, 없으면 기본)을 숨기고 가운데 점만 표시 (크로우)
+};
 
 /**
  *
@@ -30,7 +40,7 @@ public:
 	void SetCrosshairSpread(float Spread);
 	void NotifyShotFired();
 	void SetAiming(bool bIsAiming);                          // 평소엔 직업별 조준선, 조준 중엔 기본(퍼지는) 조준선
-	void SetShowHitMarker(bool bIsKill);                     // 명중 피드백 (직업별 히트 인디케이터 우선)
+	void SetShowHitMarker(bool bIsKill);                     // 명중 피드백 (모든 직업 공통 HitMarker)
 	void SetAmmo(int32 CurrentAmmo, int32 AmmoAtLastReload, int32 MagazineSize, bool bCanReload);
 	void SetSkill(int32 Index, UTexture2D* Icon, const FText& Key);
 	void SetSkills(const TArray<FTBSkillUIInfo>& Skills);
@@ -41,6 +51,7 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	// 조준하지 않을 때 보여줄 직업별 조준선 위젯. 조준(State.Aiming) 중에는 기본(퍼지는) 조준선으로 바뀜
 	// (비우면 항상 기본 조준선)
@@ -50,19 +61,23 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Aim")
 	FVector2D HipCrosshairSize = FVector2D(100.0f, 100.0f);   // ProHUD 위젯 디자인 크기 (루트가 Canvas라 크기를 직접 지정)
 
-	// 명중 시 재생할 직업별 히트 인디케이터 위젯 (비우면 기본 HitMarker 사용)
+	// 조준 중 조준선 표시 방식 (직업별 조준선이 있을 때만 적용)
 	UPROPERTY(EditDefaultsOnly, Category = "Aim")
-	TSubclassOf<UUserWidget> HitIndicatorClass;
+	ETBAimCrosshairStyle AimCrosshairStyle = ETBAimCrosshairStyle::DefaultSpread;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Aim")
-	FVector2D HitIndicatorSize = FVector2D(100.0f, 100.0f);
+	// ShrinkHip: 조준 중 직업별 조준선 배율과 변화 속도
+	UPROPERTY(EditDefaultsOnly, Category = "Aim", meta = (EditCondition = "AimCrosshairStyle == ETBAimCrosshairStyle::ShrinkHip", ClampMin = "0.05", ClampMax = "1.0"))
+	float AimHipCrosshairScale = 0.5f;
 
-	// 히트 인디케이터 BP의 재생 이벤트 이름 (ProHUD 위젯은 AddHitIndication, 인자 없음)
-	UPROPERTY(EditDefaultsOnly, Category = "Aim")
-	FName HitIndicationEventName = TEXT("AddHitIndication");
+	UPROPERTY(EditDefaultsOnly, Category = "Aim", meta = (EditCondition = "AimCrosshairStyle == ETBAimCrosshairStyle::ShrinkHip", ClampMin = "0.0"))
+	float AimScaleInterpSpeed = 15.0f;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Aim")
-	FLinearColor HitIndicatorKillColor = FLinearColor(0.7f, 0.13f, 0.23f, 1.0f);   // 처치 시 색 (평소는 위젯 원래 색)
+	// CenterDot: 조준 중 가운데 점의 색과 크기
+	UPROPERTY(EditDefaultsOnly, Category = "Aim", meta = (EditCondition = "AimCrosshairStyle == ETBAimCrosshairStyle::CenterDot"))
+	FLinearColor AimDotColor = FLinearColor(0.85f, 0.05f, 0.05f, 1.0f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Aim", meta = (EditCondition = "AimCrosshairStyle == ETBAimCrosshairStyle::CenterDot"))
+	FVector2D AimDotSize = FVector2D(4.0f, 4.0f);
 
 	//부품 조립을 위한 값
 	UPROPERTY(meta=(BindWidget))
@@ -86,9 +101,19 @@ private:
 	// 기본 조준선과 같은 캔버스 정중앙에 위젯을 만들어 붙임
 	UUserWidget* AddCenteredWidget(TSubclassOf<UUserWidget> WidgetClass, const FVector2D& Size);
 
-	UPROPERTY(Transient)
-	TObjectPtr<UUserWidget> HipCrosshairWidget;
+	// 이미 만든 위젯을 기본 조준선 캔버스 정중앙에 붙임, 캔버스가 없으면 false
+	bool AttachToCrosshairCanvas(UWidget* Widget, const FVector2D& Size);
+
+	// CenterDot용 둥근 점 이미지 생성 (처음엔 숨김)
+	UImage* CreateAimDot();
 
 	UPROPERTY(Transient)
-	TObjectPtr<UUserWidget> HitIndicatorWidget;
+	TObjectPtr<UImage> AimDotImage;
+
+	// ShrinkHip: 직업별 조준선의 목표·현재 배율
+	float TargetHipCrosshairScale = 1.0f;
+	float CurrentHipCrosshairScale = 1.0f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> HipCrosshairWidget;
 };
