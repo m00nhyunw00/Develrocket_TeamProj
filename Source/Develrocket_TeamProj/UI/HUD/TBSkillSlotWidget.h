@@ -15,6 +15,7 @@ class DEVELROCKET_TEAMPROJ_API UTBSkillSlotWidget : public UUserWidget
 public:
 	void SetIcon(UTexture2D* Icon);
 	void SetKey(const FText& Key);
+	void SetKeyIcon(UTexture2D* Icon);   // 지정하면 키 글자를 숨기고 이미지로 표시, nullptr면 글자 표시
 	void SetCooldownRemaining(float RemainingSeconds);
 	
 protected:
@@ -30,6 +31,9 @@ protected:
 	TObjectPtr<UTextBlock> CooldownText;
 	UPROPERTY(EditAnywhere, meta=(BindWidget))
 	TObjectPtr<UTextBlock> KeyText;
+	// 키를 이미지로 표시할 때 사용 (KeyText와 같은 자리)
+	UPROPERTY(meta=(BindWidgetOptional))
+	TObjectPtr<UImage> KeyIcon;
 	
 	// 프레임 텍스처
 	UPROPERTY(EditDefaultsOnly, Category="UI")

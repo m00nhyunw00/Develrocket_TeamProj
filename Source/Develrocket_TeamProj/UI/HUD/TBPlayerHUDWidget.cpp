@@ -6,6 +6,7 @@
 #include "UI/HUD/TBHealthBarWidget.h"
 #include "UI/HUD/TBAmmoWidget.h"
 #include "UI/HUD/TBHitMarkerWidget.h"
+#include "UI/HUD/TBHitReactiveCrosshair.h"
 #include "UI/Interact/TBInteractPromptWidget.h"
 #include "UI/HUD/TBDamageIndicatorWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -199,8 +200,17 @@ void UTBPlayerHUDWidget::SetAiming(bool bIsAiming)
 	}
 }
 
-void UTBPlayerHUDWidget::SetShowHitMarker(bool bIsKill)
+void UTBPlayerHUDWidget::SetShowHitMarker(bool bIsKill, uint8 HitIndex)
 {
+	// 직업별 조준선이 명중을 직접 표시하면(아마나이 1·2타) 공통 HitMarker는 생략
+	if (ITBHitReactiveCrosshair* HitReactive = Cast<ITBHitReactiveCrosshair>(HipCrosshairWidget))
+	{
+		if (HitReactive->OnAttackHit(HitIndex, bIsKill))
+		{
+			return;
+		}
+	}
+
 	if (HitMarker)
 	{
 		HitMarker->SetShowHitMarker(bIsKill);
@@ -264,6 +274,12 @@ void UTBPlayerHUDWidget::AddDamageIndicator(const FVector& Origin, AActor* Sourc
 	if (DamageIndicator)
 	{
 		DamageIndicator->AddIndicator(Origin, Source);
+	}
+
+	// 혈액 소모(재장전·스킬)와 구분되도록 실제 피격 알림에서만 화면 핏자국 표시
+	if (LowHealthOverlay)
+	{
+		LowHealthOverlay->PlayDamageFlash();
 	}
 }
 

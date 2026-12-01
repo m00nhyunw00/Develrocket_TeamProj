@@ -20,6 +20,10 @@ struct FTBSkillUIInfo
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
 	FText Key;
 
+	// 지정하면 Key 글자 대신 이 이미지로 키 표시 (예: 마우스 우클릭)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
+	TObjectPtr<UTexture2D> KeyIcon;
+
 	// 이 태그가 ASC에 붙어 있는 동안 쿨다운으로 표시
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
 	FGameplayTag CooldownTag;

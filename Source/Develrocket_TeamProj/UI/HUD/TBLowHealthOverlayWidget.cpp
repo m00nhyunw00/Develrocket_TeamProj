@@ -13,6 +13,36 @@ void UTBLowHealthOverlayWidget::SetHealth(float CurrentHealth, float MaxHealth)
 	UpdateLowHealthEffect(Percent);
 }
 
+void UTBLowHealthOverlayWidget::PlayDamageFlash()
+{
+	if (!DamageFlash)
+	{
+		return;
+	}
+
+	DamageFlashRemaining = DamageFlashDuration;
+	DamageFlash->SetRenderOpacity(DamageFlashOpacity);
+	DamageFlash->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UTBLowHealthOverlayWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	// 표시 중일 때만 남은 시간 비율로 불투명도를 줄이고, 끝나면 숨김
+	if (!DamageFlash || DamageFlashRemaining <= 0.f)
+	{
+		return;
+	}
+
+	DamageFlashRemaining = FMath::Max(0.f, DamageFlashRemaining - InDeltaTime);
+	DamageFlash->SetRenderOpacity(DamageFlashOpacity * (DamageFlashRemaining / DamageFlashDuration));
+	if (DamageFlashRemaining <= 0.f)
+	{
+		DamageFlash->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
 void UTBLowHealthOverlayWidget::UpdateLowHealthEffect(float HealthPercent)
 {
 	if (!BloodOverlay)

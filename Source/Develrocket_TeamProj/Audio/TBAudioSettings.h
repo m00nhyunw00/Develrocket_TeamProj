@@ -8,6 +8,7 @@
 class USoundBase;
 class USoundControlBus;
 class USoundControlBusMix;
+class UWorld;
 
 // 오디오 Subsystem이 참조하는 에셋 목록, Project Settings > Game > TB Audio에서 지정
 // 값은 Config/DefaultGame.ini에 저장되므로 변경 시 ini 함께 커밋
@@ -24,6 +25,10 @@ public:
 	// 상태별 재생 곡, 미지정 상태로 전환 시 배경음 정지
 	UPROPERTY(Config, EditAnywhere, Category = "Music")
 	TMap<ETBMusicState, TSoftObjectPtr<USoundBase>> MusicByState;
+
+	// 메인 메뉴로 판별할 맵, 이 맵에 진입하면 MainMenu 상태 곡 재생
+	UPROPERTY(Config, EditAnywhere, Category = "Music")
+	TSoftObjectPtr<UWorld> MainMenuMap;
 
 	// 곡 교체 시 이전 곡 페이드아웃·새 곡 페이드인 시간
 	UPROPERTY(Config, EditAnywhere, Category = "Music", meta = (ClampMin = "0.0", Units = "s"))

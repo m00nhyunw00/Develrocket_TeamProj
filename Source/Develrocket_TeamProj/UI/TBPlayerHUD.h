@@ -46,7 +46,7 @@ public:
 	void ShowDamageIndicator(const FVector& Origin, AActor* Source);
 
 	// 명중 피드백 (때린 본인 클라이언트에서 호출)
-	void ShowHitMarker(bool bKilled);
+	void ShowHitMarker(bool bKilled, uint8 HitIndex);   // HitIndex: 근접 몇 번째 타 (0 = 구분 없음)
 
 	// 컷신 동안 게임 HUD(체력·준비 목록·직업 선택 등)를 숨김 / 복구
 	void SetCinematicMode(bool bCinematic);

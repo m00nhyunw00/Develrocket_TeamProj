@@ -24,6 +24,7 @@ void UTBSkillBarWidget::SetSkills(const TArray<FTBSkillUIInfo>& Skills)
 
 		NewSlot->SetIcon(Skill.Icon);
 		NewSlot->SetKey(Skill.Key);
+		NewSlot->SetKeyIcon(Skill.KeyIcon);
 
 		if (UHorizontalBoxSlot* BoxSlot = Cast<UHorizontalBoxSlot>(SlotContainer->AddChild(NewSlot)))
 		{

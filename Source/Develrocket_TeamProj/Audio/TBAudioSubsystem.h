@@ -58,7 +58,7 @@ private:
 	void HandleMatchStarted();
 	void HandleMatchEnded();
 
-	// 맵 진입 시점의 배경음 상태 판단 (로비, 전장 대기, 진행 중 매치 중간 합류)
+	// 맵 진입 시점의 배경음 상태 판단 (메인 메뉴, 로비, 전장 대기, 진행 중 매치 중간 합류)
 	ETBMusicState ResolveInitialMusicState() const;
 
 	// 현재 재생 중인 배경음, 곡 교체 시 이전 컴포넌트는 페이드아웃 후 정리
