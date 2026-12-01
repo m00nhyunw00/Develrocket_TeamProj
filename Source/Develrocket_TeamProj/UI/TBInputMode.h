@@ -11,4 +11,5 @@ namespace TBInputMode
     void SetGameOnly(APlayerController* PlayerController);
     void SetUIOnly(APlayerController* PlayerController, const TSharedPtr<SWidget>& WidgetToFocus);
     void SetGameAndUI(APlayerController* PlayerController, const TSharedPtr<SWidget>& WidgetToFocus);
+    void Shutdown();
 }

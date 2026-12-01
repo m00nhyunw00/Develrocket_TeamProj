@@ -49,6 +49,8 @@ protected:
 	bool GetProjectileLaunchTransform(FTransform& OutTransform) const;
 
 	virtual bool GetProjectileLaunchTransform_Implementation(FTransform& OutTransform) const;
+	// 발사 원점과 별개로 카메라 조준선의 목표 지점 계산
+	bool GetProjectileAimPoint(FVector& OutAimPoint) const;
 
 	// 발사 후 행동 제한이 생겨도 비행 중 명중 허용
 	virtual bool RequiresUnblockedAttackerOnHit() const override

@@ -45,6 +45,7 @@ bool UTBGameplayAbility_ChargedProjectile::ValidateChargeConfiguration() const
         && FMath::IsFinite(MaximumHoldSeconds) && MaximumHoldSeconds >= FullChargeSeconds
         && FMath::IsFinite(FiredCooldownSeconds) && FiredCooldownSeconds > 0.0f
         && !ChargePreviewLocationOffset.ContainsNaN() && !bUsePlayerPrimaryAttackCooldown
+        && (!bWaitForLaunchNotify || ThirdPersonMontage)
         && CooldownEffect && CooldownEffect->DurationPolicy == EGameplayEffectDurationType::HasDuration
         && GetCooldownTags() && !GetCooldownTags()->IsEmpty();
 }
@@ -52,6 +53,7 @@ bool UTBGameplayAbility_ChargedProjectile::ValidateChargeConfiguration() const
 void UTBGameplayAbility_ChargedProjectile::ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
     bCharging = false;
+    bAwaitingLaunch = false;
     bFired = false;
     bEndingCharge = false;
     bFiredCooldownApplied = false;
@@ -139,9 +141,53 @@ void UTBGameplayAbility_ChargedProjectile::FireChargedProjectile()
 
     ReleasedChargeAlpha = GetChargeAlpha();
     bCharging = false;
-    bFired = true;
     GetWorld()->GetTimerManager().ClearTimer(MaximumHoldTimer);
+
+    if (bWaitForLaunchNotify)
+    {
+        bAwaitingLaunch = true;
+        // 해제한 순간의 위력을 유지한 채 손을 따라 발사 동작까지 표시
+        const TWeakObjectPtr<ATBProjectile> Previews[] = { ServerChargePreview, LocalChargePreview };
+        for (const TWeakObjectPtr<ATBProjectile>& Preview : Previews)
+        {
+            if (Preview.IsValid() && !InitializeReleasedChargePreview(Preview.Get()))
+            {
+                OnChargeInterrupted();
+                return;
+            }
+        }
+        StopChargeMontages();
+        if (IsActive()) PlayActionMontages(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo);
+        return;
+    }
+
     StopChargePresentation();
+    if (!IsActive() || !LaunchReleasedProjectile()) return;
+
+    // 즉시 발사 모드의 기존 후딜 재생 유지
+    PlayActionMontages(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo);
+    if (IsActive() && !bWaitForRecovery) EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UTBGameplayAbility_ChargedProjectile::LaunchChargedProjectileFromNotify()
+{
+    if (!IsActive() || !bAwaitingLaunch || bFired || bEndingCharge || !CurrentActorInfo) return;
+    ATBPlayer* Player = Cast<ATBPlayer>(GetAvatarActorFromActorInfo());
+    if (!IsValid(Player) || Player->IsActionBlocked())
+    {
+        OnChargeInterrupted();
+        return;
+    }
+
+    bAwaitingLaunch = false;
+    DestroyChargePreviews();
+    if (!LaunchReleasedProjectile()) return;
+    if (IsActive() && !bWaitForRecovery) EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+bool UTBGameplayAbility_ChargedProjectile::LaunchReleasedProjectile()
+{
+    bFired = true;
 
     if (CurrentActorInfo->IsNetAuthority())
     {
@@ -149,7 +195,7 @@ void UTBGameplayAbility_ChargedProjectile::FireChargedProjectile()
         {
             bFired = false;
             if (IsActive()) EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
-            return;
+            return false;
         }
 
         // 발사체가 즉시 충돌해도 성공한 발사에는 쿨다운 적용
@@ -160,12 +206,9 @@ void UTBGameplayAbility_ChargedProjectile::FireChargedProjectile()
         MarkAttackActionCompleted();
     }
 
-    if (!IsActive()) return;
+    if (!IsActive()) return false;
     SetCanBeCanceled(true);
-
-    // 발사체 수명과 분리된 후딜 및 기존 ANS 입력 전환
-    PlayActionMontages(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo);
-    if (IsActive() && !bWaitForRecovery) EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+    return true;
 }
 
 void UTBGameplayAbility_ChargedProjectile::ApplyCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo) const
@@ -184,6 +227,14 @@ bool UTBGameplayAbility_ChargedProjectile::InitializeChargePreview(ATBProjectile
 {
     // 공통 차징은 외형 크기 변경을 강제하지 않음
     return Preview && Preview->InitializeChargePreview(StartServerTime, FullChargeSeconds, 0.0f, 0.0f);
+}
+
+bool UTBGameplayAbility_ChargedProjectile::InitializeReleasedChargePreview(ATBProjectile* Preview) const
+{
+    // 공통 차징 투사체는 해제 이후에도 원본 외형 크기 유지
+    const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+    const float ServerTime = GameState ? static_cast<float>(GameState->GetServerWorldTimeSeconds()) : 0.0f;
+    return Preview && Preview->InitializeChargePreview(ServerTime, FullChargeSeconds, 0.0f, 0.0f);
 }
 
 ATBProjectile* UTBGameplayAbility_ChargedProjectile::SpawnChargePreview(USkeletalMeshComponent* AttachMesh, bool bLocalPreview)
@@ -262,6 +313,12 @@ void UTBGameplayAbility_ChargedProjectile::StartChargePresentation()
 
 void UTBGameplayAbility_ChargedProjectile::StopChargePresentation()
 {
+    DestroyChargePreviews();
+    StopChargeMontages();
+}
+
+void UTBGameplayAbility_ChargedProjectile::DestroyChargePreviews()
+{
     const TWeakObjectPtr<ATBProjectile> Previews[] = { ServerChargePreview, LocalChargePreview };
     ServerChargePreview.Reset();
     LocalChargePreview.Reset();
@@ -269,7 +326,10 @@ void UTBGameplayAbility_ChargedProjectile::StopChargePresentation()
     {
         if (Preview.IsValid() && !Preview->IsActorBeingDestroyed()) Preview->Destroy();
     }
+}
 
+void UTBGameplayAbility_ChargedProjectile::StopChargeMontages()
+{
     if (UAnimInstance* AnimInstance = ChargeFirstPersonAnimInstance.Get())
     {
         FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(ChargeFirstPersonMontage);
@@ -293,11 +353,23 @@ void UTBGameplayAbility_ChargedProjectile::OnChargeInterrupted()
     if (IsActive()) EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 }
 
+void UTBGameplayAbility_ChargedProjectile::HandleActionMontageCompleted()
+{
+    // 발사 노티파이 누락 시 미발사 상태로 종료하고 남은 연출 정리
+    if (bAwaitingLaunch)
+    {
+        OnChargeInterrupted();
+        return;
+    }
+    Super::HandleActionMontageCompleted();
+}
+
 void UTBGameplayAbility_ChargedProjectile::EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
     if (!IsEndAbilityValid(Handle, ActorInfo) || bEndingCharge) return;
     bEndingCharge = true;
     bCharging = false;
+    bAwaitingLaunch = false;
     if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(MaximumHoldTimer);
     if (ReleaseTask)
     {

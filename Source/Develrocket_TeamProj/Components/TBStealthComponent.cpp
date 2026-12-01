@@ -90,12 +90,14 @@ void UTBStealthComponent::UninitializeAbilitySystem()
 	RestoreVisuals();
 }
 
-bool UTBStealthComponent::HasBlockingAction() const
+bool UTBStealthComponent::HasBlockingAction(const UTBGameplayAbility_Roll* AllowedRoll) const
 {
 	const UAbilitySystemComponent* ASC = BoundASC.Get();
 	if (!ASC) return true;
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
 	{
+		// 검증된 은신 시작 주체의 실행 Spec만 제외
+		if (AllowedRoll && Spec.Handle == AllowedRoll->GetCurrentAbilitySpecHandle()) continue;
 		// 이미 사용한 강화 버프와 탐지 파동의 잔여 지속 시간은 새 행동으로 취급하지 않음
 		if (Spec.Ability && (Spec.Ability->IsA<UTBGameplayAbility_Empower>() || Spec.Ability->IsA<UTBGameplayAbility_BloodPulse>())) continue;
 		if (Spec.IsActive() && IsStealthBreakingAbility(Spec.Ability)) return true;
@@ -105,11 +107,33 @@ bool UTBStealthComponent::HasBlockingAction() const
 
 void UTBStealthComponent::StartStealth()
 {
+	StartStealthInternal(nullptr);
+}
+
+void UTBStealthComponent::StartStealthForRoll(const UTBGameplayAbility_Roll* Roll)
+{
+	UAbilitySystemComponent* ASC = BoundASC.Get();
+	if (!IsValid(Roll) || !Roll->IsActive() || !IsValid(ASC)
+		|| ASC->GetAvatarActor() != GetOwner()
+		|| Roll->GetAvatarActorFromActorInfo() != GetOwner()
+		|| Roll->GetAbilitySystemComponentFromActorInfo() != ASC) return;
+
+	const FGameplayAbilitySpecHandle Handle = Roll->GetCurrentAbilitySpecHandle();
+	if (!Handle.IsValid()) return;
+	const FGameplayAbilitySpec* Spec = ASC->FindAbilitySpecFromHandle(Handle);
+	if (!Spec || !Spec->IsActive() || Spec->PendingRemove || Spec->RemoveAfterActivation
+		|| Spec->GetPrimaryInstance() != Roll) return;
+
+	StartStealthInternal(Roll);
+}
+
+void UTBStealthComponent::StartStealthInternal(const UTBGameplayAbility_Roll* AllowedRoll)
+{
 	ATBPlayer* Player = Cast<ATBPlayer>(GetOwner());
 	UAbilitySystemComponent* ASC = BoundASC.Get();
 	if (!Player || !Player->HasAuthority() || Player->IsDead() || !GetWorld()
 		|| !ASC || ASC->GetAvatarActor() != Player || ASC->HasMatchingGameplayTag(TBGameplayTags::State_Stunned)
-		|| HasBlockingAction()) return;
+		|| HasBlockingAction(AllowedRoll)) return;
 
 	bStealthActive = true;
 	if (!bOwnsStealthTag)

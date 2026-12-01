@@ -14,7 +14,7 @@ UTBGameplayAbility_Projectile::UTBGameplayAbility_Projectile()
     ActivationOwnedTags.AddTag(TBGameplayTags::State_Combat);
 }
 
-bool UTBGameplayAbility_Projectile::GetProjectileLaunchTransform_Implementation(FTransform& OutTransform) const
+bool UTBGameplayAbility_Projectile::GetProjectileAimPoint(FVector& OutAimPoint) const
 {
     const ATBCharacterBase* Attacker = Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
 
@@ -23,7 +23,7 @@ bool UTBGameplayAbility_Projectile::GetProjectileLaunchTransform_Implementation(
         return false;
     }
 
-    if (!FMath::IsFinite(ProjectileAimTraceDistance) || ProjectileAimTraceDistance <= 0.0f || !FMath::IsFinite(ProjectileSpawnHeightOffset))
+    if (!FMath::IsFinite(ProjectileAimTraceDistance) || ProjectileAimTraceDistance <= 0.0f)
     {
         return false;
     }
@@ -48,7 +48,19 @@ bool UTBGameplayAbility_Projectile::GetProjectileLaunchTransform_Implementation(
     const bool bBlockingHit = Attacker->LineTraceByChannel(AimHit, EyeLocation, TraceEnd, ProjectileChannel);
 
     // 첫 차단 지점 또는 조준 검사 거리의 끝점
-    const FVector AimPoint = bBlockingHit ? FVector(AimHit.ImpactPoint) : TraceEnd;
+    OutAimPoint = bBlockingHit ? FVector(AimHit.ImpactPoint) : TraceEnd;
+    return !OutAimPoint.ContainsNaN();
+}
+
+bool UTBGameplayAbility_Projectile::GetProjectileLaunchTransform_Implementation(FTransform& OutTransform) const
+{
+    const ATBCharacterBase* Attacker = Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
+    FVector AimPoint;
+    if (!IsValid(Attacker) || !FMath::IsFinite(ProjectileSpawnHeightOffset) || !GetProjectileAimPoint(AimPoint)) return false;
+
+    FVector EyeLocation;
+    FRotator ViewRotation;
+    Attacker->GetActorEyesViewPoint(EyeLocation, ViewRotation);
 
     // 시선의 상하 각도와 관계없이 월드 Z축으로 발사 높이 조절
     const FVector SpawnLocation = EyeLocation + FVector::UpVector * ProjectileSpawnHeightOffset;
