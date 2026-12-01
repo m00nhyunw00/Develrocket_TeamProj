@@ -4,8 +4,10 @@
 #include "Components/SceneComponent.h"
 #include "TBBloodAbsorptionComponent.generated.h"
 
-class ATBPlayer;
-class UNiagaraSystem;
+class UMaterialInterface;
+class USplineMeshComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 
 UCLASS(ClassGroup = (TB), meta = (BlueprintSpawnableComponent, DisplayName = "Blood Absorption"))
 class DEVELROCKET_TEAMPROJ_API UTBBloodAbsorptionComponent : public USceneComponent
@@ -14,21 +16,55 @@ class DEVELROCKET_TEAMPROJ_API UTBBloodAbsorptionComponent : public USceneCompon
 
 public:
 	UTBBloodAbsorptionComponent();
+	void PlayScoreAbsorption(const FVector& Source, int32 AwardedScore);
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "1.0", Units = "cm"))
-	float TriggerRadius = 420.0f;
-
 	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "0.1", Units = "s"))
 	float FlowDuration = 1.4f;
 
 	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (Units = "cm"))
 	FVector TargetOffset = FVector(0.0, 0.0, 30.0);
 
-	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ToolTip = "One-shot Niagara system with User.TrailStart and User.TrailEnd position parameters."))
-	TObjectPtr<UNiagaraSystem> TrailSystem;
+	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "0.0", Units = "cm"))
+	float CurveSpread = 96.0f;
 
-	TWeakObjectPtr<ATBPlayer> CurrentVisitor;
-	double FlowEndTime = 0.0;
+	struct FFragment
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Head;
+		TWeakObjectPtr<USplineMeshComponent> Trail;
+		FVector LaunchOffset;
+		FVector FirstBend;
+		FVector SecondBend;
+		float Delay;
+		float TravelTime;
+		double Length;
+		double Width;
+	};
+
+	struct FFlow
+	{
+		FVector Source;
+		TArray<FFragment> Fragments;
+		float Duration;
+		float Age = 0.0f;
+	};
+
+	void UpdateFlow(const FFlow& Flow, const FVector& Target);
+	void ClearFlow(const FFlow& Flow);
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> FragmentMesh;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> TrailMesh;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> FragmentMaterial;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> TrailMaterial;
+
+	TArray<FFlow> ActiveFlows;
 };

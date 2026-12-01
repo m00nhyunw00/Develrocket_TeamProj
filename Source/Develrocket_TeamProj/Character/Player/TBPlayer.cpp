@@ -30,6 +30,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "UI/TBPlayerHUD.h"
 #include "Components/TBInteractionComponent.h"
+#include "Components/TBBloodAbsorptionComponent.h"
 #include "Components/TBStealthComponent.h"
 #include "Interface/TBInteractInterface.h"
 
@@ -55,6 +56,8 @@ ATBPlayer::ATBPlayer(const FObjectInitializer& ObjectInitializer)
 	// 시선 앞 상호작용 대상 탐지
 	InteractionComponent = CreateDefaultSubobject<UTBInteractionComponent>(TEXT("InteractionComponent"));
 	StealthComponent = CreateDefaultSubobject<UTBStealthComponent>(TEXT("StealthComponent"));
+	BloodAbsorptionComponent = CreateDefaultSubobject<UTBBloodAbsorptionComponent>(TEXT("BloodAbsorption"));
+	BloodAbsorptionComponent->SetupAttachment(GetRootComponent());
 
 	// 캡슐을 기준으로 1인칭 카메라 배치
 	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
@@ -337,6 +340,7 @@ void ATBPlayer::Die(ATBPlayerState* Killer)
 		return;
 	}
 
+	const FVector DeathLocation = GetActorLocation();
 	const FActiveGameplayEffectHandle AppliedHandle = PlayerASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 
 	if (!AppliedHandle.WasSuccessfullyApplied() || !IsDead())
@@ -356,7 +360,7 @@ void ATBPlayer::Die(ATBPlayerState* Killer)
 	if (ATBLevelManager* LevelManager = Cast<ATBLevelManager>(
 		UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass())))
 	{
-		LevelManager->RecordPlayerDeath(*PS, Killer);
+		LevelManager->RecordPlayerDeath(*PS, Killer, DeathLocation);
 		LevelManager->QueuePlayerRespawn(*this, AppliedHandle);
 	}
 }
@@ -500,6 +504,14 @@ void ATBPlayer::ClientNotifySunlightDamage_Implementation(FVector_NetQuantize Su
     {
         PlayerHUD->ShowSunlightDamage(SunOrigin, this);
     }
+}
+
+void ATBPlayer::ClientPlayScoreAbsorption_Implementation(FVector_NetQuantize Source, int32 AwardedScore)
+{
+	if (IsLocallyControlled() && BloodAbsorptionComponent)
+	{
+		BloodAbsorptionComponent->PlayScoreAbsorption(Source, AwardedScore);
+	}
 }
 
 void ATBPlayer::ClientNotifyHitConfirmed_Implementation(bool bKilled, uint8 HitIndex)

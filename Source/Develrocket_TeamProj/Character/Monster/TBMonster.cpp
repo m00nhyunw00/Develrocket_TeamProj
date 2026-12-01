@@ -484,6 +484,7 @@ void ATBMonster::Die(AActor* DamageSource)
 		UE_LOG(LogTemp, Error, TEXT("%s: 사망 GE Spec을 생성하지 못했습니다."), *GetName());
 		return;
 	}
+	const FVector DeathLocation = GetActorLocation();
 	const FActiveGameplayEffectHandle AppliedHandle = AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 	if (!AppliedHandle.WasSuccessfullyApplied() || !IsDead())
 	{
@@ -503,7 +504,7 @@ void ATBMonster::Die(AActor* DamageSource)
 		if (ATBLevelManager* LevelManager = Cast<ATBLevelManager>(
 			UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass())))
 		{
-			LevelManager->RecordMonsterKill(*Killer, KillRewardScore);
+			LevelManager->RecordMonsterKill(*Killer, KillRewardScore, DeathLocation);
 		}
 	}
 }
