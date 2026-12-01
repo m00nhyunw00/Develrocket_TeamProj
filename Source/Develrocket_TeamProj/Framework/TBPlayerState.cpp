@@ -486,7 +486,19 @@ float ATBPlayerState::GetPrimaryAttackRange() const
 float ATBPlayerState::GetPrimaryAttackInterval() const
 {
 	const UTBCharacterClassData* Data = GetClassData();
-	return Data ? Data->PrimaryAttackInterval : PrimaryAttackInterval;
+	if (!Data)
+	{
+		return PrimaryAttackInterval;
+	}
+
+	// 카메라 반동과 동일한 조준 판정으로 이번 발사의 쿨다운 결정
+	const ATBPlayer* Player = AbilitySystemComponent ? Cast<ATBPlayer>(AbilitySystemComponent->GetAvatarActor()) : nullptr;
+	if (Player && Player->IsAiming())
+	{
+		return Data->PrimaryAttackInterval * Data->AimPrimaryAttackIntervalMultiplier;
+	}
+
+	return Data->PrimaryAttackInterval;
 }
 
 TSubclassOf<UGameplayEffect> ATBPlayerState::GetPrimaryAttackCooldownEffectClass() const

@@ -31,6 +31,9 @@ public:
 
     virtual bool CheckCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
+    // On 시점의 기본 Commit에서는 쿨다운 적용 제외
+    virtual void ApplyCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo) const override;
+
     // 활성 강화의 피해 감소율
     float GetDamageReduction() const;
 
@@ -62,6 +65,9 @@ protected:
 private:
     FActiveGameplayEffectHandle BuffHandle;
     FTimerHandle CostTimer;
+
+    // 실제 강화가 시작된 경우에만 종료 쿨다운을 한 번 적용
+    bool bCooldownPendingOnEnd = false;
 
     bool HasValidConfiguration() const;
     bool HasActiveBuff() const;

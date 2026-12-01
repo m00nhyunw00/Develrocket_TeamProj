@@ -3,10 +3,12 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputCoreTypes.h"
@@ -90,6 +92,8 @@ ATBPlayer::ATBPlayer(const FObjectInitializer& ObjectInitializer)
 void ATBPlayer::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	UpdateCameraRecoil(DeltaSeconds);
 
 	// 서버와 소유 클라이언트에서 몸체 회전 계산, 다른 클라이언트는 이동 복제 사용
 	if (HasAuthority() || IsLocallyControlled())
@@ -417,7 +421,8 @@ void ATBPlayer::OnRep_PawnDead()
 void ATBPlayer::StartCameraRecoil(
 	float InPitch, float InRiseTime, float InReturnTime)
 {
-	if (!IsLocallyControlled() || IsDead() || !GetWorld())
+	if (!IsLocallyControlled() || IsDead() || !GetController()
+		|| !FMath::IsFinite(InPitch) || !FMath::IsFinite(InRiseTime))
 	{
 		return;
 	}
@@ -433,19 +438,10 @@ void ATBPlayer::StartCameraRecoil(
 		return;
 	}
 
-	// 현재 반동 위치에서 다음 반동으로 연결
-	RecoilStartPitch = GetCameraRecoilPitch();
-
-	// 조준 중 최대 누적 반동 제한
+	// 상한은 한 발에 적용하고, 연속 발사의 미적용 반동은 누적
 	const float ShotMaxRecoilPitch = FMath::Max(0.0f, MaxRecoilPitch) * AimScale;
-
-	RecoilPeakPitch = FMath::Clamp(RecoilStartPitch + ShotPitch, 0.0f, ShotMaxRecoilPitch);
-
-	// 이번 발사의 반동 상승·복귀 시간
-	ActiveRecoilRiseTime = FMath::Max(InRiseTime, 0.01f);
-	ActiveRecoilReturnTime = FMath::Max(InReturnTime, 0.01f);
-
-	RecoilStartTime = GetWorld()->GetTimeSeconds();
+	RemainingRecoilPitch += FMath::Min(ShotPitch, ShotMaxRecoilPitch);
+	RemainingRecoilTime = FMath::Max(InRiseTime, 0.01f);
 }
 
 void ATBPlayer::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
@@ -467,14 +463,6 @@ void ATBPlayer::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	CurrentViewFOV = FMath::FInterpTo(CurrentViewFOV, TargetFOV, DeltaTime, AimInterpSpeed);
 
 	OutResult.FOV = CurrentViewFOV;
-
-	if (IsDead())
-	{
-		return;
-	}
-
-	// 발사 시 확정한 반동을 최종 카메라 회전에 반영
-	OutResult.Rotation.Pitch += GetCameraRecoilPitch();
 }
 
 bool ATBPlayer::ApplyDamage(float Damage, AActor* DamageSource)
@@ -1586,39 +1574,37 @@ void ATBPlayer::TryBindLocalHUD()
 
 
 
-float ATBPlayer::GetCameraRecoilPitch() const
+void ATBPlayer::UpdateCameraRecoil(float DeltaSeconds)
 {
-	if (!GetWorld() || RecoilStartTime < 0.0)
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!IsLocallyControlled() || IsDead() || !IsValid(PC))
 	{
-		return 0.0f;
+		RemainingRecoilPitch = 0.0f;
+		RemainingRecoilTime = 0.0f;
+		return;
 	}
 
-	const float Elapsed = static_cast<float>(
-		GetWorld()->GetTimeSeconds() - RecoilStartTime);
-
-	// 현재 위치에서 최고점까지 상승
-	if (Elapsed < ActiveRecoilRiseTime)
+	if (RemainingRecoilPitch <= 0.0f || RemainingRecoilTime <= 0.0f || DeltaSeconds <= 0.0f)
 	{
-		const float Alpha = FMath::Clamp(
-			Elapsed / ActiveRecoilRiseTime, 0.0f, 1.0f);
-
-		const float SmoothAlpha = Alpha * Alpha * (3.0f - 2.0f * Alpha);
-
-		return FMath::Lerp(RecoilStartPitch, RecoilPeakPitch, SmoothAlpha);
+		return;
 	}
 
-	// 최고점에서 반동이 없는 상태로 복귀
-	if (Elapsed < ActiveRecoilRiseTime + ActiveRecoilReturnTime)
+	// 현재 조준 방향에 이번 프레임의 반동만 더해 마우스 보정 입력과 합산
+	const float Alpha = FMath::Min(DeltaSeconds / RemainingRecoilTime, 1.0f);
+	const float PitchDelta = RemainingRecoilPitch * Alpha;
+	RemainingRecoilPitch -= PitchDelta;
+	RemainingRecoilTime = FMath::Max(0.0f, RemainingRecoilTime - DeltaSeconds);
+
+	FRotator ViewRotation = PC->GetControlRotation();
+	ViewRotation.Pitch = FRotator::NormalizeAxis(ViewRotation.Pitch) + PitchDelta;
+	if (PC->PlayerCameraManager)
 	{
-		const float Alpha =
-			(Elapsed - ActiveRecoilRiseTime) / ActiveRecoilReturnTime;
-
-		const float SmoothAlpha = Alpha * Alpha * (3.0f - 2.0f * Alpha);
-
-		return FMath::Lerp(RecoilPeakPitch, 0.0f, SmoothAlpha);
+		// 위쪽 시야 한계에 도달해도 회전이 뒤집히지 않도록 제한
+		PC->PlayerCameraManager->LimitViewPitch(ViewRotation, PC->PlayerCameraManager->ViewPitchMin, PC->PlayerCameraManager->ViewPitchMax);
 	}
 
-	return 0.0f;
+	// 카메라와 공격 트레이스가 함께 사용하는 조준 방향 갱신
+	PC->SetControlRotation(ViewRotation);
 }
 
 void ATBPlayer::InputPauseStarted()
