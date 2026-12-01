@@ -22,7 +22,7 @@ protected:
 	UPROPERTY(Transient, meta=(BindWidgetAnim))
 	TObjectPtr<UWidgetAnimation> HitMarkerAnim;
 	UPROPERTY(EditDefaultsOnly, Category="UI")
-	FLinearColor HitColor = FLinearColor(0.85f, 0.81f, 0.75f, 1.f);
+	FLinearColor HitColor = FLinearColor(0.85f, 0.05f, 0.05f, 1.f);   // 명중 시 붉은색
 	UPROPERTY(EditDefaultsOnly, Category="UI")
 	FLinearColor KillColor = FLinearColor(0.7f, 0.13f, 0.23f, 1.f);
 };
