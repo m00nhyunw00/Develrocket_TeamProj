@@ -206,6 +206,12 @@ bool FTBSlashHitPipelineTest::RunTest(const FString& Parameters)
 	ProjectileSpawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ATBProjectile* Projectile = World->SpawnActor<ATBProjectile>(ProjectileClass, FVector(-2000.0, 0.0, 100.0), FRotator(0.0, 0.0, -90.0), ProjectileSpawn);
 	if (!TestNotNull(TEXT("Isolated sword-wave projectile"), Projectile)) return false;
+	// 실제 BP의 새 기본값과 별개로 기존 관통·Overlap 경로의 호환성 검증
+	const FBoolProperty* SeparateCollisionProperty = FindFProperty<FBoolProperty>(ProjectileClass, TEXT("bUseSeparateDamageCollision"));
+	const FBoolProperty* PiercingProperty = FindFProperty<FBoolProperty>(ProjectileClass, TEXT("bPiercing"));
+	if (!TestTrue(TEXT("Projectile supports legacy and separated collision modes"), SeparateCollisionProperty && PiercingProperty)) return false;
+	SeparateCollisionProperty->SetPropertyValue_InContainer(Projectile, false);
+	PiercingProperty->SetPropertyValue_InContainer(Projectile, true);
 	Projectile->DispatchBeginPlay();
 	UPrimitiveComponent* ProjectileRoot = Cast<UPrimitiveComponent>(Projectile->GetRootComponent());
 	if (!TestTrue(TEXT("Projectile binds its real overlap handler"), ProjectileRoot && ProjectileRoot->OnComponentBeginOverlap.IsBound())) return false;

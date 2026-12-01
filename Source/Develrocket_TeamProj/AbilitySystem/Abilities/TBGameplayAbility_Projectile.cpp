@@ -83,69 +83,60 @@ void UTBGameplayAbility_Projectile::ActivateAbility(FGameplayAbilitySpecHandle H
         return;
     }
 
-    if (ActorInfo->IsNetAuthority())
+    if (!ShouldLaunchProjectileOnActivate())
     {
-        FTransform SpawnTransform;
+        return;
+    }
 
-        if (!GetProjectileLaunchTransform(SpawnTransform))
-        {
-            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-            return;
-        }
-
-        if (!IsActive())
-        {
-            return;
-        }
-
-        ATBProjectile* Projectile = Attacker->SpawnAttackProjectile(ProjectileClass, SpawnTransform);
-
-        if (!IsValid(Projectile))
-        {
-            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-            return;
-        }
-
-        if (!IsActive())
-        {
-            Projectile->Destroy();
-            return;
-        }
-
-        ActiveProjectile = Projectile;
-
-        // 발사 전에 확정 피해량과 명중 조건 전달
-        if (!Projectile->InitializeAttackDamage(Attacker, CurrentAttackDamage, AllowedTargetClasses, RequiresUnblockedAttackerOnHit(), bUseSlashImpact))
-        {
-            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-            return;
-        }
-
-        const bool bLaunchSucceeded = Projectile->Launch();
-
-        // 발사 중 외부 처리로 어빌리티가 종료된 경우 확인
-        if (!IsActive())
-        {
-            return;
-        }
-
-        if (!bLaunchSucceeded)
-        {
-            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-            return;
-        }
-
-        MarkAttackActionCompleted();
-
-        // 발사 성공 이후에는 투사체가 자신의 수명 관리
-        ActiveProjectile.Reset();
+    if (ActorInfo->IsNetAuthority() && !LaunchAttackProjectile())
+    {
+        if (IsActive()) EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+        return;
     }
 
     // 후딜 대기 여부에 따른 발사 동작 종료
-    if (!bWaitForRecovery)
+    if (IsActive() && !bWaitForRecovery)
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
     }
+}
+
+bool UTBGameplayAbility_Projectile::LaunchAttackProjectile()
+{
+    ATBCharacterBase* Attacker = Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
+    if (!IsActive() || !CurrentActorInfo || !CurrentActorInfo->IsNetAuthority() || !IsValid(Attacker) || !ProjectileClass)
+    {
+        return false;
+    }
+
+    FTransform SpawnTransform;
+    if (!GetProjectileLaunchTransform(SpawnTransform) || !IsActive()) return false;
+
+    ATBProjectile* Projectile = Attacker->SpawnAttackProjectile(ProjectileClass, SpawnTransform);
+    if (!IsValid(Projectile)) return false;
+    if (!IsActive())
+    {
+        Projectile->Destroy();
+        return false;
+    }
+
+    ActiveProjectile = Projectile;
+
+    // 충돌 활성화 전에 피해량·크기·부가 효과 확정
+    if (!ConfigureProjectileBeforeLaunch(Projectile) || !IsActive()
+        || !Projectile->InitializeAttackDamage(Attacker, GetProjectileDamageAtLaunch(), AllowedTargetClasses, RequiresUnblockedAttackerOnHit(), bUseSlashImpact))
+    {
+        return false;
+    }
+
+    const bool bLaunchSucceeded = Projectile->Launch();
+    if (bLaunchSucceeded)
+    {
+        // 즉시 충돌이나 외부 종료가 발생해도 발사 성공과 독립 수명 유지
+        ActiveProjectile.Reset();
+        MarkAttackActionCompleted();
+    }
+    return bLaunchSucceeded;
 }
 
 void UTBGameplayAbility_Projectile::EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
