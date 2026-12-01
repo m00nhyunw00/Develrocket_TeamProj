@@ -172,7 +172,7 @@ bool FTBDashKillCooldownTest::RunTest(const FString& Parameters)
 	ATBAmanai* OtherVictim = SpawnPlayer(800.0f, OtherVictimASC);
 	if (!TestTrue(TEXT("Other attacker and victim are ready"), OtherAttacker && OtherVictim)) return false;
 	OtherVictimASC->SetNumericAttributeBase(UTBAttributeSetBase::GetBloodAttribute(), 1.0f);
-	TestTrue(TEXT("Other actor applies lethal damage"), OtherAttacker->ApplyMeleeDamage(MakeImpact(OtherVictim).HitResult, Damage, 0));
+	TestTrue(TEXT("Other actor applies lethal damage"), OtherAttacker->ApplyMeleeDamage(MakeImpact(OtherVictim).HitResult, Damage));
 	TestTrue(TEXT("Other actor actually kills target"), OtherVictimASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead));
 	TestTrue(TEXT("Another actor's kill does not reset dash cooldown"), HasEffect(SecondCooldown));
 	Trace->OnImpact.Broadcast(FirstImpact);

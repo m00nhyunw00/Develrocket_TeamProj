@@ -22,6 +22,23 @@ void UTBSkillSlotWidget::SetKey(const FText& Key)
 	KeyText->SetText(Key);
 }
 
+void UTBSkillSlotWidget::SetKeyIcon(UTexture2D* Icon)
+{
+	const bool bUseIcon = Icon && KeyIcon;
+	if (KeyIcon)
+	{
+		if (bUseIcon)
+		{
+			KeyIcon->SetBrushFromTexture(Icon);
+		}
+		KeyIcon->SetVisibility(bUseIcon ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	if (KeyText)
+	{
+		KeyText->SetVisibility(bUseIcon ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+}
+
 void UTBSkillSlotWidget::SetCooldownRemaining(float RemainingSeconds)
 {
 	const int32 Seconds = FMath::CeilToInt(FMath::Max(0.0f, RemainingSeconds));

@@ -111,7 +111,7 @@ bool ATBMonster::GetAttackDamage(const FGameplayTag& AttackId, float& OutDamage)
 	return Super::GetAttackDamage(AttackId, OutDamage);
 }
 
-bool ATBMonster::ApplyMeleeDamage(const FHitResult& HitResult, float Damage, uint8 HitIndex)
+bool ATBMonster::ApplyMeleeDamage(const FHitResult& HitResult, float Damage)
 {
 	return !IsActionBlocked() && ApplyAttackHit(HitResult, Damage);
 }

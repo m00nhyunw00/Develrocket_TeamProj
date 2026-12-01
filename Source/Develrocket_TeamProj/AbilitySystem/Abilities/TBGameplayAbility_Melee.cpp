@@ -136,12 +136,8 @@ void UTBGameplayAbility_Melee::HandleMeleeHit(const FTBMeleeHitData& Impact)
         && !TargetASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead)
         && TargetASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute()) > 0.0f;
 
-    // 섹션을 순환하는 공격은 이번에 재생한 타 번호(1부터)를 명중 피드백에 함께 전달, 아니면 0
-    const uint8 HitIndex = (!AttackSections.IsEmpty() && AttackSections.IsValidIndex(LocalPlayedIndex))
-        ? static_cast<uint8>(LocalPlayedIndex + 1) : 0;
-
     // 이번 어빌리티 실행에서 확정한 피해량 적용
-    const bool bApplied = Attacker->ApplyMeleeDamage(HitResult, CurrentAttackDamage, HitIndex);
+    const bool bApplied = Attacker->ApplyMeleeDamage(HitResult, CurrentAttackDamage);
 
     // 동일 대상이 이번 피해 호출에서 생존 상태로부터 사망했는지 확인
     const bool bKilledByThisHit = bApplied && bWasAlive

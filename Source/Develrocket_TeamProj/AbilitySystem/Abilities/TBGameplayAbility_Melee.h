@@ -33,7 +33,13 @@ public:
 		FGameplayAbilityActivationInfo ActivationInfo,
 		bool bReplicateEndAbility,
 		bool bWasCancelled) override;
-	
+
+	// 이번 실행에서 재생한 타 번호 (1부터, 섹션을 순환하지 않으면 0), 명중 피드백 표시용
+	uint8 GetPlayedHitIndex() const
+	{
+		return AttackSections.IsValidIndex(LocalPlayedIndex) ? static_cast<uint8>(LocalPlayedIndex + 1) : 0;
+	}
+
 protected:
 	// 이번 근접 공격의 직접 피해로 처치한 경우 실행하는 자식 확장 지점
 	virtual void OnMeleeTargetKilled(AActor* KilledTarget) {}

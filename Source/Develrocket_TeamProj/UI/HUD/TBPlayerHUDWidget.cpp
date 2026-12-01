@@ -275,6 +275,12 @@ void UTBPlayerHUDWidget::AddDamageIndicator(const FVector& Origin, AActor* Sourc
 	{
 		DamageIndicator->AddIndicator(Origin, Source);
 	}
+
+	// 혈액 소모(재장전·스킬)와 구분되도록 실제 피격 알림에서만 화면 핏자국 표시
+	if (LowHealthOverlay)
+	{
+		LowHealthOverlay->PlayDamageFlash();
+	}
 }
 
 

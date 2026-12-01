@@ -130,7 +130,7 @@ void UTBGameplayAbility_VampireHunter_SwordDash::HandleMeleeHit(const FHitResult
 	if (IsActive() && IsValid(Hunter) && DashTarget.IsValid() && Hit.GetActor() == DashTarget.Get()
 		&& Hunter->GetAttackDamage(TBGameplayTags::Ability_Combat_Melee, Damage))
 	{
-		Hunter->ApplyMeleeDamage(Hit, Damage, 0);
+		Hunter->ApplyMeleeDamage(Hit, Damage);
 	}
 }
 

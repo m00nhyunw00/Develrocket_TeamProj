@@ -13,6 +13,7 @@
 #include "TBGameplayTags.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/Player/TBGameplayAbility_Roll.h"
+#include "AbilitySystem/Abilities/TBGameplayAbility_Melee.h"
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "Character/Monster/TBMonster.h"
 #include "Character/Human/TBCitizen.h"
@@ -712,9 +713,9 @@ bool ATBPlayer::ApplyHitscanDamage(const FHitResult& HitResult, float Damage)
 	return !IsActionBlocked() && ApplyAttackDamage(HitResult, Damage, true);
 }
 
-bool ATBPlayer::ApplyMeleeDamage(const FHitResult& HitResult, float Damage, uint8 HitIndex)
+bool ATBPlayer::ApplyMeleeDamage(const FHitResult& HitResult, float Damage)
 {
-	return !IsActionBlocked() && ApplyAttackDamage(HitResult, Damage, false, HitIndex);
+	return !IsActionBlocked() && ApplyAttackDamage(HitResult, Damage);
 }
 
 bool ATBPlayer::ApplyProjectileDamage(const FHitResult& HitResult, float Damage)
@@ -722,7 +723,7 @@ bool ATBPlayer::ApplyProjectileDamage(const FHitResult& HitResult, float Damage)
 	return ApplyAttackDamage(HitResult, Damage, true);
 }
 
-bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack, uint8 HitIndex)
+bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack)
 {
 	if (!HasAuthority() || IsDead() || !FMath::IsFinite(Damage) || Damage <= 0.0f)
 	{
@@ -754,6 +755,16 @@ bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, boo
 	// 몬스터·적 플레이어에게 실제 피해가 들어간 경우만 명중 피드백 (시민 제외)
 	if (bApplied)
 	{
+		// 근접 명중은 Melee 어빌리티의 타 처리 중 바로 호출되므로 재생 중인 어빌리티에서 몇 번째 타인지 조회
+		uint8 HitIndex = 0;
+		if (!bRangedAttack)
+		{
+			if (const UTBGameplayAbility_Melee* Melee = Cast<UTBGameplayAbility_Melee>(ASC->GetAnimatingAbility()))
+			{
+				HitIndex = Melee->GetPlayedHitIndex();
+			}
+		}
+
 		if (const ATBMonster* Monster = Cast<ATBMonster>(Target))
 		{
 			ClientNotifyHitConfirmed(Monster->IsDead(), HitIndex);
