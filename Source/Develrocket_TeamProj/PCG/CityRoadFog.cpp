@@ -178,6 +178,9 @@ void ACityLayoutCoordinator::BuildBoundaryFog()
 
     constexpr double TileSize = 3600.0;
     constexpr double FogHeight = 350.0;
+    constexpr double InnerRowRadiusScale = 0.8;
+    const FLinearColor InnerRowAlbedo = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#124A2A")));
+    const FLinearColor InnerRowEmissive = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#A1ED48"))) * 0.13f;
     const int32 InitialFogCount = CityFogVolumes.Num();
     for (const FBox2D& Strip : Strips)
     {
@@ -192,17 +195,24 @@ void ACityLayoutCoordinator::BuildBoundaryFog()
         {
             for (int32 Y = 0; Y < CountY; ++Y)
             {
+                // 스폰 가능 영역에 면한 첫 줄의 안개만 축소하고 경고색 적용
+                const bool bInnerRow =
+                    (Strip.Max.Y == InnerMin.Y && Y == CountY - 1) ||
+                    (Strip.Min.Y == InnerMax.Y && Y == 0) ||
+                    (Strip.Max.X == InnerMin.X && X == CountX - 1) ||
+                    (Strip.Min.X == InnerMax.X && X == 0);
+                const double FogRadius = bInnerRow ? Radius * InnerRowRadiusScale : Radius;
                 const FVector2D Center = Strip.Min + FVector2D((X + 0.5) * Step.X, (Y + 0.5) * Step.Y);
                 ULocalFogVolumeComponent* Fog = NewObject<ULocalFogVolumeComponent>(this, NAME_None, RF_Transient);
                 AddInstanceComponent(Fog);
                 Fog->ComponentTags.Add(TEXT("CityBoundaryFog"));
                 Fog->SetWorldLocation(FVector(Center, FloorBounds.Max.Z + FogHeight));
-                Fog->SetWorldScale3D(FVector(Radius / ULocalFogVolumeComponent::GetBaseVolumeSize()));
+                Fog->SetWorldScale3D(FVector(FogRadius / ULocalFogVolumeComponent::GetBaseVolumeSize()));
                 Fog->SetRadialFogExtinction(1.8f);
                 Fog->SetHeightFogExtinction(3.2f);
                 Fog->SetHeightFogFalloff(1000.0f);
-                Fog->SetFogAlbedo(FLinearColor(0.72f, 0.75f, 0.61f));
-                Fog->SetFogEmissive(FLinearColor(0.10f, 0.12f, 0.085f));
+                Fog->SetFogAlbedo(bInnerRow ? InnerRowAlbedo : FLinearColor(0.72f, 1.0f, 0.61f));
+                Fog->SetFogEmissive(bInnerRow ? InnerRowEmissive : FLinearColor(0.10f, 0.12f, 0.085f));
                 Fog->RegisterComponent();
                 CityFogVolumes.Add(Fog);
             }

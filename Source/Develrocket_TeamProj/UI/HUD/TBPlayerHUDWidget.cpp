@@ -108,11 +108,11 @@ void UTBPlayerHUDWidget::ShowPowerPanel()
 	}
 }
 
-void UTBPlayerHUDWidget::SetPowerDamageMultiplier(float DamageMultiplier)
+void UTBPlayerHUDWidget::SetPowerGaugeRatio(float Ratio)
 {
 	if (HealthBar)
 	{
-		HealthBar->SetPowerDamageMultiplier(DamageMultiplier);
+		HealthBar->SetPowerGaugeRatio(Ratio);
 	}
 }
 

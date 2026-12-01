@@ -400,6 +400,7 @@ private:
 	float ActiveRollRecoveryInterpSpeed = 12.0f;
 	float ActiveRollRecoveryYawTolerance = 1.0f;
 
+	friend class UTBBloodPulseCameraModifier;
 	void UpdateBloodPulseVisual();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Blood Pulse")

@@ -573,7 +573,7 @@ void ATBPlayerHUD::RefreshPowerHUD()
 {
     if (const ATBPlayerState* PlayerState = BoundPowerPlayerState.Get(); PlayerState && HUDWidget)
     {
-        HUDWidget->SetPowerDamageMultiplier(PlayerState->GetPowerDamageMultiplier());
+        HUDWidget->SetPowerGaugeRatio(PlayerState->GetPowerGaugeRatio());
     }
 }
 

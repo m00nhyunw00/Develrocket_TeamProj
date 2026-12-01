@@ -1,11 +1,13 @@
 #include "Character/Player/TBPlayer.h"
 
-#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/TBOutlineComponent.h"
 #include "Components/TBPoolStateComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Rendering/TBBloodPulseCameraModifier.h"
 
 namespace
 {
@@ -18,6 +20,15 @@ namespace
 	{
 		const AGameStateBase* GameState = World.GetGameState();
 		return GameState ? GameState->GetServerWorldTimeSeconds() : World.GetTimeSeconds();
+	}
+
+	bool EnsureBloodPulseCamera(ATBPlayer& Player)
+	{
+		const APlayerController* Controller = Player.GetController<APlayerController>();
+		APlayerCameraManager* CameraManager = Controller && Controller->GetLocalPlayer() ? Controller->PlayerCameraManager.Get() : nullptr;
+		return IsValid(CameraManager)
+			&& (CameraManager->FindCameraModifierByClass(UTBBloodPulseCameraModifier::StaticClass())
+				|| CameraManager->AddNewCameraModifier(UTBBloodPulseCameraModifier::StaticClass()));
 	}
 }
 
@@ -37,7 +48,7 @@ namespace
 void ATBPlayer::ClientStartBloodPulse_Implementation(FVector_NetQuantize Origin, float MaxRadius, float ExpansionSeconds,
 	double ServerStart)
 {
-	if (!IsLocallyControlled() || IsDead() || !GetWorld() || !FirstPersonCamera || !BloodPulseMaterial) return;
+	if (!IsLocallyControlled() || IsDead() || !GetWorld() || !BloodPulseMaterial || !EnsureBloodPulseCamera(*this)) return;
 
 	const double Elapsed = FMath::Max(0.0, GetBloodPulseServerTime(*GetWorld()) - ServerStart);
 	if (Elapsed >= ExpansionSeconds) return;
@@ -54,12 +65,11 @@ void ATBPlayer::ClientStartBloodPulse_Implementation(FVector_NetQuantize Origin,
 	bBloodPulseReachedMaxRadius = false;
 	BloodPulseMaterialInstance->SetVectorParameterValue(PulseOriginParameter, FLinearColor(Origin.X, Origin.Y, Origin.Z));
 	UpdateBloodPulseVisual();
-	FirstPersonCamera->AddOrUpdateBlendable(BloodPulseMaterialInstance.Get(), 1.0f);
 }
 
 void ATBPlayer::ClientRevealBloodPulseHits_Implementation(const TArray<FTBBloodPulseHit>& Hits)
 {
-	if (!IsLocallyControlled() || IsDead() || !GetWorld()) return;
+	if (!IsLocallyControlled() || IsDead() || !GetWorld() || !EnsureBloodPulseCamera(*this)) return;
 
 	const double Now = GetBloodPulseServerTime(*GetWorld());
 	for (const FTBBloodPulseHit& Hit : Hits)
@@ -74,7 +84,7 @@ void ATBPlayer::ClientRevealBloodPulseHits_Implementation(const TArray<FTBBloodP
 		}
 		if (UTBOutlineComponent* Outline = Target->FindComponentByClass<UTBOutlineComponent>())
 		{
-			Outline->RevealWithBloodPulse(Hit.ServerExpiration - Now);
+			Outline->RevealWithBloodPulse(this, Hit.ServerExpiration - Now);
 		}
 	}
 }
@@ -86,7 +96,6 @@ void ATBPlayer::UpdateBloodPulseVisual()
 	const double Elapsed = GetBloodPulseServerTime(*GetWorld()) - BloodPulseServerStart;
 	if (IsDead() || (bBloodPulseReachedMaxRadius && Elapsed >= BloodPulseExpansionSeconds + PulseEndHoldSeconds))
 	{
-		FirstPersonCamera->RemoveBlendable(BloodPulseMaterialInstance.Get());
 		BloodPulseExpansionSeconds = 0.0f;
 		return;
 	}

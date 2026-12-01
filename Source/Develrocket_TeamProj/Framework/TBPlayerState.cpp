@@ -10,10 +10,18 @@
 #include "AbilitySystem/Attributes/TBPlayerAttributeSet.h"
 #include "Character/Player/TBPlayer.h"
 #include "Data/TBCharacterClassData.h"
+#include "Engine/World.h"
 #include "Framework/TBGameModeBase.h"
+#include "Framework/TBLevelManager.h"
 #include "Framework/TBLobbyManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+
+namespace
+{
+	constexpr float PowerDecayInterval = 0.25f;
+}
 
 ATBPlayerState::ATBPlayerState()
 {
@@ -34,11 +42,18 @@ UAbilitySystemComponent* ATBPlayerState::GetAbilitySystemComponent() const
 	return AbilitySystemComponent.Get();
 }
 
+void ATBPlayerState::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(PowerDecayTimer);
+	Super::EndPlay(EndPlayReason);
+}
+
 void ATBPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATBPlayerState, MatchStats);
 	DOREPLIFETIME_CONDITION(ATBPlayerState, PowerPoints, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(ATBPlayerState, PowerGaugeSettings, COND_OwnerOnly);
 	DOREPLIFETIME(ATBPlayerState, SelectedClassData);
 }
 
@@ -62,12 +77,7 @@ void ATBPlayerState::AddMatchDeath()
 	}
 
 	++MatchStats.Deaths;
-	constexpr float PowerRetentionOnDeath = 0.30f;
-	if (PowerPoints > 0.0f)
-	{
-		PowerPoints *= PowerRetentionOnDeath;
-		OnPowerPointsChanged.Broadcast();
-	}
+	SetPowerPoints(PowerPoints * PowerGaugeSettings.PowerRetentionOnDeath);
 	ForceNetUpdate();
 }
 
@@ -82,15 +92,52 @@ void ATBPlayerState::AddMatchScore(int32 Points)
 	ForceNetUpdate();
 }
 
-void ATBPlayerState::AddPowerPoints(float Points)
+void ATBPlayerState::RecordDamageDealt(float AppliedDamage)
 {
-	if (!HasAuthority() || !FMath::IsFinite(Points) || Points <= 0.0f)
+	if (!HasAuthority() || IsInactive() || !FMath::IsFinite(AppliedDamage) || AppliedDamage <= 0.0f
+		|| AbilitySystemComponent->HasMatchingGameplayTag(TBGameplayTags::State_Lobby))
 	{
 		return;
 	}
 
-	const float NewPowerPoints = PowerPoints + Points;
-	if (!FMath::IsFinite(NewPowerPoints) || NewPowerPoints == PowerPoints)
+	// 첫 유효 타격에서 현재 레벨의 공통 설정을 가져와 소유 클라이언트에도 복제
+	if (!bPowerGaugeSettingsInitialized)
+	{
+		bPowerGaugeSettingsInitialized = true;
+		if (const auto* LevelManager = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass())))
+		{
+			PowerGaugeSettings = LevelManager->GetPowerGaugeSettings();
+			ForceNetUpdate();
+		}
+	}
+
+	if (PowerGaugeSettings.PowerPerDamage <= 0.0f)
+	{
+		return;
+	}
+
+	// 최대치에서도 유효 타격마다 감소 시작 시간 갱신
+	if (PowerGaugeSettings.PowerDecayPerSecond > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(PowerDecayTimer, this, &ThisClass::DecayPowerPoints,
+			PowerDecayInterval, true, PowerGaugeSettings.PowerDecayDelay + PowerDecayInterval);
+	}
+	SetPowerPoints(PowerPoints + AppliedDamage * PowerGaugeSettings.PowerPerDamage);
+}
+
+void ATBPlayerState::DecayPowerPoints()
+{
+	SetPowerPoints(PowerPoints - PowerGaugeSettings.PowerDecayPerSecond * PowerDecayInterval);
+	if (PowerPoints <= 0.0f)
+	{
+		GetWorldTimerManager().ClearTimer(PowerDecayTimer);
+	}
+}
+
+void ATBPlayerState::SetPowerPoints(float NewPowerPoints)
+{
+	NewPowerPoints = FMath::Clamp(NewPowerPoints, 0.0f, FMath::Max(1.0f, PowerGaugeSettings.MaxPowerPoints));
+	if (NewPowerPoints == PowerPoints)
 	{
 		return;
 	}
@@ -100,17 +147,19 @@ void ATBPlayerState::AddPowerPoints(float Points)
 	ForceNetUpdate();
 }
 
-void ATBPlayerState::OnRep_PowerPoints()
+void ATBPlayerState::OnRep_PowerGauge()
 {
 	OnPowerPointsChanged.Broadcast();
 }
 
 float ATBPlayerState::GetPowerDamageMultiplier() const
 {
-	constexpr float DamageGrowth = 0.08f;
-	constexpr float PowerPointsScale = 3.0f;
-	const float DamageBonus = DamageGrowth * FMath::Loge(1.0f + PowerPoints / PowerPointsScale);
-	return 1.0f + FMath::Min(DamageBonus, MaxPowerDamageBonus);
+	return 1.0f + PowerGaugeSettings.MaxPowerDamageBonus * GetPowerGaugeRatio();
+}
+
+float ATBPlayerState::GetPowerGaugeRatio() const
+{
+	return FMath::Clamp(PowerPoints / FMath::Max(1.0f, PowerGaugeSettings.MaxPowerPoints), 0.0f, 1.0f);
 }
 
 void ATBPlayerState::InitializeGameplayData()

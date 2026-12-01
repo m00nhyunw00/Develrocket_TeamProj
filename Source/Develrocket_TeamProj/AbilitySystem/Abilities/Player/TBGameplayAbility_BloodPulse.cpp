@@ -3,16 +3,13 @@
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "AbilitySystemComponent.h"
 #include "Character/Player/TBPlayer.h"
-#include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/TBOutlineComponent.h"
 #include "Components/TBPoolStateComponent.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameplayEffectComponents/TargetTagsGameplayEffectComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "TBGameplayTags.h"
 #include "TimerManager.h"
 
@@ -20,26 +17,6 @@ namespace
 {
 	const FName CostMagnitudeName(TEXT("BloodPulse.BloodCost"));
 	constexpr float PulseUpdateInterval = 0.05f;
-
-#if ENABLE_DRAW_DEBUG
-	TAutoConsoleVariable<int32> CVarDebugBloodPulse(
-		TEXT("tb.Debug.BloodPulse"), 1, TEXT("Draw the server's Blood Pulse radius and hit collision in PIE (0: off, 1: on)."));
-
-	void DrawBloodPulseHit(const UWorld* World, const UPrimitiveComponent& Collision)
-	{
-		constexpr float HitMarkerLifetime = 0.35f;
-		if (const UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(&Collision))
-		{
-			DrawDebugCapsule(World, Capsule->GetComponentLocation(), Capsule->GetScaledCapsuleHalfHeight(),
-				Capsule->GetScaledCapsuleRadius(), Capsule->GetComponentQuat(), FColor::Green, false, HitMarkerLifetime, SDPG_Foreground, 1.5f);
-		}
-		else
-		{
-			const FBox Bounds = Collision.Bounds.GetBox();
-			DrawDebugBox(World, Bounds.GetCenter(), Bounds.GetExtent(), FColor::Green, false, HitMarkerLifetime, SDPG_Foreground, 1.5f);
-		}
-	}
-#endif
 }
 
 UTBGameplayEffect_BloodPulseCost::UTBGameplayEffect_BloodPulseCost()
@@ -158,13 +135,6 @@ void UTBGameplayAbility_BloodPulse::AdvanceWave()
 	const double ServerNow = GameState ? GameState->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
 	const double Elapsed = ServerNow - StartTime;
 	const float Radius = MaxRadius * FMath::Clamp(Elapsed / ExpansionSeconds, 0.0, 1.0);
-#if ENABLE_DRAW_DEBUG
-	const bool bDrawDebug = World->WorldType == EWorldType::PIE && CVarDebugBloodPulse.GetValueOnGameThread() != 0;
-	if (bDrawDebug)
-	{
-		DrawDebugSphere(World, Origin, Radius, 24, FColor::Cyan, false, PulseUpdateInterval, SDPG_Foreground, 1.0f);
-	}
-#endif
 	TArray<FOverlapResult> Overlaps;
 	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity,
 		FCollisionObjectQueryParams::AllObjects, FCollisionShape::MakeSphere(Radius),
@@ -184,12 +154,6 @@ void UTBGameplayAbility_BloodPulse::AdvanceWave()
 		RevealedActors.Add(Target);
 		const float RevealSeconds = Target->IsA<ATBPlayer>() ? PlayerRevealSeconds : OtherRevealSeconds;
 		Hits.Add({Target, ServerNow + RevealSeconds, Pool ? static_cast<int64>(Pool->GetPoolGeneration()) : -1});
-#if ENABLE_DRAW_DEBUG
-		if (bDrawDebug)
-		{
-			DrawBloodPulseHit(World, *Collision);
-		}
-#endif
 	}
 
 	// Limit the size of one reliable RPC in crowded areas.

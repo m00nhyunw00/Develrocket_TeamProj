@@ -1,20 +1,18 @@
 #include "Rendering/TBOutlineSubsystem.h"
 
+#include "Character/Player/TBPlayer.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/TBOutlineComponent.h"
-#include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "Misc/App.h"
-#include "RHITypes.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
-#include "UObject/WeakInterfacePtr.h"
 
 UTBOutlineSubsystem::UTBOutlineSubsystem()
 {
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(
 		TEXT("/Game/_Game/Materials/Outline/M_PP_SkeletalOutline.M_PP_SkeletalOutline"));
 	OutlineMaterial = Material.Object;
+	UsedStencils.Init(false, StencilCount);
 }
 
 bool UTBOutlineSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) const
@@ -22,61 +20,10 @@ bool UTBOutlineSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) const
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE || WorldType == EWorldType::GamePreview;
 }
 
-bool UTBOutlineSubsystem::EncompassesPoint(FVector Point, float SphereRadius, float* OutDistanceToPoint)
+void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveComponent* Mesh,
+	const FTBOutlineStyle& Style, TArray<TWeakObjectPtr<ATBPlayer>> Viewers)
 {
-	if (OutDistanceToPoint)
-	{
-		*OutDistanceToPoint = 0.0f;
-	}
-	return true;
-}
-
-FPostProcessVolumeProperties UTBOutlineSubsystem::GetProperties() const
-{
-	FPostProcessVolumeProperties Properties{};
-	Properties.Settings = &Settings;
-	Properties.BlendWeight = 1.0f;
-	Properties.bIsEnabled = !Outlines.IsEmpty();
-	Properties.bIsUnbound = true;
-	Properties.VolumeGuid = VolumeGuid;
-	return Properties;
-}
-
-bool UTBOutlineSubsystem::InitializePass()
-{
-	if (OutlineMID)
-	{
-		return true;
-	}
-	if (!OutlineMaterial || !FApp::CanEverRender() || GetWorld()->GetNetMode() == NM_DedicatedServer)
-	{
-		return false;
-	}
-
-	Styles.Init(FFloat16Color(FLinearColor::Transparent), StencilCount);
-	StyleTexture = UTexture2D::CreateTransient(StencilCount, 1, PF_FloatRGBA);
-	if (!StyleTexture)
-	{
-		return false;
-	}
-	StyleTexture->NeverStream = true;
-	StyleTexture->SRGB = false;
-	StyleTexture->Filter = TF_Nearest;
-	StyleTexture->AddressX = TA_Clamp;
-	StyleTexture->AddressY = TA_Clamp;
-	StyleTexture->UpdateResource();
-
-	OutlineMID = UMaterialInstanceDynamic::Create(OutlineMaterial, this);
-	OutlineMID->SetTextureParameterValue(TEXT("OutlineStyles"), StyleTexture);
-	Settings.AddBlendable(OutlineMID.Get(), 1.0f);
-	VolumeGuid = FGuid::NewGuid();
-	GetWorld()->AddPostProcessVolume(TWeakInterfacePtr<IInterface_PostProcessVolume>(this));
-	return true;
-}
-
-void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveComponent* Mesh, const FTBOutlineStyle& Style)
-{
-	if (!InitializePass())
+	if (GetWorld()->GetNetMode() == NM_DedicatedServer)
 	{
 		return;
 	}
@@ -98,7 +45,7 @@ void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveC
 		}
 
 		int32 Stencil = FirstOutlineStencil;
-		while (Stencil < StencilCount && Styles[Stencil].A.GetFloat() != 0.0f)
+		while (Stencil < StencilCount && UsedStencils[Stencil])
 		{
 			++Stencil;
 		}
@@ -108,7 +55,8 @@ void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveC
 			return;
 		}
 
-		Entry = &Outlines.Add(Component, {Mesh, Stencil, Mesh->CustomDepthStencilValue, Mesh->bRenderCustomDepth != 0});
+		Entry = &Outlines.Add(Component, {Mesh, Stencil, Mesh->CustomDepthStencilValue, Mesh->bRenderCustomDepth != 0, {}, {}});
+		UsedStencils[Stencil] = true;
 		Mesh->SetCustomDepthStencilValue(Stencil);
 		Mesh->SetRenderCustomDepth(true);
 	}
@@ -117,8 +65,25 @@ void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveC
 	FLinearColor PackedStyle = Style.Color.GetClamped(0.0f, 65504.0f);
 	// The post-process material interprets a negative radius as visible through walls.
 	PackedStyle.A = -Radius;
-	Styles[Entry->Stencil] = FFloat16Color(PackedStyle);
-	UploadStyles();
+	Entry->Style = FFloat16Color(PackedStyle);
+	Entry->Viewers = MoveTemp(Viewers);
+}
+
+bool UTBOutlineSubsystem::GetViewStyles(ATBPlayer* Viewer, TArray<FFloat16Color>& OutStyles) const
+{
+	OutStyles.Reset();
+	const TWeakObjectPtr<ATBPlayer> ViewerKey(Viewer);
+	for (const auto& Pair : Outlines)
+	{
+		const FOutlineEntry& Entry = Pair.Value;
+		if (!Entry.Mesh.IsValid() || !Entry.Viewers.Contains(ViewerKey)) continue;
+		if (OutStyles.IsEmpty())
+		{
+			OutStyles.Init(FFloat16Color(FLinearColor::Transparent), StencilCount);
+		}
+		OutStyles[Entry.Stencil] = Entry.Style;
+	}
+	return !OutStyles.IsEmpty();
 }
 
 void UTBOutlineSubsystem::RemoveOutline(UTBOutlineComponent* Component)
@@ -127,8 +92,7 @@ void UTBOutlineSubsystem::RemoveOutline(UTBOutlineComponent* Component)
 	if (Outlines.RemoveAndCopyValue(Component, Entry))
 	{
 		RestoreMesh(Entry);
-		Styles[Entry.Stencil] = FFloat16Color(FLinearColor::Transparent);
-		UploadStyles();
+		UsedStencils[Entry.Stencil] = false;
 	}
 }
 
@@ -141,36 +105,13 @@ void UTBOutlineSubsystem::RestoreMesh(const FOutlineEntry& Entry)
 	}
 }
 
-void UTBOutlineSubsystem::UploadStyles()
-{
-	float MaxRadius = 0.0f;
-	for (const FFloat16Color& Style : Styles)
-	{
-		MaxRadius = FMath::Max(MaxRadius, FMath::Abs(Style.A.GetFloat()));
-	}
-	OutlineMID->SetScalarParameterValue(TEXT("OutlineMaxRadius"), MaxRadius);
-
-	const uint32 Pitch = StencilCount * sizeof(FFloat16Color);
-	uint8* Pixels = static_cast<uint8*>(FMemory::Malloc(Pitch));
-	FMemory::Memcpy(Pixels, Styles.GetData(), Pitch);
-	static const FUpdateTextureRegion2D Region(0, 0, 0, 0, StencilCount, 1);
-	StyleTexture->UpdateTextureRegions(0, 1, &Region, Pitch, sizeof(FFloat16Color), Pixels,
-		[](uint8* Data, const FUpdateTextureRegion2D*) { FMemory::Free(Data); });
-}
-
 void UTBOutlineSubsystem::Deinitialize()
 {
-	if (OutlineMID)
-	{
-		GetWorld()->RemovePostProcessVolume(this);
-	}
 	for (const auto& Pair : Outlines)
 	{
 		RestoreMesh(Pair.Value);
 	}
 	Outlines.Reset();
-	Settings.WeightedBlendables.Array.Reset();
-	OutlineMID = nullptr;
-	StyleTexture = nullptr;
+	UsedStencils.Reset();
 	Super::Deinitialize();
 }
