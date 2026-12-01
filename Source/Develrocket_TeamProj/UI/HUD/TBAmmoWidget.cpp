@@ -1,5 +1,15 @@
 ﻿#include "UI/HUD/TBAmmoWidget.h"
 #include "Components/TextBlock.h"
+#include "Components/ProgressBar.h"
+
+void UTBAmmoWidget::SetPowerGaugeRatio(float Ratio)
+{
+	if (PowerIcon)
+	{
+		// 투명 여백을 제외한 아이콘 영역 기준으로 채움 (0이면 완전히 비움)
+		PowerIcon->SetPercent(Ratio > 0.0f ? FMath::Lerp(PowerFillStart, PowerFillEnd, FMath::Clamp(Ratio, 0.0f, 1.0f)) : 0.0f);
+	}
+}
 
 void UTBAmmoWidget::SetAmmo(int32 CurrentAmmo, int32 AmmoAtLastReload, int32 MagazineSize, bool bCanReload)
 {

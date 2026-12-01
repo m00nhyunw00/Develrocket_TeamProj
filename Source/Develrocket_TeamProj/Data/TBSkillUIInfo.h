@@ -27,4 +27,8 @@ struct FTBSkillUIInfo
 	// 이 태그가 ASC에 붙어 있는 동안 쿨다운으로 표시
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
 	FGameplayTag CooldownTag;
+
+	// 이 태그가 ASC에 붙어 있는 동안 아이콘 표면에 불타는 연출 (예: 블랙우드 Empower → State.Empowered)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
+	FGameplayTag ActiveTag;
 };

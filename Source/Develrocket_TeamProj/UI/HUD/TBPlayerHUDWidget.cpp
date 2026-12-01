@@ -101,18 +101,15 @@ UImage* UTBPlayerHUDWidget::CreateAimDot()
 
 void UTBPlayerHUDWidget::ShowPowerPanel()
 {
-	// 피해량 강화는 체력 실루엣의 노란 테두리·숫자로 표시 (기존 스킬바 옆 패널 대체)
-	if (HealthBar)
-	{
-		HealthBar->SetPowerVisible(true);
-	}
+	// 피해량 강화는 탄약 위젯의 무기 아이콘이 보라색으로 차오르는 것으로 표시
+	// 무기 아이콘은 로비에서도 항상 보이므로 따로 켤 것이 없음 (실루엣 테두리는 사용하지 않아 계속 숨김)
 }
 
 void UTBPlayerHUDWidget::SetPowerGaugeRatio(float Ratio)
 {
-	if (HealthBar)
+	if (Ammo)
 	{
-		HealthBar->SetPowerGaugeRatio(Ratio);
+		Ammo->SetPowerGaugeRatio(Ratio);
 	}
 }
 
@@ -253,6 +250,14 @@ void UTBPlayerHUDWidget::SetSkillCooldownRemaining(int32 Index, float RemainingS
 	SkillBar->SetSkillCooldownRemaining(Index, RemainingSeconds);
 }
 
+void UTBPlayerHUDWidget::SetSkillActive(int32 Index, bool bActive)
+{
+	if (SkillBar)
+	{
+		SkillBar->SetSkillActive(Index, bActive);
+	}
+}
+
 void UTBPlayerHUDWidget::ShowInteractPrompt(const FText& Key, const FText& Prompt)
 {
 	if (InteractPrompt)
@@ -280,6 +285,17 @@ void UTBPlayerHUDWidget::AddDamageIndicator(const FVector& Origin, AActor* Sourc
 	if (LowHealthOverlay)
 	{
 		LowHealthOverlay->PlayDamageFlash();
+	}
+}
+
+void UTBPlayerHUDWidget::AddSunlightDamage(const FVector& SunOrigin, AActor* Source)
+{
+	// 방향 호 + 핏자국은 일반 피격과 동일하게 재사용
+	AddDamageIndicator(SunOrigin, Source);
+
+	if (HealthBar)
+	{
+		HealthBar->RefreshSunBurn();
 	}
 }
 

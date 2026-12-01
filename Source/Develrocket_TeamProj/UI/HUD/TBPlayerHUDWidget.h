@@ -45,9 +45,11 @@ public:
 	void SetSkill(int32 Index, UTexture2D* Icon, const FText& Key);
 	void SetSkills(const TArray<FTBSkillUIInfo>& Skills);
 	void SetSkillCooldownRemaining(int32 Index, float RemainingSeconds);
+	void SetSkillActive(int32 Index, bool bActive);          // 지속형 스킬 켜짐 → 아이콘 위 불꽃
 	void ShowInteractPrompt(const FText& Key, const FText& Prompt);
 	void HideInteractPrompt();
 	void AddDamageIndicator(const FVector& Origin, AActor* Source);
+	void AddSunlightDamage(const FVector& SunOrigin, AActor* Source);   // 피해 HUD + 체력 실루엣 불
 
 protected:
 	virtual void NativeOnInitialized() override;

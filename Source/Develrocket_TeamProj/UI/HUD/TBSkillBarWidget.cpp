@@ -55,6 +55,14 @@ void UTBSkillBarWidget::SetSkillCooldownRemaining(int32 Index, float RemainingSe
 	SkillSlot->SetCooldownRemaining(RemainingSeconds);
 }
 
+void UTBSkillBarWidget::SetSkillActive(int32 Index, bool bActive)
+{
+	if (UTBSkillSlotWidget* SkillSlot = GetSlot(Index))
+	{
+		SkillSlot->SetActiveBurning(bActive);
+	}
+}
+
 UTBSkillSlotWidget* UTBSkillBarWidget::GetSlot(int32 Index) const
 {
 	return SkillSlots.IsValidIndex(Index) ? SkillSlots[Index].Get() : nullptr;
