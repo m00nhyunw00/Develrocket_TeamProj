@@ -5,16 +5,29 @@
 #include "TBAmmoWidget.generated.h"
 
 class UTextBlock;
+class UProgressBar;
 
 UCLASS()
 class DEVELROCKET_TEAMPROJ_API UTBAmmoWidget : public UUserWidget
 {
 	GENERATED_BODY()
-	
+
 public:
 	void SetAmmo(int32 CurrentAmmo, int32 AmmoAtLastReload, int32 MagazineSize, bool bCanReload);
-	
+	void SetPowerGaugeRatio(float Ratio);                    // 피해량 강화: 무기 아이콘이 아래→위로 보라색으로 차오름
+
 protected:
+	// 무기 아이콘 자리의 강화 게이지 (배경 = 흰 아이콘, 채움 = 보라 아이콘, BottomToTop)
+	UPROPERTY(meta=(BindWidgetOptional))
+	TObjectPtr<UProgressBar> PowerIcon;
+
+	// 아이콘 이미지의 위아래 투명 여백 보정: 강화 0·최대일 때 표시 비율 (직업 Ammo WBP마다 지정)
+	UPROPERTY(EditDefaultsOnly, Category="PowerFill", meta=(ClampMin="0.0", ClampMax="1.0"))
+	float PowerFillStart = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="PowerFill", meta=(ClampMin="0.0", ClampMax="1.0"))
+	float PowerFillEnd = 1.0f;
+
 	//재장전 피드백을 위한 값
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UTextBlock> ReloadText;
