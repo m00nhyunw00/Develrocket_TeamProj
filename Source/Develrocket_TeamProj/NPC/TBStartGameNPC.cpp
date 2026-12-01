@@ -59,26 +59,14 @@ void ATBStartGameNPC::Interact_Implementation(AActor* InteractInstigator)
 		return;
 	}
 
-	// 시작 조건을 만족할 때만 반응 연출 (조건 미달이면 연출 없이 무시)
-	if (!Manager->CanStartGame())
-	{
-		return;
-	}
-
-	Multicast_PlayStartReact();
-
 	// 인원/준비 조건은 StartGame 안에서 다시 검사
+	// 통과하면 시작 컷신(두 NPC Recall 몽타주 → 쾅)이 모두에게 재생된 뒤 전장으로 이동
 	Manager->StartGame();
 }
 
 void ATBStartGameNPC::InteractLocal_Implementation(AActor* InteractInstigator)
 {
-	// 부모의 로컬 재생은 호스트 화면에만 보이므로 호출하지 않음 (Multicast_PlayStartReact가 대신함)
-}
-
-void ATBStartGameNPC::Multicast_PlayStartReact_Implementation()
-{
-	PlayReactMontage();
+	// 부모의 로컬 재생은 호스트 화면에만 보이므로 호출하지 않음 (시작 컷신이 대신함)
 }
 
 bool ATBStartGameNPC::IsHostPawn(const AActor* InteractInstigator)

@@ -9,6 +9,17 @@
 #include "Data/TBCharacterClassData.h"
 #include "Engine/GameInstance.h"
 #include "Framework/TBClassSelectionSubsystem.h"
+#include "Framework/TBStartBoomCameraShake.h"
+#include "Animation/AnimMontage.h"
+#include "Camera/CameraActor.h"
+#include "Camera/PlayerCameraManager.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "NPC/TBReadyNPC.h"
+#include "NPC/TBStartGameNPC.h"
+#include "TimerManager.h"
+#include "UI/TBPlayerHUD.h"
+#include "UObject/ConstructorHelpers.h"
 
 ATBLobbyManager::ATBLobbyManager()
 {
@@ -16,6 +27,15 @@ ATBLobbyManager::ATBLobbyManager()
 	// 거리와 상관없이 모든 클라이언트에 복제
 	bAlwaysRelevant = true;
 	PrimaryActorTick.bCanEverTick = false;
+
+	// 시작 컷신 기본값 (레벨 인스턴스에서 바꿀 수 있음)
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> RecallMontage(
+		TEXT("/Game/_Assets/_Modified/NPC/Recall_Montage.Recall_Montage"));
+	if (RecallMontage.Succeeded())
+	{
+		StartCutsceneMontage = RecallMontage.Object;
+	}
+	BoomCameraShake = UTBStartBoomCameraShake::StaticClass();
 }
 
 void ATBLobbyManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -194,12 +214,112 @@ void ATBLobbyManager::StartGame()
 		}
 	}
 
-	// 넘어갈 인원을 같이 전달 → Battlefield의 LevelManager가 이 인원을 기다림
+	// 시작 컷신을 모두에게 재생하고, 끝나는 시점(쾅 → 검은 화면)에 이동
+	Multicast_PlayStartCutscene();
+
+	const float TravelDelay = GetBoomTime() + FadeOutDelay + FadeOutTime + 0.1f;
+	UE_LOG(LogTemp, Log, TEXT("[TBLobby] 시작 컷신 재생, %.2f초 뒤 이동"), TravelDelay);
+	GetWorldTimerManager().SetTimer(StartCutsceneTravelTimer, this, &ThisClass::TravelToBattlefield, TravelDelay, false);
+}
+
+void ATBLobbyManager::TravelToBattlefield()
+{
+	// 넘어갈 인원을 같이 전달 → Battlefield의 LevelManager가 이 인원의 로딩 완료를 기다림
+	// (컷신 중 나간 사람은 Logout에서 목록에서 빠지므로 지금 인원으로 계산)
 	const FString TravelURL = FString::Printf(TEXT("%s?listen?ExpectedPlayers=%d"),
 		*BattlefieldMapPath, Entries.Num());
 
 	UE_LOG(LogTemp, Log, TEXT("[TBLobby] ServerTravel: %s"), *TravelURL);
 	GetWorld()->ServerTravel(TravelURL);
+}
+
+// 시작 컷신 ----------------------
+
+float ATBLobbyManager::GetBoomTime() const
+{
+	float MontageLength = 0.0f;
+	if (StartCutsceneMontage)
+	{
+		MontageLength = StartCutsceneMontage->GetPlayLength() / FMath::Max(StartCutsceneMontage->RateScale, KINDA_SMALL_NUMBER);
+	}
+	return FMath::Max(0.0f, MontageLength + BoomTimeOffset);
+}
+
+void ATBLobbyManager::Multicast_PlayStartCutscene_Implementation()
+{
+	// 1) 이 머신의 플레이어: HUD 숨김, 입력 차단, 컷신 카메라로 전환
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (PC && PC->IsLocalController())
+	{
+		if (ATBPlayerHUD* HUD = PC->GetHUD<ATBPlayerHUD>())
+		{
+			HUD->SetCinematicMode(true);
+		}
+		if (APawn* Pawn = PC->GetPawn())
+		{
+			Pawn->DisableInput(PC);
+		}
+		if (StartCutsceneCamera)
+		{
+			PC->SetViewTargetWithBlend(StartCutsceneCamera, CameraBlendTime, VTBlend_Cubic);
+		}
+	}
+
+	// 2) 준비 NPC + 시작 NPC가 같은 몽타주 재생 (LoreNPC 등 다른 NPC는 제외)
+	for (TActorIterator<ATBNPCBase> It(GetWorld()); It; ++It)
+	{
+		if (It->IsA<ATBReadyNPC>() || It->IsA<ATBStartGameNPC>())
+		{
+			It->PlayCinematicMontage(StartCutsceneMontage);
+		}
+	}
+
+	// 3) 몽타주가 끝날 즈음 쾅 (서버의 이동 타이머도 같은 GetBoomTime 기준)
+	const float BoomTime = GetBoomTime();
+	if (BoomTime > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(StartCutsceneBoomTimer, this, &ThisClass::PlayLocalBoom, BoomTime, false);
+	}
+	else
+	{
+		PlayLocalBoom();
+	}
+}
+
+void ATBLobbyManager::PlayLocalBoom()
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	APlayerCameraManager* CameraManager = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	if (CameraManager)
+	{
+		if (BoomCameraShake)
+		{
+			CameraManager->StartCameraShake(BoomCameraShake, BoomShakeScale);
+		}
+		// 하얗게 번쩍 → 빠르게 원래 화면으로
+		if (BoomFlashTime > 0.0f)
+		{
+			CameraManager->StartCameraFade(1.0f, 0.0f, BoomFlashTime, FLinearColor::White);
+		}
+	}
+
+	if (BoomSound)
+	{
+		UGameplayStatics::PlaySound2D(this, BoomSound);
+	}
+
+	GetWorldTimerManager().SetTimer(StartCutsceneFadeTimer, this, &ThisClass::PlayLocalFadeOut,
+		FMath::Max(FadeOutDelay, KINDA_SMALL_NUMBER), false);
+}
+
+void ATBLobbyManager::PlayLocalFadeOut()
+{
+	// 검은 화면을 유지한 채 이동 → 로딩 화면으로 이어짐 (소리도 함께 줄임)
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (APlayerCameraManager* CameraManager = PC ? PC->PlayerCameraManager.Get() : nullptr)
+	{
+		CameraManager->StartCameraFade(0.0f, 1.0f, FadeOutTime, FLinearColor::Black, true, true);
+	}
 }
 
 // 알림 ----------------------
