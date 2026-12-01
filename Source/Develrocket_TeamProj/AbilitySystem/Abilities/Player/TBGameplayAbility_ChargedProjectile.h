@@ -29,9 +29,6 @@ public:
     UFUNCTION(BlueprintPure, Category = "Combat|Charge")
     bool HasFired() const { return bFired; }
 
-    // 발사 몽타주의 지정 노티파이에서 실제 투사체 생성
-    void LaunchChargedProjectileFromNotify();
-
 protected:
     // 최대 위력까지 필요한 입력 유지 시간
     UPROPERTY(EditDefaultsOnly, Category = "Combat|Charge", meta = (ClampMin = "0.01", Units = "s"))
@@ -52,10 +49,6 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "Animation|Charge")
     TObjectPtr<UAnimMontage> ChargeFirstPersonMontage;
 
-    // 입력 해제 후 발사 몽타주의 Launch 노티파이까지 대기
-    UPROPERTY(EditDefaultsOnly, Category = "Animation|Charge")
-    bool bWaitForLaunchNotify = false;
-
     UPROPERTY(EditDefaultsOnly, Category = "Combat|Charge")
     FName ChargePreviewSocketName = TEXT("hand_r_ability_socket");
 
@@ -64,11 +57,8 @@ protected:
 
     virtual bool ValidateChargeConfiguration() const;
     virtual bool InitializeChargePreview(ATBProjectile* Preview, float StartServerTime) const;
-    virtual bool InitializeReleasedChargePreview(ATBProjectile* Preview) const;
     virtual bool ShouldLaunchProjectileOnActivate() const override { return false; }
     virtual bool ShouldPlayActionMontagesOnActivate() const override { return false; }
-    virtual bool ShouldWaitForMontageEnd() const override { return bAwaitingLaunch || Super::ShouldWaitForMontageEnd(); }
-    virtual void HandleActionMontageCompleted() override;
     virtual void ApplyCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo) const override;
 
 private:
@@ -80,11 +70,8 @@ private:
 
     void OnMaximumHoldReached();
     void FireChargedProjectile();
-    bool LaunchReleasedProjectile();
     void StartChargePresentation();
     void StopChargePresentation();
-    void StopChargeMontages();
-    void DestroyChargePreviews();
     ATBProjectile* SpawnChargePreview(USkeletalMeshComponent* AttachMesh, bool bLocalPreview);
 
     UPROPERTY(Transient)
@@ -99,7 +86,6 @@ private:
     double ChargeStartTime = 0.0;
     float ReleasedChargeAlpha = 0.0f;
     bool bCharging = false;
-    bool bAwaitingLaunch = false;
     bool bFired = false;
     bool bEndingCharge = false;
     mutable bool bFiredCooldownApplied = false;
