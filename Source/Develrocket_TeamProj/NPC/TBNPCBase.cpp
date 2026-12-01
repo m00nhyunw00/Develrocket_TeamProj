@@ -82,3 +82,16 @@ void ATBNPCBase::PlayReactMontage()
 
 	AnimInstance->Montage_Play(ReactMontage);
 }
+
+float ATBNPCBase::PlayCinematicMontage(UAnimMontage* Montage)
+{
+	UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr;
+	if (!Montage || !AnimInstance)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[NPC] %s: 연출 몽타주 또는 ABP가 없어 재생하지 못함"), *GetName());
+		return 0.0f;
+	}
+
+	// 반응 몽타주(AM_Ready 등)가 재생 중이어도 연출이 우선
+	return AnimInstance->Montage_Play(Montage);
+}

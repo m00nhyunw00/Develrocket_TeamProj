@@ -27,6 +27,10 @@ public:
 	virtual UAnimMontage* GetInteractFirstPersonMontage_Implementation() const override;
 	virtual FGameplayTag GetInteractionAbilityTag_Implementation(AActor* InteractInstigator) const override;
 
+	// [로컬] 연출용 몽타주를 NPC 메시에 재생 (재생 중인 몽타주가 있어도 덮어씀)
+	// 반환값: 재생 길이(초). 재생하지 못하면 0
+	float PlayCinematicMontage(UAnimMontage* Montage);
+
 protected:
 	// 컴포넌트 ----------------------
 

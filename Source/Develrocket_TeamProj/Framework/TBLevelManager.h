@@ -70,6 +70,9 @@ public:
 	bool HasSpawnArea() const { return IsValid(SpawnArea); }
 
 	bool IsLocalCityReady() const { return bLocalCityReady; }
+
+	// [서버] 한 플레이어가 전장 로딩 완료를 보고함 (ATBPlayerState::ServerReportMatchMapLoaded가 호출)
+	void HandlePlayerMatchMapLoaded(APlayerState* PlayerState);
 	bool IsMatchStarted() const { return bMatchStarted; }
 	bool IsSearchingForSpawn() const { return bSearchingForSpawn; }
 	const FTBPowerGaugeSettings& GetPowerGaugeSettings() const { return PowerGaugeSettings; }
@@ -250,6 +253,14 @@ private:
 	void TryAutoStart();
 	void HandleAutoStartTimeout();
 	void HandlePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
+
+	// [로컬] 이 머신의 도시 생성이 끝나면 내 PlayerState로 서버에 보고
+	// 클라는 PlayerState 복제가 늦을 수 있어 생길 때까지 짧게 재시도
+	void ReportLocalMatchMapLoaded();
+	FTimerHandle ReportLoadedRetryTimer;
+
+	// [서버] 접속자 중 로딩 완료를 보고한 인원
+	int32 CountLoadedPlayers() const;
 
 	UFUNCTION()
 	void OnRep_AutoStartMode();
