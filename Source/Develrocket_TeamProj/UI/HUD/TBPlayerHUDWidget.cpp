@@ -283,5 +283,16 @@ void UTBPlayerHUDWidget::AddDamageIndicator(const FVector& Origin, AActor* Sourc
 	}
 }
 
+void UTBPlayerHUDWidget::AddSunlightDamage(const FVector& SunOrigin, AActor* Source)
+{
+	// 방향 호 + 핏자국은 일반 피격과 동일하게 재사용
+	AddDamageIndicator(SunOrigin, Source);
+
+	if (HealthBar)
+	{
+		HealthBar->RefreshSunBurn();
+	}
+}
+
 
 

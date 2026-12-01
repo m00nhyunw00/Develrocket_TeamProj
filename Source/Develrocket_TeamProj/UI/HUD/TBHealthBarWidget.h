@@ -18,9 +18,19 @@ public:
 	void SetHealth(float CurrentHealth, float MaxHealth);
 	void SetPowerGaugeRatio(float Ratio);
 	void SetPowerVisible(bool bVisible);                    // 전장에서만 표시
+	void RefreshSunBurn();                                  // 태양빛 피해 시 불 표시, 유지 시간 재시작
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+
+	// 실루엣 뒤에 겹친 불꽃 이미지 (M_UI_SunBurn 플립북)
+	UPROPERTY(meta=(BindWidgetOptional))
+	TObjectPtr<UWidget> SunBurnEffect;
+
+	// 마지막 태양빛 피해 후 불을 유지하는 시간, 1초 피해 주기보다 길어야 알림 사이에 깜빡이지 않음
+	UPROPERTY(EditDefaultsOnly, Category = "SunBurn", meta = (ClampMin = "1.0", Units = "s"))
+	float SunBurnHoldTime = 1.3f;
 
 	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UProgressBar> PowerOutline;
@@ -56,6 +66,9 @@ protected:
 
 private:
 	void RebuildTicks(float MaxHealth);
+	void HideSunBurn();
+
+	FTimerHandle SunBurnTimer;
 
 	static constexpr float TickHalfWidth = 14.0f / 1600.0f;
 	static constexpr float TickTop = 156.0f / 400.0f;

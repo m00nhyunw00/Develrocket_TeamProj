@@ -491,6 +491,17 @@ void ATBPlayer::ClientNotifyDamageTaken_Implementation(FVector_NetQuantize Origi
     }
 }
 
+// [맞은 클라이언트] 자신을 Source 키로 넘겨 태양 방향 호가 하나만 유지·갱신되게 함
+// (일반 피격은 DamageSource != this일 때만 알리므로 키가 겹치지 않음)
+void ATBPlayer::ClientNotifySunlightDamage_Implementation(FVector_NetQuantize SunOrigin)
+{
+    APlayerController* PC = GetController<APlayerController>();
+    if (ATBPlayerHUD* PlayerHUD = PC ? PC->GetHUD<ATBPlayerHUD>() : nullptr)
+    {
+        PlayerHUD->ShowSunlightDamage(SunOrigin, this);
+    }
+}
+
 void ATBPlayer::ClientNotifyHitConfirmed_Implementation(bool bKilled, uint8 HitIndex)
 {
     APlayerController* PC = GetController<APlayerController>();

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "Data/TBSkillUIInfo.h"
+#include "Data/TBGuideEntry.h"
 #include "TBCharacterClassData.generated.h"
 
 class ATBPlayer;
@@ -84,4 +85,13 @@ public:
 	// HUD 스킬 슬롯 목록 (배열 순서 = 화면 왼쪽부터 슬롯 순서)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
 	TArray<FTBSkillUIInfo> Skills;
+	
+	// 가이드 ----------------------
+	// 가이드 화면 상단 직업 소개
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Guide", meta = (MultiLine = true))
+	FText GuideSummary;
+
+	// 가이드 항목 목록 (배열 순서 = 화면 위에서부터 표시 순서)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Guide")
+	TArray<FTBGuideEntry> GuideEntries;
 };

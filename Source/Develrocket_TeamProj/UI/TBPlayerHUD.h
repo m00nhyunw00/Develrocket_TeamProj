@@ -45,6 +45,9 @@ public:
 	// 피격 방향 표시 (맞은 본인 클라이언트에서 호출)
 	void ShowDamageIndicator(const FVector& Origin, AActor* Source);
 
+	// 태양빛 피해: 피격 방향 표시 + 체력 실루엣 불 효과 (맞은 본인 클라이언트에서 호출)
+	void ShowSunlightDamage(const FVector& SunOrigin, AActor* Source);
+
 	// 명중 피드백 (때린 본인 클라이언트에서 호출)
 	void ShowHitMarker(bool bKilled, uint8 HitIndex);   // HitIndex: 근접 몇 번째 타 (0 = 구분 없음)
 

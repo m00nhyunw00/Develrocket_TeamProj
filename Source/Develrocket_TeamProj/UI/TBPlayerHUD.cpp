@@ -593,6 +593,14 @@ void ATBPlayerHUD::ShowDamageIndicator(const FVector& Origin, AActor* Source)
     }
 }
 
+void ATBPlayerHUD::ShowSunlightDamage(const FVector& SunOrigin, AActor* Source)
+{
+    if (HUDWidget)
+    {
+        HUDWidget->AddSunlightDamage(SunOrigin, Source);
+    }
+}
+
 void ATBPlayerHUD::ShowHitMarker(bool bKilled, uint8 HitIndex)
 {
     if (HUDWidget)
