@@ -38,7 +38,7 @@ private:
 	void OnRep_LastAttackedTarget();
 	void SetLocallySelected(bool bSelected);
 	void HandleBloodChanged(const FOnAttributeChangeData& Data);
-	void HandleDeadTagChanged(FGameplayTag Tag, int32 NewCount);
+	void HandleVisibilityTagChanged(FGameplayTag Tag, int32 NewCount);
 	void RefreshBloodBar();
 	void UpdateBarVisibility();
 	FTimerHandle VisibilityTimer;
@@ -48,4 +48,5 @@ private:
 	FDelegateHandle BloodChangedHandle;
 	FDelegateHandle MaxBloodChangedHandle;
 	FDelegateHandle DeadTagChangedHandle;
+	FDelegateHandle StealthTagChangedHandle;
 };

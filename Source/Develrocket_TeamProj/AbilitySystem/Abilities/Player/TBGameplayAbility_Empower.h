@@ -29,15 +29,21 @@ public:
         bool bReplicateEndAbility,
         bool bWasCancelled) override;
 
-    // 현재 남은 시간에 따른 피해 감소율
+    virtual bool CheckCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+
+    // 활성 강화의 피해 감소율
     float GetDamageReduction() const;
 
-    // 공격 피해량에 배율을 반영하고 강화 종료
+    // 강화 상태를 유지하며 이번 공격 피해량에 배율 반영
     bool ConsumeForAttack(float& InOutDamage);
 
 protected:
     UPROPERTY(EditDefaultsOnly, Category = "Empower")
     TSubclassOf<UGameplayEffect> BuffEffectClass;
+
+    // On 이후 매초 적용하는 혈액 유지 비용
+    UPROPERTY(EditDefaultsOnly, Category = "Empower|Cost")
+    TSubclassOf<UGameplayEffect> PeriodicCostEffectClass;
 
     UPROPERTY(EditDefaultsOnly, Category = "Empower", meta = (ClampMin = "0.0"))
     float InitialSpeedBonus = 0.3f;
@@ -55,10 +61,11 @@ protected:
 
 private:
     FActiveGameplayEffectHandle BuffHandle;
-    FTimerHandle UpdateTimer;
+    FTimerHandle CostTimer;
 
-    float GetRemainingRatio() const;
-    void UpdateSpeedBonus();
+    bool HasValidConfiguration() const;
+    bool HasActiveBuff() const;
+    void ApplyPeriodicCost();
     void OnBuffRemoved(const FGameplayEffectRemovalInfo& RemovalInfo);
 
     UFUNCTION()

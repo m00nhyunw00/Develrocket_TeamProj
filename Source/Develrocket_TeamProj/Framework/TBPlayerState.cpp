@@ -109,9 +109,8 @@ float ATBPlayerState::GetPowerDamageMultiplier() const
 {
 	constexpr float DamageGrowth = 0.08f;
 	constexpr float PowerPointsScale = 3.0f;
-	constexpr float MaxDamageBonus = 0.50f;
 	const float DamageBonus = DamageGrowth * FMath::Loge(1.0f + PowerPoints / PowerPointsScale);
-	return 1.0f + FMath::Min(DamageBonus, MaxDamageBonus);
+	return 1.0f + FMath::Min(DamageBonus, MaxPowerDamageBonus);
 }
 
 void ATBPlayerState::InitializeGameplayData()

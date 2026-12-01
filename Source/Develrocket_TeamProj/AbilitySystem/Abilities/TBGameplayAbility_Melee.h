@@ -35,6 +35,9 @@ public:
 		bool bWasCancelled) override;
 	
 protected:
+	// 이번 근접 공격의 직접 피해로 처치한 경우 실행하는 자식 확장 지점
+	virtual void OnMeleeTargetKilled(AActor* KilledTarget) {}
+
 	// 기본 공격을 사용할 때마다 순환할 몽타주 섹션
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Attack")
 	TArray<FName> AttackSections;

@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "ActiveGameplayEffectHandle.h"
 #include "AbilitySystem/Abilities/TBGameplayAbility_Melee.h"
 #include "TBGameplayAbility_DashAttack.generated.h"
 
@@ -16,6 +17,12 @@ class DEVELROCKET_TEAMPROJ_API UTBGameplayAbility_DashAttack : public UTBGamepla
 public:
 	UTBGameplayAbility_DashAttack();
 
+	// 새로운 질풍참 실행의 쿨타임 추적 상태 초기화
+	virtual void ActivateAbility(FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayAbilityActivationInfo ActivationInfo,
+		const FGameplayEventData* TriggerEventData) override;
+
 	// 3인칭 Melee Trace 시작 프레임에 호출
 	void StartDashFromMeleeTrace(ATBAmanai& Character);
 
@@ -25,6 +32,14 @@ public:
 		bool bReplicateEndAbility, bool bWasCancelled) override;
 
 protected:
+	// 쿨타임 적용과 이번 실행의 효과 핸들 저장
+	virtual void ApplyCooldown(FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayAbilityActivationInfo ActivationInfo) const override;
+
+	// 질풍참 직접 처치 시 쿨타임 초기화
+	virtual void OnMeleeTargetKilled(AActor* KilledTarget) override;
+
 	virtual void OnActionCommitted() override;
 
 	// 준비 동작을 제외한 실제 돌진 구간에서만 공격 Cue 실행
@@ -41,7 +56,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Dash", meta = (ClampMin = "0.01", Units = "s"))
 	float DashDuration = 0.25f;
 
+	// 질풍참으로 처치했을 때 남은 쿨타임 제거 여부
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Dash")
+	bool bResetCooldownOnKill = false;
+
 private:
+	// const 함수인 ApplyCooldown에서 저장하는 서버 측 추적 핸들
+	mutable FActiveGameplayEffectHandle DashCooldownHandle;
+
+	// 한 번의 질풍참에서 중복 초기화 방지
+	bool bCooldownResetThisActivation = false;
+
 	// 발동 순간의 시선 방향. 이번 돌진을 시작하면 소비한다.
 	FVector PendingDashDirection = FVector::ZeroVector;
 

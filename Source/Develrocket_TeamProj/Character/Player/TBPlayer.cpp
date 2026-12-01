@@ -27,6 +27,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "UI/TBPlayerHUD.h"
 #include "Components/TBInteractionComponent.h"
+#include "Components/TBStealthComponent.h"
 #include "Interface/TBInteractInterface.h"
 
 // 컴포넌트 및 회전 설정 ----------------------
@@ -50,6 +51,7 @@ ATBPlayer::ATBPlayer(const FObjectInitializer& ObjectInitializer)
 	
 	// 시선 앞 상호작용 대상 탐지
 	InteractionComponent = CreateDefaultSubobject<UTBInteractionComponent>(TEXT("InteractionComponent"));
+	StealthComponent = CreateDefaultSubobject<UTBStealthComponent>(TEXT("StealthComponent"));
 
 	// 캡슐을 기준으로 1인칭 카메라 배치
 	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
@@ -500,6 +502,15 @@ void ATBPlayer::ClientNotifyDamageTaken_Implementation(FVector_NetQuantize Origi
     }
 }
 
+void ATBPlayer::ClientNotifyHitConfirmed_Implementation(bool bKilled)
+{
+    APlayerController* PC = GetController<APlayerController>();
+    if (ATBPlayerHUD* PlayerHUD = PC ? PC->GetHUD<ATBPlayerHUD>() : nullptr)
+    {
+        PlayerHUD->ShowHitMarker(bKilled);
+    }
+}
+
 void ATBPlayer::ResetInputForDraining()
 {
 	// 이전 점프·앉기 요청 해제
@@ -737,8 +748,22 @@ bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, boo
 	}
 
 	// 명중 시 PS에서 다시 조회하지 않고 전달받은 피해량 사용
-	return bRangedAttack ? DispatchRangedAttackHit(*Target, Damage, this, HitResult)
+	const bool bApplied = bRangedAttack ? DispatchRangedAttackHit(*Target, Damage, this, HitResult)
 		: ITBHitInterface::Execute_ReceiveAttackHit(Target, Damage, this, HitResult);
+
+	// 몬스터·적 플레이어에게 실제 피해가 들어간 경우만 명중 피드백 (시민 제외)
+	if (bApplied)
+	{
+		if (const ATBMonster* Monster = Cast<ATBMonster>(Target))
+		{
+			ClientNotifyHitConfirmed(Monster->IsDead());
+		}
+		else if (const ATBPlayer* Victim = Cast<ATBPlayer>(Target))
+		{
+			ClientNotifyHitConfirmed(Victim->IsDead());
+		}
+	}
+	return bApplied;
 }
 
 // 빙의 및 네트워크 초기화 ----------------------
@@ -1016,6 +1041,8 @@ void ATBPlayer::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 Prev
 void ATBPlayer::UninitializeAbilitySystem()
 {
 	ClearJumpTag();
+	// ASC의 액션 취소에서 구르기가 끝나더라도 이전 Pawn에 은신을 다시 부여하지 않음
+	if (StealthComponent) StealthComponent->UninitializeAbilitySystem();
 	Super::UninitializeAbilitySystem();
 	ClearRollBodyRotation(!IsDead());
 }
@@ -1065,6 +1092,7 @@ void ATBPlayer::InitializeFromPlayerState()
 	}
 
 	InitializeAbilitySystem(TBPlayerState->GetAbilitySystemComponent(), TBPlayerState);
+	if (StealthComponent) StealthComponent->InitializeAbilitySystem(GetAbilitySystemComponent());
 
 	TBPlayerState->InitializeDeathEvents();
 	TBPlayerState->InitializeGameplayData();

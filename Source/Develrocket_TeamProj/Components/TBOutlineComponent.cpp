@@ -20,9 +20,17 @@ void UTBOutlineComponent::SetOutlineSuppressed(bool bSuppressed)
 	RefreshOutline();
 }
 
+void UTBOutlineComponent::SetStealthSuppressed(bool bSuppressed)
+{
+	if (bStealthSuppressed == bSuppressed) return;
+	bStealthSuppressed = bSuppressed;
+	if (bStealthSuppressed) ClearBloodPulseReveal();
+	RefreshOutline();
+}
+
 bool UTBOutlineComponent::CanRevealWithBloodPulse() const
 {
-	return !bOutlineSuppressed
+	return !bOutlineSuppressed && !bStealthSuppressed
 		&& (bDetectableByBloodPulse || (GetOwner() && GetOwner()->IsA<ATBCharacterBase>()));
 }
 

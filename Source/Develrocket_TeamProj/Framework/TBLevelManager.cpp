@@ -1,4 +1,6 @@
 #include "Framework/TBLevelManager.h"
+#include "AbilitySystem/Attributes/TBAttributeSetBase.h"
+#include "AbilitySystemComponent.h"
 #include "Components/DaySystemComponent.h"
 #include "Components/TBSpawnManagerComponent.h"
 #include "Framework/TBSpawnPoolDataAsset.h"
@@ -8,6 +10,7 @@
 #include "Components/CapsuleComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
+#include "GameplayEffect.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
@@ -20,6 +23,12 @@
 #include "GameFramework/GameStateBase.h"
 #include "Engine/GameInstance.h"
 #include "Framework/TBMatchResultSubsystem.h"
+#include "TBGameplayTags.h"
+
+namespace
+{
+	constexpr float OutOfBoundsDamageInterval = 0.25f;
+}
 
 ATBLevelManager::ATBLevelManager()
 {
@@ -78,6 +87,7 @@ void ATBLevelManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(PendingSpawnRetryTimer);
 	GetWorldTimerManager().ClearTimer(AutoStartTimeoutHandle);
 	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+	GetWorldTimerManager().ClearTimer(OutOfBoundsDamageTimer);
 	GetWorldTimerManager().ClearTimer(ReturnToLobbyHandle);
 	for (auto& Entry : PlayerRespawns)
 	{
@@ -419,6 +429,17 @@ bool ATBLevelManager::GetSpawnFloorSearchParameters(AActor*& OutFloor, FBox& Out
 	}
 	if (!IsValid(OutFloor)) return false;
 	OutBounds = OutFloor->GetComponentsBoundingBox(false, false);
+	if (IsValid(SpawnArea))
+	{
+		const FBox AreaBounds = SpawnArea->GetComponentsBoundingBox(true, false);
+		if (!AreaBounds.IsValid) return false;
+
+		// 바닥의 높이 범위는 유지하고 XY 탐색 영역만 제한
+		OutBounds.Min.X = FMath::Max(OutBounds.Min.X, AreaBounds.Min.X);
+		OutBounds.Min.Y = FMath::Max(OutBounds.Min.Y, AreaBounds.Min.Y);
+		OutBounds.Max.X = FMath::Min(OutBounds.Max.X, AreaBounds.Max.X);
+		OutBounds.Max.Y = FMath::Min(OutBounds.Max.Y, AreaBounds.Max.Y);
+	}
 	if (!OutBounds.IsValid || OutBounds.GetExtent().X <= 1.0 || OutBounds.GetExtent().Y <= 1.0) return false;
 	OutMaxAttempts = MaxSpawnAttempts;
 	OutTraceHeight = TraceHeightAboveCity;
@@ -569,7 +590,47 @@ void ATBLevelManager::StartMatchTimer()
 
 	// 실제 종료 판정은 서버 타이머 하나만 (클라는 표시만)
 	GetWorldTimerManager().SetTimer(MatchTimerHandle, this, &ThisClass::HandleMatchTimeUp, MatchDurationSeconds, false);
+	GetWorldTimerManager().SetTimer(OutOfBoundsDamageTimer, this, &ThisClass::ApplyOutOfBoundsDamage, OutOfBoundsDamageInterval, true);
 	UE_LOG(LogTemp, Log, TEXT("[TBLevel] Match timer: %.0fs"), MatchDurationSeconds);
+}
+
+void ATBLevelManager::ApplyOutOfBoundsDamage()
+{
+	if (!HasAuthority() || !bMatchStarted || bMatchEnded
+		|| !FMath::IsFinite(OutOfBoundsDamagePerSecond) || OutOfBoundsDamagePerSecond <= 0.0f) return;
+
+	AActor* Floor = nullptr;
+	FBox SpawnBounds(ForceInit);
+	int32 MaxAttempts = 0;
+	float TraceHeight = 0.0f;
+	if (!GetSpawnFloorSearchParameters(Floor, SpawnBounds, MaxAttempts, TraceHeight)) return;
+
+	const FGameplayAttribute Blood = UTBAttributeSetBase::GetBloodAttribute();
+	UGameplayEffect* DamageEffect = nullptr;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* Controller = It->Get();
+		ATBPlayer* Player = IsValid(Controller) ? Cast<ATBPlayer>(Controller->GetPawn()) : nullptr;
+		if (!IsValid(Player) || Player->IsDead() || SpawnBounds.IsInsideOrOnXY(Player->GetActorLocation())) continue;
+
+		UAbilitySystemComponent* ASC = Player->GetAbilitySystemComponent();
+		if (!IsValid(ASC) || ASC->GetAvatarActor() != Player || !ASC->HasAttributeSetForAttribute(Blood)
+			|| ASC->GetNumericAttribute(Blood) <= 0.0f || ASC->HasMatchingGameplayTag(TBGameplayTags::State_Invulnerable)) continue;
+
+		if (!DamageEffect)
+		{
+			DamageEffect = NewObject<UGameplayEffect>(GetTransientPackage(), NAME_None, RF_Transient);
+			DamageEffect->DurationPolicy = EGameplayEffectDurationType::Instant;
+			FGameplayModifierInfo& Modifier = DamageEffect->Modifiers.AddDefaulted_GetRef();
+			Modifier.Attribute = Blood;
+			Modifier.ModifierOp = EGameplayModOp::Additive;
+			Modifier.ModifierMagnitude = FScalableFloat(-OutOfBoundsDamagePerSecond * OutOfBoundsDamageInterval);
+		}
+
+		FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
+		Context.AddSourceObject(this);
+		ASC->ApplyGameplayEffectToSelf(DamageEffect, 1.0f, Context);
+	}
 }
 
 float ATBLevelManager::GetMatchRemainingSeconds() const
@@ -600,6 +661,7 @@ void ATBLevelManager::HandleMatchTimeUp()
 	}
 
 	bMatchEnded = true;
+	GetWorldTimerManager().ClearTimer(OutOfBoundsDamageTimer);
 
 	// 대기 중인 리스폰 취소 (종료 후 부활 방지)
 	for (auto& Entry : PlayerRespawns)

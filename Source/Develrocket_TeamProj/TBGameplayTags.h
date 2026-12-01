@@ -17,6 +17,7 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reloading);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Jumping);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Rolling);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stealthed);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprinting);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Empowered);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Lobby);       // 로비 규칙 적용 중 (혈액 비용 면제 등)

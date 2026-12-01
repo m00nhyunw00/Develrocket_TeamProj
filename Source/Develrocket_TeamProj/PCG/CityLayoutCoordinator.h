@@ -84,7 +84,7 @@ protected:
 
 private:
     UPROPERTY(Transient) TObjectPtr<UPCGComponent> CityPCG;
-    UPROPERTY(Transient) TArray<TObjectPtr<ULocalFogVolumeComponent>> RoadFogVolumes;
+    UPROPERTY(Transient) TArray<TObjectPtr<ULocalFogVolumeComponent>> CityFogVolumes;
     UPROPERTY(ReplicatedUsing=OnRep_DestroyedProps) FDestroyedCityProps DestroyedProps;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> ChargePropComponents;
     int32 AppliedDestroyedPropCount = 0;
@@ -100,7 +100,8 @@ private:
     UFUNCTION() void OnCleaned(UPCGComponent* Component);
     void ApplyLatestLayout();
     void BuildRoadFog();
-    void ClearRoadFog();
+    void BuildBoundaryFog();
+    void ClearCityFog();
     void CacheChargePropComponents();
     bool BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FTransform& Transform, const FVector& Direction);
 };

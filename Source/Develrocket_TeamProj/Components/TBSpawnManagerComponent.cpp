@@ -349,6 +349,7 @@ bool UTBSpawnManagerComponent::FindSpawnTransform(const FTBSpawnPoolConfig& Entr
 		if (!World->LineTraceSingleByChannel(Hit, FVector(X, Y, FloorBounds.Max.Z + TraceHeight), FVector(X, Y, FloorBounds.Min.Z - 1000.0), ECC_Visibility, Query) || Hit.GetActor() != Floor) continue;
 		FNavLocation NavLocation;
 		if (!Nav->ProjectPointToNavigation(Hit.ImpactPoint, NavLocation, NavData->GetConfig().DefaultQueryExtent, NavData)) continue;
+		if (!FloorBounds.IsInsideOrOnXY(NavLocation.Location)) continue;
 		if (FVector::DistSquared2D(Hit.ImpactPoint, NavLocation.Location) > FMath::Square(25.0f) || FMath::Abs(Hit.ImpactPoint.Z - NavLocation.Location.Z) > 50.0f) continue;
 		const FVector Location = NavLocation.Location + FVector(0.0, 0.0, HalfHeight + 3.0f);
 		bool bTooClose = false;
