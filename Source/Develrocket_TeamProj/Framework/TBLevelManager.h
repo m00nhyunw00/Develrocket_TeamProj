@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "ActiveGameplayEffectHandle.h"
+#include "Data/TBPowerGaugeSettings.h"
 #include "Framework/TBSpawnPoolData.h"
 #include "TBLevelManager.generated.h"
 
@@ -71,6 +72,7 @@ public:
 	bool IsLocalCityReady() const { return bLocalCityReady; }
 	bool IsMatchStarted() const { return bMatchStarted; }
 	bool IsSearchingForSpawn() const { return bSearchingForSpawn; }
+	const FTBPowerGaugeSettings& GetPowerGaugeSettings() const { return PowerGaugeSettings; }
 
 	// 매치 시간 ----------------------
 
@@ -90,7 +92,7 @@ public:
 
 	void RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* Killer);
 	void QueuePlayerRespawn(ATBPlayer& DeadPawn, FActiveGameplayEffectHandle DeathEffect);
-	void RecordMonsterKill(ATBPlayerState& Killer, int32 KillRewardScore, float PowerReward);
+	void RecordMonsterKill(ATBPlayerState& Killer, int32 KillRewardScore);
 
 	// 서버에서 호출. 리스폰할 캐릭터 클래스의 캡슐을 기준으로 위치 탐색.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="City|Player Spawn")
@@ -113,6 +115,9 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UPROPERTY(EditInstanceOnly, Category = "Combat")
+	FTBPowerGaugeSettings PowerGaugeSettings;
 
 	UPROPERTY(EditInstanceOnly, Category="City|Player Spawn", meta=(ClampMin="0.0", Units="cm"))
 	float MinimumPlayerSpawnDistance = 3000.0f;

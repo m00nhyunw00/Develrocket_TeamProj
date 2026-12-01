@@ -81,6 +81,7 @@ bool FTBDashKillCooldownTest::RunTest(const FString& Parameters)
 	ATBAmanai* Attacker = SpawnPlayer(0.0f, AttackerASC);
 	ATBAmanai* Victim = SpawnPlayer(200.0f, VictimASC);
 	if (!TestTrue(TEXT("Attacker and victim have initialized gameplay data"), Attacker && Victim)) return false;
+	const ATBPlayerState* AttackerState = Attacker->GetPlayerState<ATBPlayerState>();
 
 	FGameplayAbilitySpecHandle DashSpecHandle;
 	UTBGameplayAbility_DashAttack* Dash = nullptr;
@@ -135,10 +136,13 @@ bool FTBDashKillCooldownTest::RunTest(const FString& Parameters)
 	VictimASC->AddLooseGameplayTag(TBGameplayTags::State_Invulnerable);
 	Trace->OnImpact.Broadcast(FirstImpact);
 	TestEqual(TEXT("Invulnerable target takes no damage"), VictimASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute()), 10000.0f);
+	TestEqual(TEXT("Invulnerable hit grants no power"), AttackerState->GetPowerPoints(), 0.0f);
 	TestTrue(TEXT("Invulnerable hit keeps cooldown"), HasEffect(FirstCooldown));
 	VictimASC->RemoveLooseGameplayTag(TBGameplayTags::State_Invulnerable);
 	Trace->OnImpact.Broadcast(FirstImpact);
 	TestTrue(TEXT("Nonlethal dash hit applies real damage"), VictimASC->GetNumericAttribute(UTBAttributeSetBase::GetBloodAttribute()) < 10000.0f);
+	const float NonlethalHitPower = AttackerState->GetPowerPoints();
+	TestTrue(TEXT("Nonlethal damage grants power"), NonlethalHitPower > 0.0f);
 	TestTrue(TEXT("Nonlethal dash hit keeps cooldown"), HasEffect(FirstCooldown));
 
 	// 동일 태그·동일 GE라도 별도 적용한 효과 핸들은 제거하지 않아야 함
@@ -150,6 +154,7 @@ bool FTBDashKillCooldownTest::RunTest(const FString& Parameters)
 	VictimASC->SetNumericAttributeBase(UTBAttributeSetBase::GetBloodAttribute(), 1.0f);
 	Trace->OnImpact.Broadcast(FirstImpact);
 	TestTrue(TEXT("Direct dash damage grants real death state"), VictimASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead));
+	TestEqual(TEXT("Lethal damage grants the same power as nonlethal damage"), AttackerState->GetPowerPoints(), NonlethalHitPower * 2.0f);
 	TestFalse(TEXT("Direct lethal dash hit removes this activation cooldown"), HasEffect(FirstCooldown));
 	TestTrue(TEXT("Direct kill preserves unrelated same-tag cooldown"), HasEffect(UnrelatedCooldown));
 	TestTrue(TEXT("Cooldown reset does not terminate current dash"), Dash->IsActive());

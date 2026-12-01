@@ -1,41 +1,36 @@
 #pragma once
 
-#include "Engine/Scene.h"
-#include "Interfaces/Interface_PostProcessVolume.h"
 #include "Math/Float16Color.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "TBOutlineSubsystem.generated.h"
 
 class UTBOutlineComponent;
 class UPrimitiveComponent;
-class UMaterialInstanceDynamic;
 class UMaterialInterface;
-class UTexture2D;
+class ATBPlayer;
 struct FTBOutlineStyle;
 
-/** Maintains one post-process pass and a stencil-indexed style texture per world. */
+/** Allocates world stencil IDs and supplies styles for an individual viewer. */
 UCLASS()
-class UTBOutlineSubsystem : public UWorldSubsystem, public IInterface_PostProcessVolume
+class UTBOutlineSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 
 public:
-	UTBOutlineSubsystem();
-	void SetOutline(UTBOutlineComponent* Component, UPrimitiveComponent* Mesh, const FTBOutlineStyle& Style);
-	void RemoveOutline(UTBOutlineComponent* Component);
-	virtual void Deinitialize() override;
+	static constexpr int32 StencilCount = 256;
 
-	virtual bool EncompassesPoint(FVector Point, float SphereRadius, float* OutDistanceToPoint) override;
-	virtual FPostProcessVolumeProperties GetProperties() const override;
-#if DEBUG_POST_PROCESS_VOLUME_ENABLE
-	virtual FString GetDebugName() const override { return TEXT("Outline"); }
-#endif
+	UTBOutlineSubsystem();
+	void SetOutline(UTBOutlineComponent* Component, UPrimitiveComponent* Mesh, const FTBOutlineStyle& Style,
+		TArray<TWeakObjectPtr<ATBPlayer>> Viewers);
+	void RemoveOutline(UTBOutlineComponent* Component);
+	bool GetViewStyles(ATBPlayer* Viewer, TArray<FFloat16Color>& OutStyles) const;
+	UMaterialInterface* GetOutlineMaterial() const { return OutlineMaterial; }
+	virtual void Deinitialize() override;
 
 protected:
 	virtual bool DoesSupportWorldType(EWorldType::Type WorldType) const override;
 
 private:
-	static constexpr int32 StencilCount = 256;
 	// Reserve the high half of the stencil range for this effect.
 	static constexpr int32 FirstOutlineStencil = 128;
 
@@ -45,25 +40,15 @@ private:
 		int32 Stencil = 0;
 		int32 PreviousStencil = 0;
 		bool bPreviouslyRenderedCustomDepth = false;
+		FFloat16Color Style;
+		TArray<TWeakObjectPtr<ATBPlayer>> Viewers;
 	};
 
-	bool InitializePass();
-	void UploadStyles();
 	void RestoreMesh(const FOutlineEntry& Entry);
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> OutlineMaterial;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> OutlineMID;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UTexture2D> StyleTexture;
-
-	UPROPERTY(Transient)
-	FPostProcessSettings Settings;
-
 	TMap<const UTBOutlineComponent*, FOutlineEntry> Outlines;
-	TArray<FFloat16Color> Styles;
-	FGuid VolumeGuid;
+	TBitArray<> UsedStencils;
 };

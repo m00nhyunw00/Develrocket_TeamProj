@@ -16,7 +16,7 @@ class DEVELROCKET_TEAMPROJ_API UTBHealthBarWidget : public UUserWidget
 
 public:
 	void SetHealth(float CurrentHealth, float MaxHealth);
-	void SetPowerDamageMultiplier(float DamageMultiplier);   // 피해량 강화 → 노란 테두리 갱신
+	void SetPowerGaugeRatio(float Ratio);
 	void SetPowerVisible(bool bVisible);                    // 전장에서만 표시
 
 protected:

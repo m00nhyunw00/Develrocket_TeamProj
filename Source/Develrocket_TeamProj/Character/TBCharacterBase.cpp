@@ -2,6 +2,9 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimNotifies/AnimNotify.h"
 #include "GameplayEffect.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -12,9 +15,11 @@
 #include "Components/TBCharacterMovementComponent.h"
 #include "TBGameplayTags.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
+#include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "Components/DecalComponent.h"
 #include "Components/TBMeleeTraceComponent.h"
 #include "Components/TBOutlineComponent.h"
+#include "Framework/TBPlayerState.h"
 #include "Projectiles/TBProjectile.h"
 #include "Serialization/CustomVersion.h"
 
@@ -394,15 +399,25 @@ bool ATBCharacterBase::ReceiveAttackHit_Implementation(float Damage, AActor* Dam
     }
     
     Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Damage, -Damage);
-    
+
+    const FGameplayAttribute Blood = UTBAttributeSetBase::GetBloodAttribute();
+    const float BloodBefore = TargetASC->GetNumericAttribute(Blood);
     if (!TargetASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get()).WasSuccessfullyApplied())
     {
         return false;
     }
     
-    // GE 적용에 성공하면 공격자의 화면에서 이 대상을 마지막 공격 대상으로 선택
-    // 적용 성공이 실제 Blood 감소를 항상 보장 X
+    // 피해 GE 적용 전후의 Blood 차이만큼 공격자 강화 게이지 충전
+    const float AppliedDamage = BloodBefore - TargetASC->GetNumericAttribute(Blood);
     const APawn* AttackerPawn = Cast<APawn>(DamageSource);
+    if (IsValid(AttackerPawn) && AttackerPawn != this && AppliedDamage > 0.0f)
+    {
+        if (ATBPlayerState* AttackerState = AttackerPawn->GetPlayerState<ATBPlayerState>())
+        {
+            AttackerState->RecordDamageDealt(AppliedDamage);
+        }
+    }
+
     if (IsValid(AttackerPawn) && Cast<APlayerController>(AttackerPawn->GetController()))
     {
         if (UTBBloodBarComponent* AttackerBar = AttackerPawn->FindComponentByClass<UTBBloodBarComponent>())

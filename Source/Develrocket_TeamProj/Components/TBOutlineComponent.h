@@ -4,6 +4,8 @@
 #include "Engine/EngineTypes.h"
 #include "TBOutlineComponent.generated.h"
 
+class ATBPlayer;
+
 USTRUCT(BlueprintType)
 struct FTBOutlineStyle
 {
@@ -28,7 +30,7 @@ public:
 	void SetOutlineSuppressed(bool bSuppressed);
 	void SetStealthSuppressed(bool bSuppressed);
 	bool CanRevealWithBloodPulse() const;
-	void RevealWithBloodPulse(float Duration);
+	void RevealWithBloodPulse(ATBPlayer* Viewer, float Duration);
 	void ClearBloodPulseReveal();
 
 	UFUNCTION(BlueprintCallable, Category = "Outline")
@@ -59,7 +61,8 @@ private:
 
 	bool bOutlineSuppressed = false;
 	bool bStealthSuppressed = false;
-	FTimerHandle BloodPulseRevealTimer;
+	TMap<TWeakObjectPtr<ATBPlayer>, FTimerHandle> BloodPulseRevealTimers;
 
+	void ExpireBloodPulseReveal(TWeakObjectPtr<ATBPlayer> Viewer);
 	void RefreshOutline();
 };

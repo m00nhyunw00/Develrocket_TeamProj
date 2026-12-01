@@ -11,6 +11,8 @@
 #include "TBCharacterBase.generated.h"
 
 struct FActiveGameplayEffectHandle;
+struct FBranchingPointNotifyPayload;
+class UAnimNotifyState;
 class ATBProjectile;
 struct FTBAttackData;
 class UTBMeleeTraceComponent;

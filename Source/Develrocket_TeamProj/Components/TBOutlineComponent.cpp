@@ -1,6 +1,7 @@
 #include "Components/TBOutlineComponent.h"
 
 #include "Character/TBCharacterBase.h"
+#include "Character/Player/TBPlayer.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -34,25 +35,40 @@ bool UTBOutlineComponent::CanRevealWithBloodPulse() const
 		&& (bDetectableByBloodPulse || (GetOwner() && GetOwner()->IsA<ATBCharacterBase>()));
 }
 
-void UTBOutlineComponent::RevealWithBloodPulse(float Duration)
+void UTBOutlineComponent::RevealWithBloodPulse(ATBPlayer* Viewer, float Duration)
 {
 	UWorld* World = GetWorld();
-	if (!World || World->GetNetMode() == NM_DedicatedServer || !CanRevealWithBloodPulse() || Duration <= 0.0f)
+	if (!World || !IsValid(Viewer) || Viewer->GetWorld() != World || !Viewer->IsLocallyControlled()
+		|| World->GetNetMode() == NM_DedicatedServer || !CanRevealWithBloodPulse() || Duration <= 0.0f)
 	{
 		return;
 	}
 
-	World->GetTimerManager().SetTimer(BloodPulseRevealTimer, this, &ThisClass::ClearBloodPulseReveal, Duration, false);
+	const TWeakObjectPtr<ATBPlayer> ViewerKey(Viewer);
+	FTimerHandle& Timer = BloodPulseRevealTimers.FindOrAdd(ViewerKey);
+	World->GetTimerManager().SetTimer(Timer,
+		FTimerDelegate::CreateUObject(this, &ThisClass::ExpireBloodPulseReveal, ViewerKey), Duration, false);
+	RefreshOutline();
+}
+
+void UTBOutlineComponent::ExpireBloodPulseReveal(TWeakObjectPtr<ATBPlayer> Viewer)
+{
+	BloodPulseRevealTimers.Remove(Viewer);
 	RefreshOutline();
 }
 
 void UTBOutlineComponent::ClearBloodPulseReveal()
 {
-	if (UWorld* World = GetWorld(); World && BloodPulseRevealTimer.IsValid())
+	if (BloodPulseRevealTimers.IsEmpty()) return;
+	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(BloodPulseRevealTimer);
-		RefreshOutline();
+		for (auto& Entry : BloodPulseRevealTimers)
+		{
+			World->GetTimerManager().ClearTimer(Entry.Value);
+		}
 	}
+	BloodPulseRevealTimers.Reset();
+	RefreshOutline();
 }
 
 void UTBOutlineComponent::SetOutlineStyle(const FTBOutlineStyle& NewStyle)
@@ -80,7 +96,7 @@ void UTBOutlineComponent::OnRegister()
 
 void UTBOutlineComponent::OnUnregister()
 {
-	if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(BloodPulseRevealTimer);
+	ClearBloodPulseReveal();
 	if (UTBOutlineSubsystem* Subsystem = UWorld::GetSubsystem<UTBOutlineSubsystem>(GetWorld()))
 	{
 		Subsystem->RemoveOutline(this);
@@ -110,7 +126,7 @@ void UTBOutlineComponent::RefreshOutline()
 		return;
 	}
 
-	if (!BloodPulseRevealTimer.IsValid() || !CanRevealWithBloodPulse())
+	if (BloodPulseRevealTimers.IsEmpty() || !CanRevealWithBloodPulse())
 	{
 		Subsystem->RemoveOutline(this);
 		return;
@@ -131,7 +147,9 @@ void UTBOutlineComponent::RefreshOutline()
 
 	if (IsValid(Mesh) && (Mesh->IsA<USkeletalMeshComponent>() || Mesh->IsA<UStaticMeshComponent>()))
 	{
-		Subsystem->SetOutline(this, Mesh, Style);
+		TArray<TWeakObjectPtr<ATBPlayer>> Viewers;
+		BloodPulseRevealTimers.GenerateKeyArray(Viewers);
+		Subsystem->SetOutline(this, Mesh, Style, MoveTemp(Viewers));
 	}
 	else
 	{

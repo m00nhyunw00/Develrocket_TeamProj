@@ -4,6 +4,7 @@
 #include "AbilitySystemInterface.h"
 #include "GameFramework/PlayerState.h"
 #include "Data/TBClassChangeTypes.h"
+#include "Data/TBPowerGaugeSettings.h"
 #include "TBPlayerState.generated.h"
 
 struct FGameplayTag;
@@ -59,7 +60,7 @@ public:
 	void AddMatchKill(int32 Points);
 	void AddMatchDeath();
 	void AddMatchScore(int32 Points);
-	void AddPowerPoints(float Points);
+	void RecordDamageDealt(float AppliedDamage);
 
 	UFUNCTION(BlueprintPure, Category = "Combat|Power")
 	float GetPowerPoints() const { return PowerPoints; }
@@ -67,7 +68,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat|Power")
 	float GetPowerDamageMultiplier() const;
 
-	static constexpr float MaxPowerDamageBonus = 0.50f;   // 피해량 강화 최대치 (+50%), HUD 테두리 비율 기준
+	UFUNCTION(BlueprintPure, Category = "Combat|Power")
+	float GetPowerGaugeRatio() const;
 
 	FSimpleMulticastDelegate OnPowerPointsChanged;
 
@@ -119,6 +121,8 @@ public:
 	FOnTBClassChangeResult OnClassChangeResult;
 
 protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	// 기본 공격 피해량
 	UPROPERTY(EditDefaultsOnly, Category = "GAS|PrimaryAttack", meta = (ClampMin = "0.0"))
 	float PrimaryAttackDamage = 10.0f;
@@ -195,12 +199,20 @@ private:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match", meta = (AllowPrivateAccess = "true"))
 	FTBMatchStats MatchStats;
 
-	// Pawn 교체 후에도 유지되는 매치 내 강화 점수
-	UFUNCTION()
-	void OnRep_PowerPoints();
+	void SetPowerPoints(float NewPowerPoints);
+	void DecayPowerPoints();
 
-	UPROPERTY(ReplicatedUsing = OnRep_PowerPoints)
+	UFUNCTION()
+	void OnRep_PowerGauge();
+
+	UPROPERTY(ReplicatedUsing = OnRep_PowerGauge)
 	float PowerPoints = 0.0f;
+
+	UPROPERTY(ReplicatedUsing = OnRep_PowerGauge)
+	FTBPowerGaugeSettings PowerGaugeSettings;
+
+	bool bPowerGaugeSettingsInitialized = false;
+	FTimerHandle PowerDecayTimer;
 
 	// 반복 초기화에 따른 자원 재설정 및 중복 부여 방지
 	bool bGameplayDataInitialized = false;

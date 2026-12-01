@@ -35,7 +35,7 @@ class DEVELROCKET_TEAMPROJ_API UTBPlayerHUDWidget : public UUserWidget
 	
 public:
 	void ShowPowerPanel();                                   // 전장에서 체력 실루엣의 피해량 강화 표시를 켬
-	void SetPowerDamageMultiplier(float DamageMultiplier);   // 체력 실루엣의 노란 테두리·숫자로 전달
+	void SetPowerGaugeRatio(float Ratio);
 	void SetHealth(float CurrentHealth, float MaxHealth);
 	void SetCrosshairSpread(float Spread);
 	void NotifyShotFired();
