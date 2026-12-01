@@ -33,6 +33,10 @@
 #include "Components/TBBloodAbsorptionComponent.h"
 #include "Components/TBStealthComponent.h"
 #include "Interface/TBInteractInterface.h"
+#include "LevelSequence.h"
+#include "LevelSequenceActor.h"
+#include "LevelSequencePlayer.h"
+#include "DefaultLevelSequenceInstanceData.h"
 
 // 컴포넌트 및 회전 설정 ----------------------
 
@@ -419,6 +423,13 @@ void ATBPlayer::OnRep_PawnDead()
 	if (IsValid(FirstPersonWeaponMesh.Get()))
 	{
 		FirstPersonWeaponMesh->SetHiddenInGame(true, true);
+	}
+
+	// 사망 GA는 서버 전용이라 클라이언트에서 실행되지 않음
+	// → 복제로 모든 머신에서 호출되는 여기서, 죽은 본인 화면에만 3인칭 카메라 재생
+	if (IsLocallyControlled())
+	{
+		PlayDeathCamera();
 	}
 }
 
@@ -830,6 +841,14 @@ void ATBPlayer::BeginPlay()
 	InitializeWeaponMeshes();
 }
 
+void ATBPlayer::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// 부활 시 서버가 죽은 폰을 Destroy → 각 머신에서 시퀀스 정리
+	StopDeathCamera();
+
+	Super::EndPlay(EndPlayReason);
+}
+
 void ATBPlayer::OnRep_PlayerState()
 {
 	Super::OnRep_PlayerState();
@@ -1179,6 +1198,84 @@ void ATBPlayer::SetDrainCutsceneView(bool bCutsceneView)
 	if (FirstPersonWeaponMesh)
 	{
 		FirstPersonWeaponMesh->SetOwnerNoSee(bCutsceneView);
+	}
+}
+
+void ATBPlayer::PlayDeathCamera()
+{
+	// 시퀀스가 없으면 기존처럼 연출 없이 사망 처리
+	if (!DeathCameraSequence)
+	{
+		return;
+	}
+
+	// 중복 호출 대비, 남아 있는 이전 시퀀스 정리
+	StopDeathCamera();
+
+	// 죽은 위치와 수평 방향 (Pitch·Roll 제거)
+	const FTransform PlayerOrigin(FRotator(0.0f, GetActorRotation().Yaw, 0.0f), GetActorLocation());
+
+	// 제작 레벨 기준으로 찍힌 카메라 키를 현재 위치 기준으로 옮기는 원점
+	const FTransform SequenceOrigin = DeathCameraAuthoredOrigin.Inverse() * PlayerOrigin;
+
+	FMovieSceneSequencePlaybackSettings Settings;
+	Settings.bAutoPlay = false;
+	Settings.bDisableLookAtInput = true;
+	// 끝나도 1인칭 시점으로 돌아가지 않고 마지막 카메라 유지 → 부활(EndPlay) 때 정리
+	Settings.bPauseAtEnd = true;
+
+	ALevelSequenceActor* SequenceActor = nullptr;
+	ULevelSequencePlayer* SequencePlayer = ULevelSequencePlayer::CreateLevelSequencePlayer(this, DeathCameraSequence, Settings, SequenceActor);
+	if (!SequencePlayer || !SequenceActor)
+	{
+		return;
+	}
+
+	DeathCutscenePlayer = SequencePlayer;
+	DeathCutsceneActor = SequenceActor;
+
+	// 1인칭이라 평소 숨긴 전신 메시를 본인에게 표시
+	SetDrainCutsceneView(true);
+
+	// 절대 Transform 섹션(카메라)에 적용할 원점 지정
+	SequenceActor->bOverrideInstanceData = true;
+	if (UDefaultLevelSequenceInstanceData* InstanceData = Cast<UDefaultLevelSequenceInstanceData>(SequenceActor->DefaultInstanceData))
+	{
+		InstanceData->TransformOrigin = SequenceOrigin;
+	}
+
+	SequencePlayer->Play();
+}
+
+void ATBPlayer::StopDeathCamera()
+{
+	// 재생한 적이 없으면 아무것도 하지 않음 (EndPlay는 모든 폰에서 호출됨)
+	if (!DeathCutscenePlayer && !DeathCutsceneActor)
+	{
+		return;
+	}
+
+	if (DeathCutscenePlayer)
+	{
+		DeathCutscenePlayer->Stop();
+	}
+
+	if (IsValid(DeathCutsceneActor))
+	{
+		DeathCutsceneActor->Destroy();
+	}
+
+	DeathCutscenePlayer = nullptr;
+	DeathCutsceneActor = nullptr;
+
+	// Stop이 시점을 죽은 폰으로 되돌릴 수 있으므로, 이미 새 폰을 받았다면 그쪽으로 고정
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		APawn* NewPawn = PC->GetPawn();
+		if (IsValid(NewPawn) && NewPawn != this)
+		{
+			PC->SetViewTarget(NewPawn);
+		}
 	}
 }
 

@@ -15,6 +15,9 @@ class UMaterialInstanceDynamic;
 class UAnimMontage;
 class UCharacterMovementComponent;
 struct FInputActionValue;
+class ULevelSequence;
+class ULevelSequencePlayer;
+class ALevelSequenceActor;
 
 USTRUCT()
 struct FTBBloodPulseHit
@@ -233,6 +236,10 @@ protected:
 	// 초기화 및 공통 피격 처리 확장 ----------------------
 
 	virtual void BeginPlay() override;
+
+	// 부활로 죽은 폰이 제거될 때 데스 카메라 정리
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	virtual bool CanReceiveAttack(float Damage) const override;
 	virtual TSubclassOf<UGameplayEffect> GetAttackDamageEffect() const override;
 	virtual void OnAttackApplied(float Damage, AActor* DamageSource) override;
@@ -332,6 +339,16 @@ protected:
 	// 1인칭 팔 메시에서 재생할 흡혈 몽타주 (선택)
 	UPROPERTY(EditDefaultsOnly, Category = "Interaction|Drain")
 	TObjectPtr<UAnimMontage> DrainFirstPersonMontage;
+
+	// 사망 카메라 (3인칭 연출) ----------------------
+
+	// 사망 시 소유 클라이언트에서 재생할 카메라 시퀀스 (비어 있으면 연출 없이 기존처럼 처리)
+	UPROPERTY(EditDefaultsOnly, Category = "Death|Cutscene")
+	TObjectPtr<ULevelSequence> DeathCameraSequence;
+
+	// 시퀀스 제작 레벨에서 캐릭터가 서 있던 Transform (카메라 키 원점 보정용)
+	UPROPERTY(EditDefaultsOnly, Category = "Death|Cutscene")
+	FTransform DeathCameraAuthoredOrigin;
 
 	// 이동·시점 입력 액션 ----------------------
 
@@ -521,4 +538,18 @@ private:
 
 	UFUNCTION()
 	void OnRep_PawnDead();
+
+	// 사망 카메라 재생 상태 ----------------------
+
+	UPROPERTY(Transient)
+	TObjectPtr<ULevelSequencePlayer> DeathCutscenePlayer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ALevelSequenceActor> DeathCutsceneActor;
+
+	// 죽은 위치·몸 방향 기준으로 사망 카메라 시퀀스 재생 (소유 클라이언트 전용)
+	void PlayDeathCamera();
+
+	// 사망 카메라 정지 및 시퀀스 액터 제거
+	void StopDeathCamera();
 };
