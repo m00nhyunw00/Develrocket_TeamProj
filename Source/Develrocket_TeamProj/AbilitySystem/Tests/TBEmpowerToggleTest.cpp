@@ -2,6 +2,7 @@
 
 #include "AbilitySystem/Abilities/Player/TBGameplayAbility_Empower.h"
 #include "AbilitySystem/Attributes/TBPlayerAttributeSet.h"
+#include "AbilitySystem/GameplayCues/TBGameplayCue_AttachedLoop.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "AIController.h"
@@ -19,6 +20,8 @@
 #include "Interface/TBHitInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "TBGameplayTags.h"
 #include "UObject/UnrealType.h"
 
@@ -118,6 +121,7 @@ bool FTBEmpowerToggleTest::RunTest(const FString& Parameters)
 	PressE();
 	if (!TestTrue(TEXT("E activates Empower and grants state"), Empower->IsActive() && ASC->HasMatchingGameplayTag(TBGameplayTags::State_Empowered))) return false;
 	Near(TEXT("On pays initial blood cost once"), Blood(), 90.0f);
+	TestFalse(TEXT("On does not start the skill cooldown"), ASC->HasMatchingGameplayTag(TBGameplayTags::Cooldown_Skill2));
 	Near(TEXT("Speed bonus preserves an existing base bonus"), Speed(), 0.12f + SpeedBonus);
 	Near(TEXT("Configured damage reduction applies"), Empower->GetDamageReduction(), Reduction);
 	ASC->AbilityInputTagReleased(TBGameplayTags::Ability_Combat_Skill2);
@@ -129,6 +133,7 @@ bool FTBEmpowerToggleTest::RunTest(const FString& Parameters)
 	AdvanceTime(3.1f);
 	Near(TEXT("Four seconds pay four upkeep charges"), Blood(), 78.0f);
 	TestTrue(TEXT("Empower remains on beyond the previous finite window"), Empower->IsActive());
+	TestFalse(TEXT("Active upkeep does not start a cooldown"), ASC->HasMatchingGameplayTag(TBGameplayTags::Cooldown_Skill2));
 	Near(TEXT("Speed does not decay over time"), Speed(), 0.12f + SpeedBonus);
 	Near(TEXT("Damage reduction does not decay over time"), Empower->GetDamageReduction(), Reduction);
 
@@ -184,10 +189,30 @@ bool FTBEmpowerToggleTest::RunTest(const FString& Parameters)
 	ASC->CancelAbilityHandle(PrimarySpec->Handle);
 
 	ClearSkillCooldown();
+	// 충분한 혈액을 가진 상태에서 Off부터 정확히 재사용 대기가 시작되는지 검증
+	ASC->SetNumericAttributeBase(UTBAttributeSetBase::GetBloodAttribute(), 100.0f);
+	PressE();
+	if (!TestTrue(TEXT("Cooldown timing setup activates E"), Empower->IsActive())) return false;
+	PressE();
+	TestFalse(TEXT("Manual Off ends E immediately"), Empower->IsActive());
+	Near(TEXT("Off starts the full three second cooldown"), Empower->GetCooldownTimeRemaining(), 3.0f);
+	PressE();
+	TestFalse(TEXT("Immediate On is blocked"), Empower->IsActive());
+	Near(TEXT("Blocked On does not charge blood"), Blood(), 90.0f);
+	AdvanceTime(2.8f);
+	PressE();
+	TestFalse(TEXT("On remains blocked before three seconds"), Empower->IsActive());
+	AdvanceTime(0.3f);
+	PressE();
+	if (!TestTrue(TEXT("On succeeds after the cooldown expires naturally"), Empower->IsActive())) return false;
+	TestFalse(TEXT("New On has no running cooldown"), ASC->HasMatchingGameplayTag(TBGameplayTags::Cooldown_Skill2));
+	PressE();
+	ClearSkillCooldown();
 	ASC->SetNumericAttributeBase(UTBAttributeSetBase::GetBloodAttribute(), 10.0f);
 	PressE();
 	TestFalse(TEXT("On cannot spend the last blood point"), Empower->IsActive());
 	Near(TEXT("Rejected On does not charge blood"), Blood(), 10.0f);
+	TestFalse(TEXT("Rejected On does not create an Off cooldown"), ASC->HasMatchingGameplayTag(TBGameplayTags::Cooldown_Skill2));
 	ASC->SetNumericAttributeBase(UTBAttributeSetBase::GetBloodAttribute(), 100.0f);
 	PressE();
 	if (!TestTrue(TEXT("A new On succeeds after replenishment"), Empower->IsActive())) return false;
@@ -196,6 +221,7 @@ bool FTBEmpowerToggleTest::RunTest(const FString& Parameters)
 	AdvanceTime(1.1f);
 	TestFalse(TEXT("Insufficient upkeep automatically switches Off"), Empower->IsActive());
 	TestFalse(TEXT("Insufficient upkeep removes the state"), ASC->HasMatchingGameplayTag(TBGameplayTags::State_Empowered));
+	TestTrue(TEXT("Automatic Off starts the cooldown"), ASC->HasMatchingGameplayTag(TBGameplayTags::Cooldown_Skill2));
 	Near(TEXT("Failed upkeep does not kill or partially charge the player"), Blood(), 3.0f);
 	AdvanceTime(1.1f);
 	Near(TEXT("Automatic Off also stops subsequent upkeep"), Blood(), 3.0f);
@@ -208,11 +234,48 @@ bool FTBEmpowerToggleTest::RunTest(const FString& Parameters)
 	ASC->AddLooseGameplayTag(TBGameplayTags::State_Stunned);
 	TestFalse(TEXT("Stun interrupts active Empower"), Empower->IsActive());
 	TestFalse(TEXT("Interruption removes the Empower state"), ASC->HasMatchingGameplayTag(TBGameplayTags::State_Empowered));
+	Near(TEXT("Stun starts the full Off cooldown"), Empower->GetCooldownTimeRemaining(), 3.0f);
 	ASC->RemoveLooseGameplayTag(TBGameplayTags::State_Stunned);
 	const float BloodAfterInterrupt = Blood();
 	AdvanceTime(1.1f);
 	Near(TEXT("Interruption stops upkeep"), Blood(), BloodAfterInterrupt);
 	Near(TEXT("Interruption restores the original speed bonus"), Speed(), 0.12f);
+
+	// 실제 블랙우드 Cue와 전용 Niagara를 사용해 짧은 종료 페이드 검증
+	UClass* CueClass = LoadClass<ATBGameplayCue_AttachedLoop>(nullptr, TEXT("/Game/_Game/Blueprints/AbilitySystem/GameplayCues/GCN_BW_Empowered.GCN_BW_Empowered_C"));
+	if (!TestNotNull(TEXT("Real Empower visual Cue"), CueClass)) return false;
+	ATBGameplayCue_AttachedLoop* Cue = World->SpawnActor<ATBGameplayCue_AttachedLoop>(CueClass, FVector::ZeroVector, FRotator::ZeroRotator, SpawnParameters);
+	const FObjectPropertyBase* EffectProperty = FindFProperty<FObjectPropertyBase>(CueClass, TEXT("ActiveEffect"));
+	const FFloatProperty* FadeProperty = FindFProperty<FFloatProperty>(CueClass, TEXT("EffectFadeOutDuration"));
+	if (!TestTrue(TEXT("Cue and fade properties are available"), Cue && EffectProperty && FadeProperty)) return false;
+	Near(TEXT("Blackwood aura fades in 0.3 seconds"), FadeProperty->GetPropertyValue_InContainer(Cue), 0.3f);
+	const auto CurrentEffect = [&]() { return Cast<UNiagaraComponent>(EffectProperty->GetObjectPropertyValue_InContainer(Cue)); };
+	const FGameplayCueParameters CueParameters;
+	Cue->HandleGameplayCue(Player, EGameplayCueEvent::WhileActive, CueParameters);
+	UNiagaraComponent* Effect = CurrentEffect();
+	if (!TestNotNull(TEXT("Empower aura spawns on the weapon"), Effect)) return false;
+	TestEqual(TEXT("Empower uses its dedicated fade system"), Effect->GetAsset()->GetPathName(), FString(TEXT("/Game/_Game/Effects/Blackwood/NS_BW_Empower.NS_BW_Empower")));
+	Cue->HandleGameplayCue(Player, EGameplayCueEvent::Removed, CueParameters);
+	TestTrue(TEXT("Off does not instantly destroy the aura"), IsValid(Effect));
+	Cue->Tick(0.15f);
+	const FCustomPrimitiveData& FadeData = Effect->GetCustomPrimitiveData();
+	if (!TestTrue(TEXT("Fade writes per-component material data"), FadeData.Data.Num() > 0)) return false;
+	Near(TEXT("Half of the fade reaches half opacity control"), FadeData.Data[0], 0.5f);
+	Cue->Tick(0.16f);
+	TestTrue(TEXT("Aura is fully removed after 0.3 seconds"), !IsValid(Effect) && CurrentEffect() == nullptr);
+	TestFalse(TEXT("Completed fade disables the Cue tick"), Cue->IsActorTickEnabled());
+
+	Cue->HandleGameplayCue(Player, EGameplayCueEvent::WhileActive, CueParameters);
+	Effect = CurrentEffect();
+	if (!TestNotNull(TEXT("Cue can restart after a fade"), Effect)) return false;
+	Cue->HandleGameplayCue(Player, EGameplayCueEvent::Removed, CueParameters);
+	Cue->Tick(0.1f);
+	Cue->HandleGameplayCue(Player, EGameplayCueEvent::WhileActive, CueParameters);
+	TestTrue(TEXT("Restart during a fade replaces the previous component"), !IsValid(Effect) && IsValid(CurrentEffect()));
+	Effect = CurrentEffect();
+	TestTrue(TEXT("New aura starts fully visible"), Effect->GetCustomPrimitiveData().Data.IsEmpty() || Effect->GetCustomPrimitiveData().Data[0] == 0.0f);
+	Cue->Recycle();
+	TestTrue(TEXT("Recycling cleans up all remaining aura components"), !IsValid(Effect) && CurrentEffect() == nullptr);
 	return true;
 }
 

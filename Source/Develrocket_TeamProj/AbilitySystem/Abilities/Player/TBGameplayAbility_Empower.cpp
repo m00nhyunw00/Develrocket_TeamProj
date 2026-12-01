@@ -64,7 +64,7 @@ void UTBGameplayAbility_Empower::ActivateAbility(
         return;
     }
 
-    // 시작 비용·쿨다운 적용 전 강화 GE 생성 확인
+    // 시작 비용 적용 전 강화 GE 생성 확인
     FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(BuffEffectClass, GetAbilityLevel());
     if (!Spec.IsValid())
     {
@@ -97,6 +97,8 @@ void UTBGameplayAbility_Empower::ActivateAbility(
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
+
+    bCooldownPendingOnEnd = true;
 
     if (ATBPlayer* Player = Cast<ATBPlayer>(GetAvatarActorFromActorInfo()))
     {
@@ -140,11 +142,19 @@ bool UTBGameplayAbility_Empower::HasValidConfiguration() const
 {
     const UGameplayEffect* Buff = BuffEffectClass ? BuffEffectClass.GetDefaultObject() : nullptr;
     const UGameplayEffect* PeriodicCost = PeriodicCostEffectClass ? PeriodicCostEffectClass.GetDefaultObject() : nullptr;
+    const UGameplayEffect* Cooldown = GetCooldownGameplayEffect();
     return bCommitOnActivate && Buff && Buff->DurationPolicy == EGameplayEffectDurationType::Infinite
+        && Cooldown && Cooldown->DurationPolicy == EGameplayEffectDurationType::HasDuration
+        && Cooldown->GetGrantedTags().HasTagExact(TBGameplayTags::Cooldown_Skill2)
         && IsBloodCostEffect(GetCostGameplayEffect()) && IsBloodCostEffect(PeriodicCost)
         && FMath::IsFinite(InitialSpeedBonus) && InitialSpeedBonus >= 0.0f
         && FMath::IsFinite(InitialDamageReduction) && InitialDamageReduction >= 0.0f && InitialDamageReduction <= 1.0f
         && FMath::IsFinite(AttackDamageMultiplier) && AttackDamageMultiplier >= 1.0f;
+}
+
+void UTBGameplayAbility_Empower::ApplyCooldown(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo) const
+{
+    // Commit의 비용·재사용 가능 검사는 유지하고, 쿨다운은 Off 시점에 별도로 적용
 }
 
 bool UTBGameplayAbility_Empower::CheckCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
@@ -277,6 +287,14 @@ void UTBGameplayAbility_Empower::EndAbility(
     if (!IsEndAbilityValid(Handle, ActorInfo))
     {
         return;
+    }
+
+    // 수동 Off·혈액 부족·상태 이상 종료 모두 동일한 재사용 대기 적용
+    const bool bApplyEndCooldown = bCooldownPendingOnEnd;
+    bCooldownPendingOnEnd = false;
+    if (bApplyEndCooldown && ActorInfo && ActorInfo->IsNetAuthority())
+    {
+        Super::ApplyCooldown(Handle, ActorInfo, ActivationInfo);
     }
 
     if (UWorld* World = GetWorld())

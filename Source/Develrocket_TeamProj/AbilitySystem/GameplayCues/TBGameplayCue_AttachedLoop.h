@@ -23,12 +23,19 @@ public:
 
 	virtual bool Recycle() override;
 
+	virtual void Tick(float DeltaSeconds) override;
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// 상태가 유지되는 동안 재생할 Niagara
 	UPROPERTY(EditDefaultsOnly, Category = "Effects")
 	TObjectPtr<UNiagaraSystem> LoopSystem;
+
+	// Custom Primitive Data 0번을 사용하는 머티리얼의 종료 페이드 시간
+	// 0이면 즉시 정리, 입자 수명과 무관하게 지정 시간 안에 종료
+	UPROPERTY(EditDefaultsOnly, Category = "Effects", meta = (ClampMin = "0.0", Units = "s"))
+	float EffectFadeOutDuration = 0.0f;
 
 	// 대상 메시의 부착 소켓과 소켓 기준 보정값
 	UPROPERTY(EditDefaultsOnly, Category = "Effects")
@@ -56,6 +63,9 @@ private:
 	// 현재 큐 인스턴스가 재생 중인 루프 사운드
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> ActiveSound;
+
+	float EffectFadeElapsed = 0.0f;
+	bool bFadingOut = false;
 
 	void StopLoopEffect();
 

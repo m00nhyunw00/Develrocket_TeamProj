@@ -71,6 +71,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "PrimaryAttack", meta = (ClampMin = "0.01"))
 	float PrimaryAttackInterval = 0.1f;
+
+	// 정밀 조준 중 기본 공격 간격에 적용할 배율
+	UPROPERTY(EditDefaultsOnly, Category = "PrimaryAttack", meta = (ClampMin = "1.0"))
+	float AimPrimaryAttackIntervalMultiplier = 1.0f;
 	
 	// UI ----------------------
 	// 직업별 HUD 위젯 (탄약·조준점 등이 직업마다 다름). 비우면 BP_TBPlayerHUD의 HUDWidgetClass 사용

@@ -192,11 +192,11 @@ public:
 
 	// 카메라 반동 ----------------------
 
-	// 어빌리티에서 전달한 설정으로 로컬 카메라 반동 시작
-	UFUNCTION(BlueprintCallable, Category = "Camera|Recoil")
+	// 실제 조준 회전에 더할 반동 예약, InReturnTime은 기존 BP 호출 호환용
+	UFUNCTION(BlueprintCallable, Category = "Camera|Recoil", meta = (AdvancedDisplay = "InReturnTime"))
 	void StartCameraRecoil(float InPitch, float InRiseTime, float InReturnTime);
 
-	// 최종 카메라 시점에 반동 적용
+	// 조준 상태에 따른 최종 카메라 시야각 조절
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	bool TryGetFirstPersonCameraLocation(FVector& OutLocation) const;
@@ -256,12 +256,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Recoil", meta = (ClampMin = "0.0"))
 	float RecoilMultiplier = 1.0f;
 
-	// 조준 중 발사 반동 및 누적 상한 배율
+	// 조준 중 한 발의 반동 및 발당 상한 배율
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Recoil", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float AimRecoilMultiplier = 0.5f;
 
-	// 연속 발사 시 최대 누적 반동 각도
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Recoil", meta = (ClampMin = "0.0"))
+	// 한 발당 최대 상승 각도, 기존 BP에 저장된 값 재사용
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Recoil", meta = (ClampMin = "0.0", DisplayName = "Max Recoil Pitch Per Shot", Units = "deg"))
 	float MaxRecoilPitch = 1.0f;
 
 	// 기본 시야각은 CameraComponent 설정 사용
@@ -491,17 +491,12 @@ private:
 
 	// 카메라 반동 계산 및 실행 상태 ----------------------
 
-	// 현재 시간의 반동 각도 계산
-	float GetCameraRecoilPitch() const;
+	// 남은 반동을 실제 조준 회전에 더하고 자동 복귀 없이 유지
+	void UpdateCameraRecoil(float DeltaSeconds);
 
-	// 현재 반동의 시작 시각과 각도
-	double RecoilStartTime = -1.0;
-	float RecoilStartPitch = 0.0f;
-	float RecoilPeakPitch = 0.0f;
-
-	// 이번 발사에서 전달받은 상승·복귀 시간
-	float ActiveRecoilRiseTime = 0.05f;
-	float ActiveRecoilReturnTime = 0.18f;
+	// 연속 발사 시 아직 적용하지 못한 반동과 남은 상승 시간
+	float RemainingRecoilPitch = 0.0f;
+	float RemainingRecoilTime = 0.0f;
 	
 	// 현재 카메라의 FOV(시야각) 저장 변수 ----------------------
 	float CurrentViewFOV = -1.0f;

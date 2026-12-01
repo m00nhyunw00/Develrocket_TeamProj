@@ -44,9 +44,8 @@ protected:
 		meta = (ClampMin = "0.01"))
 	float CameraRecoilRiseTime = 0.04f;
 
-	// 반동 최고점에서 복귀하는 시간
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Recoil",
-		meta = (ClampMin = "0.01"))
+	// 기존 에셋의 복귀 시간 저장값 호환용
+	UPROPERTY()
 	float CameraRecoilReturnTime = 0.14f;
 
 	// 사격 후 몽타주 완료까지 어빌리티 유지 여부
