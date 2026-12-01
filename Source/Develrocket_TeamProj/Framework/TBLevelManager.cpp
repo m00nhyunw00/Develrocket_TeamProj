@@ -173,7 +173,7 @@ bool ATBLevelManager::StartMatch()
 	return true;
 }
 
-void ATBLevelManager::RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* Killer)
+void ATBLevelManager::RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* Killer, const FVector& DeathLocation)
 {
 	// 시간 종료 후에는 점수 동결
 	if (!HasAuthority() || !bMatchStarted || bMatchEnded)
@@ -185,7 +185,7 @@ void ATBLevelManager::RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* 
 
 	if (IsValid(Killer) && Killer != &Victim && !Killer->IsInactive())
 	{
-		Killer->AddMatchKill(PointsPerPlayerKill);
+		Killer->AddMatchKill(PointsPerPlayerKill, DeathLocation);
 	}
 }
 
@@ -281,14 +281,14 @@ void ATBLevelManager::TryRespawnPlayer(TWeakObjectPtr<APlayerController> Control
 	}
 }
 
-void ATBLevelManager::RecordMonsterKill(ATBPlayerState& Killer, int32 KillRewardScore)
+void ATBLevelManager::RecordMonsterKill(ATBPlayerState& Killer, int32 KillRewardScore, const FVector& DeathLocation)
 {
 	if (!HasAuthority() || !bMatchStarted || bMatchEnded || Killer.IsInactive())
 	{
 		return;
 	}
 
-	Killer.AddMatchScore(KillRewardScore >= 0 ? KillRewardScore : PointsPerMonsterKill);
+	Killer.AddMatchScore(KillRewardScore >= 0 ? KillRewardScore : PointsPerMonsterKill, DeathLocation);
 }
 
 void ATBLevelManager::RetryMatchSpawn()

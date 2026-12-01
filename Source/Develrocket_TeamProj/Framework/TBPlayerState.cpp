@@ -57,7 +57,7 @@ void ATBPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(ATBPlayerState, SelectedClassData);
 }
 
-void ATBPlayerState::AddMatchKill(int32 Points)
+void ATBPlayerState::AddMatchKill(int32 Points, const FVector& Source)
 {
 	if (!HasAuthority())
 	{
@@ -67,6 +67,7 @@ void ATBPlayerState::AddMatchKill(int32 Points)
 	++MatchStats.Kills;
 	MatchStats.MatchScore += Points;
 	ForceNetUpdate();
+	NotifyScoreAbsorption(Points, Source);
 }
 
 void ATBPlayerState::AddMatchDeath()
@@ -81,7 +82,7 @@ void ATBPlayerState::AddMatchDeath()
 	ForceNetUpdate();
 }
 
-void ATBPlayerState::AddMatchScore(int32 Points)
+void ATBPlayerState::AddMatchScore(int32 Points, const FVector& Source)
 {
 	if (!HasAuthority() || Points <= 0)
 	{
@@ -90,6 +91,16 @@ void ATBPlayerState::AddMatchScore(int32 Points)
 
 	MatchStats.MatchScore += Points;
 	ForceNetUpdate();
+	NotifyScoreAbsorption(Points, Source);
+}
+
+void ATBPlayerState::NotifyScoreAbsorption(int32 Points, const FVector& Source)
+{
+	if (Points <= 0) return;
+	if (ATBPlayer* Player = GetPawn<ATBPlayer>())
+	{
+		Player->ClientPlayScoreAbsorption(Source, Points);
+	}
 }
 
 void ATBPlayerState::RecordDamageDealt(float AppliedDamage)

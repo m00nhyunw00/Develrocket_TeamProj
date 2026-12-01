@@ -57,9 +57,9 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	const FTBMatchStats& GetMatchStats() const { return MatchStats; }
-	void AddMatchKill(int32 Points);
+	void AddMatchKill(int32 Points, const FVector& Source);
 	void AddMatchDeath();
-	void AddMatchScore(int32 Points);
+	void AddMatchScore(int32 Points, const FVector& Source);
 	void RecordDamageDealt(float AppliedDamage);
 
 	UFUNCTION(BlueprintPure, Category = "Combat|Power")
@@ -196,6 +196,7 @@ protected:
 	TObjectPtr<const UTBCharacterClassData> DefaultClassData;
 	
 private:
+	void NotifyScoreAbsorption(int32 Points, const FVector& Source);
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match", meta = (AllowPrivateAccess = "true"))
 	FTBMatchStats MatchStats;
 

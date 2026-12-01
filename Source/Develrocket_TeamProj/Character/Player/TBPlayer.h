@@ -8,6 +8,7 @@ class UInputAction;
 class UCameraComponent;
 class UTBInteractionComponent;
 class UTBStealthComponent;
+class UTBBloodAbsorptionComponent;
 class ATBPlayerState;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
@@ -55,6 +56,9 @@ public:
 	// 태양빛 피해(1초마다): 피해 HUD + 체력 실루엣 불 효과 (연출이므로 Unreliable)
 	UFUNCTION(Client, Unreliable)
 	void ClientNotifySunlightDamage(FVector_NetQuantize SunOrigin);
+
+	UFUNCTION(Client, Reliable)
+	void ClientPlayScoreAbsorption(FVector_NetQuantize Source, int32 AwardedScore);
 
 	// 명중 피드백용: 몬스터·적 플레이어에게 피해가 들어갔을 때 때린 본인에게만 알림 (연출이므로 Unreliable)
 	UFUNCTION(Client, Unreliable)
@@ -315,6 +319,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stealth")
 	TObjectPtr<UTBStealthComponent> StealthComponent;
+
+	UPROPERTY(VisibleAnywhere, Category = "Blood Absorption")
+	TObjectPtr<UTBBloodAbsorptionComponent> BloodAbsorptionComponent;
 
 	// 흡혈 몽타주 (캐릭터마다 스켈레톤이 달라 플레이어 쪽에서 지정) ----------------------
 

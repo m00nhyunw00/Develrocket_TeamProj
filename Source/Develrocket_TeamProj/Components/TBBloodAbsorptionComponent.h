@@ -4,7 +4,6 @@
 #include "Components/SceneComponent.h"
 #include "TBBloodAbsorptionComponent.generated.h"
 
-class ATBPlayer;
 class UMaterialInterface;
 class USplineMeshComponent;
 class UStaticMesh;
@@ -17,21 +16,16 @@ class DEVELROCKET_TEAMPROJ_API UTBBloodAbsorptionComponent : public USceneCompon
 
 public:
 	UTBBloodAbsorptionComponent();
+	void PlayScoreAbsorption(const FVector& Source, int32 AwardedScore);
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "1.0", Units = "cm"))
-	float TriggerRadius = 420.0f;
-
 	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "0.1", Units = "s"))
 	float FlowDuration = 1.4f;
 
 	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (Units = "cm"))
 	FVector TargetOffset = FVector(0.0, 0.0, 30.0);
-
-	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "1", ClampMax = "32"))
-	int32 FragmentCount = 12;
 
 	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "0.0", Units = "cm"))
 	float CurveSpread = 96.0f;
@@ -49,9 +43,16 @@ private:
 		double Width;
 	};
 
-	void StartFlow(const FVector& Source, const FVector& Target);
-	void UpdateFlow(float DeltaTime, const FVector& Source, const FVector& Target);
-	void ClearFlow();
+	struct FFlow
+	{
+		FVector Source;
+		TArray<FFragment> Fragments;
+		float Duration;
+		float Age = 0.0f;
+	};
+
+	void UpdateFlow(const FFlow& Flow, const FVector& Target);
+	void ClearFlow(const FFlow& Flow);
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> FragmentMesh;
@@ -65,7 +66,5 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> TrailMaterial;
 
-	TWeakObjectPtr<ATBPlayer> CurrentVisitor;
-	TArray<FFragment> Fragments;
-	float FlowAge = 0.0f;
+	TArray<FFlow> ActiveFlows;
 };
