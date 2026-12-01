@@ -21,7 +21,8 @@ bool UTBOutlineSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) const
 }
 
 void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveComponent* Mesh,
-	const FTBOutlineStyle& Style, TArray<TWeakObjectPtr<ATBPlayer>> Viewers)
+	const FTBOutlineStyle& Style, TArray<TWeakObjectPtr<ATBPlayer>> BloodPulseViewers,
+	TArray<TWeakObjectPtr<ATBPlayer>> CombatViewers)
 {
 	if (GetWorld()->GetNetMode() == NM_DedicatedServer)
 	{
@@ -55,7 +56,7 @@ void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveC
 			return;
 		}
 
-		Entry = &Outlines.Add(Component, {Mesh, Stencil, Mesh->CustomDepthStencilValue, Mesh->bRenderCustomDepth != 0, {}, {}});
+		Entry = &Outlines.Add(Component, {Mesh, Stencil, Mesh->CustomDepthStencilValue, Mesh->bRenderCustomDepth != 0, {}, {}, {}});
 		UsedStencils[Stencil] = true;
 		Mesh->SetCustomDepthStencilValue(Stencil);
 		Mesh->SetRenderCustomDepth(true);
@@ -63,10 +64,10 @@ void UTBOutlineSubsystem::SetOutline(UTBOutlineComponent* Component, UPrimitiveC
 
 	const float Radius = FMath::Clamp(Style.Thickness, 1, 4);
 	FLinearColor PackedStyle = Style.Color.GetClamped(0.0f, 65504.0f);
-	// The post-process material interprets a negative radius as visible through walls.
-	PackedStyle.A = -Radius;
+	PackedStyle.A = Radius;
 	Entry->Style = FFloat16Color(PackedStyle);
-	Entry->Viewers = MoveTemp(Viewers);
+	Entry->BloodPulseViewers = MoveTemp(BloodPulseViewers);
+	Entry->CombatViewers = MoveTemp(CombatViewers);
 }
 
 bool UTBOutlineSubsystem::GetViewStyles(ATBPlayer* Viewer, TArray<FFloat16Color>& OutStyles) const
@@ -76,12 +77,16 @@ bool UTBOutlineSubsystem::GetViewStyles(ATBPlayer* Viewer, TArray<FFloat16Color>
 	for (const auto& Pair : Outlines)
 	{
 		const FOutlineEntry& Entry = Pair.Value;
-		if (!Entry.Mesh.IsValid() || !Entry.Viewers.Contains(ViewerKey)) continue;
+		if (!Entry.Mesh.IsValid()) continue;
+		const bool bBloodPulse = Entry.BloodPulseViewers.Contains(ViewerKey);
+		if (!bBloodPulse && !Entry.CombatViewers.Contains(ViewerKey)) continue;
 		if (OutStyles.IsEmpty())
 		{
 			OutStyles.Init(FFloat16Color(FLinearColor::Transparent), StencilCount);
 		}
 		OutStyles[Entry.Stencil] = Entry.Style;
+		// The material uses negative radii for outlines visible through walls.
+		if (bBloodPulse) OutStyles[Entry.Stencil].A = -Entry.Style.A.GetFloat();
 	}
 	return !OutStyles.IsEmpty();
 }
@@ -93,6 +98,26 @@ void UTBOutlineSubsystem::RemoveOutline(UTBOutlineComponent* Component)
 	{
 		RestoreMesh(Entry);
 		UsedStencils[Entry.Stencil] = false;
+	}
+}
+
+void UTBOutlineSubsystem::ClearViewer(ATBPlayer* Viewer)
+{
+	const TWeakObjectPtr<ATBPlayer> ViewerKey(Viewer);
+	for (auto It = Outlines.CreateIterator(); It; ++It)
+	{
+		FOutlineEntry& Entry = It.Value();
+		const int32 BloodPulseRemoved = Entry.BloodPulseViewers.Remove(ViewerKey);
+		const int32 CombatRemoved = Entry.CombatViewers.Remove(ViewerKey);
+		if (BloodPulseRemoved == 0 && CombatRemoved == 0) continue;
+
+		It.Key()->ClearRevealTimersForViewer(ViewerKey);
+		if (Entry.BloodPulseViewers.IsEmpty() && Entry.CombatViewers.IsEmpty())
+		{
+			RestoreMesh(Entry);
+			UsedStencils[Entry.Stencil] = false;
+			It.RemoveCurrent();
+		}
 	}
 }
 

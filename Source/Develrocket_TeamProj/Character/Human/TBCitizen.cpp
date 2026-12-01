@@ -247,7 +247,7 @@ void ATBCitizen::SetCitizenState(ETBCitizenState NewState)
 
 void ATBCitizen::OnRep_CitizenState()
 {
-	SetCharacterOutlineSuppressed(CitizenState == ETBCitizenState::Dead);
+	UpdateDeathVisuals(CitizenState == ETBCitizenState::Dead);
 	switch (CitizenState)
 	{
 	case ETBCitizenState::Drained:
@@ -402,7 +402,7 @@ void ATBCitizen::OnPoolDeactivated_Implementation()
 	{
 		return;
 	}
-	if (BloodBarComponent) BloodBarComponent->ClearSelectionsForPooledActor();
+	if (BloodBarComponent) BloodBarComponent->ClearSelectionsForOwner();
 
 	GetWorldTimerManager().ClearTimer(CorpseTimer);
 	if (ATBCitizenAIController* CitizenAI = Cast<ATBCitizenAIController>(GetController())) CitizenAI->StopFleeing();

@@ -52,6 +52,11 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientRevealBloodPulseHits(const TArray<FTBBloodPulseHit>& Hits);
 
+	void NotifyCombatOutlineTarget(ATBCharacterBase* Target);
+
+	UFUNCTION(Client, Unreliable)
+	void ClientRevealCombatTarget(ATBCharacterBase* Target, double ServerExpiration, int64 PoolGeneration);
+
 	// 피격 방향 표시용: 맞은 본인에게만 공격 원점 전달 (연출이므로 Unreliable)
 	UFUNCTION(Client, Unreliable)
 	void ClientNotifyDamageTaken(FVector_NetQuantize Origin, AActor* DamageSource);
@@ -430,6 +435,7 @@ private:
 
 	friend class UTBBloodPulseCameraModifier;
 	void UpdateBloodPulseVisual();
+	void ClearViewedCombatIndicators();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Blood Pulse")
 	TObjectPtr<UMaterialInterface> BloodPulseMaterial;

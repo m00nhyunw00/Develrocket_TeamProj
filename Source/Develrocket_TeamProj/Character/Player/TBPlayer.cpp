@@ -31,12 +31,14 @@
 #include "UI/TBPlayerHUD.h"
 #include "Components/TBInteractionComponent.h"
 #include "Components/TBBloodAbsorptionComponent.h"
+#include "Components/TBBloodBarComponent.h"
 #include "Components/TBStealthComponent.h"
 #include "Interface/TBInteractInterface.h"
 #include "LevelSequence.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
 #include "DefaultLevelSequenceInstanceData.h"
+#include "Rendering/TBOutlineSubsystem.h"
 
 // 컴포넌트 및 회전 설정 ----------------------
 
@@ -397,12 +399,13 @@ void ATBPlayer::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 
 void ATBPlayer::OnRep_PawnDead()
 {
-	SetCharacterOutlineSuppressed(bPawnDead);
+	UpdateDeathVisuals(bPawnDead);
 	if (!bPawnDead)
 	{
 		return;
 	}
 
+	ClearViewedCombatIndicators();
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	ClearRollBodyRotation(false);
@@ -843,10 +846,21 @@ void ATBPlayer::BeginPlay()
 
 void ATBPlayer::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ClearViewedCombatIndicators();
 	// 부활 시 서버가 죽은 폰을 Destroy → 각 머신에서 시퀀스 정리
 	StopDeathCamera();
 
 	Super::EndPlay(EndPlayReason);
+}
+
+void ATBPlayer::ClearViewedCombatIndicators()
+{
+	BloodBarComponent->ClearAttackedTarget();
+	BloodPulseExpansionSeconds = 0.0f;
+	if (UTBOutlineSubsystem* Outlines = UWorld::GetSubsystem<UTBOutlineSubsystem>(GetWorld()))
+	{
+		Outlines->ClearViewer(this);
+	}
 }
 
 void ATBPlayer::OnRep_PlayerState()

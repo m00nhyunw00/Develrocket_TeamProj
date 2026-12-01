@@ -17,6 +17,7 @@
 #include "TBGameplayTags.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
+#include "Character/Player/TBPlayer.h"
 #include "Components/DecalComponent.h"
 #include "Components/TBMeleeTraceComponent.h"
 #include "Components/TBOutlineComponent.h"
@@ -124,9 +125,10 @@ void ATBCharacterBase::SetCharacterOutlineColor(float Red, float Green, float Bl
     OutlineComponent->SetOutlineColor(Red, Green, Blue);
 }
 
-void ATBCharacterBase::SetCharacterOutlineSuppressed(bool bSuppressed)
+void ATBCharacterBase::UpdateDeathVisuals(bool bDead)
 {
-    OutlineComponent->SetOutlineSuppressed(bSuppressed);
+    OutlineComponent->SetOutlineSuppressed(bDead);
+    BloodBarComponent->SetOwnerDead(bDead);
 }
 
 UAbilitySystemComponent* ATBCharacterBase::GetAbilitySystemComponent() const
@@ -460,17 +462,20 @@ bool ATBCharacterBase::ReceiveAttackHit_Implementation(float Damage, AActor* Dam
         }
     }
 
-    if (IsValid(AttackerPawn) && Cast<APlayerController>(AttackerPawn->GetController()))
-    {
-        if (UTBBloodBarComponent* AttackerBar = AttackerPawn->FindComponentByClass<UTBBloodBarComponent>())
-        {
-            AttackerBar->RecordAttackedTarget(this);
-
-        }
-    }
-    
     // 공통 처리 이후 몬스터의 Stagger, Citizen의 출혈 등 개별 반응을 실행
     OnAttackApplied(Damage, DamageSource);
+    if (AppliedDamage > 0.0f && IsValid(DamageSource) && DamageSource != this)
+    {
+        if (IsValid(AttackerPawn) && Cast<APlayerController>(AttackerPawn->GetController()))
+        {
+            if (UTBBloodBarComponent* AttackerBar = AttackerPawn->FindComponentByClass<UTBBloodBarComponent>())
+            {
+                AttackerBar->RecordAttackedTarget(this);
+            }
+        }
+        if (ATBPlayer* Attacker = Cast<ATBPlayer>(DamageSource)) Attacker->NotifyCombatOutlineTarget(this);
+        if (ATBPlayer* Victim = Cast<ATBPlayer>(this)) Victim->NotifyCombatOutlineTarget(Cast<ATBCharacterBase>(DamageSource));
+    }
     return true;
 }
 

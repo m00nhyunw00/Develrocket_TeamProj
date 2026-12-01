@@ -16,9 +16,13 @@ class ACityChargePropBreakVisual : public AActor
 public:
     ACityChargePropBreakVisual();
     void Play(UStaticMesh& Mesh, const FVector& Direction, bool bInStreetlight);
+    void PlayCapturePoint(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes);
     virtual void Tick(float DeltaSeconds) override;
 
 private:
+    void PlayFragments(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes,
+        const FVector& Direction, bool bStreetlight, bool bRadialScatter);
+
     struct FFragmentMotion
     {
         UStaticMeshComponent* Component = nullptr;

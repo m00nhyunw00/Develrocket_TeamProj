@@ -32,28 +32,47 @@ void UTBBloodBarComponent::RecordAttackedTarget(AActor* Target)
 {
 	APawn* Owner = Cast<APawn>(GetOwner());
 	APlayerController* PlayerController = IsValid(Owner) ? Cast<APlayerController>(Owner->GetController()) : nullptr;
-	if (!IsValid(Owner) || !Owner->HasAuthority() || !IsValid(PlayerController) || !IsValid(Target) || Owner == Target) return;
+	if (bOwnerDead || !IsValid(Owner) || !Owner->HasAuthority() || !IsValid(PlayerController) || !IsValid(Target) || Owner == Target) return;
+	const UTBBloodBarComponent* TargetBar = Target->FindComponentByClass<UTBBloodBarComponent>();
+	if (!TargetBar || TargetBar->bOwnerDead) return;
 	LastAttackedTarget = Target;
 	Owner->ForceNetUpdate();
 	if (PlayerController->IsLocalController() && GetNetMode() != NM_DedicatedServer) OnRep_LastAttackedTarget();
 }
 
-void UTBBloodBarComponent::ClearSelectionsForPooledActor()
+void UTBBloodBarComponent::ClearAttackedTarget()
 {
+	const bool bHadTarget = LastAttackedTarget != nullptr;
+	LastAttackedTarget = nullptr;
+	OnRep_LastAttackedTarget();
+	if (AActor* Owner = GetOwner(); bHadTarget && IsValid(Owner) && Owner->HasAuthority())
+	{
+		Owner->ForceNetUpdate();
+	}
+}
+
+void UTBBloodBarComponent::SetOwnerDead(bool bDead)
+{
+	if (bOwnerDead == bDead) return;
+	bOwnerDead = bDead;
+	if (bOwnerDead) ClearSelectionsForOwner();
+}
+
+void UTBBloodBarComponent::ClearSelectionsForOwner()
+{
+	SetLocallySelected(false);
 	AActor* Target = GetOwner();
 	UWorld* World = GetWorld();
 	if (!IsValid(Target) || !Target->HasAuthority() || !World) return;
 
-	// 같은 액터가 풀에서 재사용되기 전에 각 플레이어의 선택 참조를 해제합니다.
+	// 사망하거나 풀에서 재사용되는 대상에 대한 선택 해제
 	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* PlayerController = It->Get();
 		APawn* PlayerPawn = IsValid(PlayerController) ? PlayerController->GetPawn() : nullptr;
 		UTBBloodBarComponent* PlayerBar = IsValid(PlayerPawn) ? PlayerPawn->FindComponentByClass<UTBBloodBarComponent>() : nullptr;
 		if (!PlayerBar || PlayerBar->LastAttackedTarget != Target) continue;
-		PlayerBar->LastAttackedTarget = nullptr;
-		PlayerPawn->ForceNetUpdate();
-		if (PlayerController->IsLocalController() && GetNetMode() != NM_DedicatedServer) PlayerBar->OnRep_LastAttackedTarget();
+		PlayerBar->ClearAttackedTarget();
 	}
 }
 
@@ -61,7 +80,7 @@ void UTBBloodBarComponent::OnRep_LastAttackedTarget()
 {
 	if (UTBBloodBarComponent* Previous = PreviouslySelectedBar.Get()) Previous->SetLocallySelected(false);
 	PreviouslySelectedBar.Reset();
-	if (IsValid(LastAttackedTarget))
+	if (!bOwnerDead && IsValid(LastAttackedTarget))
 	{
 		if (UTBBloodBarComponent* TargetBar = LastAttackedTarget->FindComponentByClass<UTBBloodBarComponent>())
 		{
@@ -73,6 +92,7 @@ void UTBBloodBarComponent::OnRep_LastAttackedTarget()
 
 void UTBBloodBarComponent::SetLocallySelected(bool bSelected)
 {
+	bSelected = bSelected && !bOwnerDead;
 	bLocallySelected = bSelected;
 	if (UWorld* World = GetWorld())
 	{

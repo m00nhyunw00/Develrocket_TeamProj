@@ -511,7 +511,7 @@ void ATBMonster::Die(AActor* DamageSource)
 
 void ATBMonster::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
-	SetCharacterOutlineSuppressed(NewCount > 0);
+	UpdateDeathVisuals(NewCount > 0);
 	if (NewCount <= 0)
 	{
 		if (bDeathHandled) RestorePoolVisualState();
@@ -645,7 +645,7 @@ void ATBMonster::OnPoolDeactivated_Implementation()
 		if (UBrainComponent* Brain = AIController->GetBrainComponent()) Brain->StopLogic(TEXT("Monster returned to pool"));
 		AIController->StopMovement();
 	}
-	if (BloodBarComponent) BloodBarComponent->ClearSelectionsForPooledActor();
+	if (BloodBarComponent) BloodBarComponent->ClearSelectionsForOwner();
 	GetCharacterMovement()->StopMovementImmediately();
 	if (AbilitySystemComponent) AbilitySystemComponent->CancelAllAbilities();
 	HunterCombatComponent->ResetPhase();
