@@ -154,7 +154,7 @@ bool FTBDashKillCooldownTest::RunTest(const FString& Parameters)
 	VictimASC->SetNumericAttributeBase(UTBAttributeSetBase::GetBloodAttribute(), 1.0f);
 	Trace->OnImpact.Broadcast(FirstImpact);
 	TestTrue(TEXT("Direct dash damage grants real death state"), VictimASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead));
-	TestEqual(TEXT("Lethal damage grants the same power as nonlethal damage"), AttackerState->GetPowerPoints(), NonlethalHitPower * 2.0f);
+	TestEqual(TEXT("Lethal overkill grants power only for remaining blood"), AttackerState->GetPowerPoints(), NonlethalHitPower + 1.0f);
 	TestFalse(TEXT("Direct lethal dash hit removes this activation cooldown"), HasEffect(FirstCooldown));
 	TestTrue(TEXT("Direct kill preserves unrelated same-tag cooldown"), HasEffect(UnrelatedCooldown));
 	TestTrue(TEXT("Cooldown reset does not terminate current dash"), Dash->IsActive());

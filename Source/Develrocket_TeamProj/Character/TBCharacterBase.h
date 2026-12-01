@@ -191,6 +191,10 @@ protected:
 	TObjectPtr<UTBHealComponent> HealComponent;
 	
 private:
+	// 외부 GE 스턴을 진행 중인 전투와 이동에도 즉시 반영
+	void HandleStunnedTagChanged(const FGameplayTag Tag, int32 NewCount);
+	FDelegateHandle StunnedTagChangedHandle;
+
 	// 같은 몽타주를 다시 재생해도 이전 재생의 종료 알림과 구분
 	using FInvulnerabilityWindowKey = TPair<int32, const UAnimNotifyState*>;
 

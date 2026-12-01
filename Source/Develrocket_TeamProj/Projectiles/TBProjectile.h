@@ -10,6 +10,8 @@ class UAbilitySystemComponent;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
+class UGameplayEffect;
+class UTBProjectileMovementComponent;
 
 // 충돌 결과 전달
 DECLARE_MULTICAST_DELEGATE_OneParam(FTBProjectileHit, const FHitResult&);
@@ -34,6 +36,19 @@ public:
     // 서버에서 투사체 발사
     virtual bool Launch();
 
+    // 발사 전 미리보기, 0·0 지름은 기존 외형 크기 유지
+    bool InitializeChargePreview(float StartServerTime, float FullChargeSeconds, float MinDiameter, float MaxDiameter);
+
+    // 원본 BP 크기에 곱하는 발사 배율과 월드 지름 설정
+    bool SetFlightScale(float UniformScale);
+    bool SetFlightDiameter(float Diameter);
+
+    // 실제 피해 성공 직후 적용할 서버 스턴 정보
+    bool SetStunPayload(float StunSeconds, TSubclassOf<UGameplayEffect> StunEffect);
+
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
     // 발사 시작 여부 조회
     bool HasLaunched() const
     {
@@ -49,7 +64,18 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Projectile")
     TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
 
-    // Pawn 관통 여부
+    // 분리 모드에서 원본 메시를 축소하여 사용하는 소멸 판정 루트
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Projectile|Collision")
+    TObjectPtr<UStaticMeshComponent> CoreCollision;
+
+    // 원본 메시의 외곽 피해 판정과 작은 중심 소멸 판정 분리
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Collision")
+    bool bUseSeparateDamageCollision = false;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Collision", meta = (ClampMin = "0.01", ClampMax = "1.0"))
+    float CoreCollisionScale = 0.7f;
+
+    // 단일·분리 충돌 공통 Pawn 관통 여부, 환경 차단은 유지
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile")
     bool bPiercing = false;
 
@@ -74,8 +100,53 @@ protected:
     virtual void HandleOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
 private:
+    friend class UTBProjectileMovementComponent;
+
     // 저장된 공격 정보로 명중 피해 적용
-    void ApplyHitDamage(const FHitResult& HitResult);
+    bool ApplyHitDamage(const FHitResult& HitResult);
+
+    // 이동 서브스텝마다 외곽 후보와 중심 차단 시점 비교
+    bool ResolveSeparatedSweep(const FVector& Delta, const FQuat& NewRotation, FHitResult* OutHit);
+    bool IsDamageOccluded(const FHitResult& Hit, const FVector& CenterAtHit) const;
+    void ResolveImpact(const FHitResult& HitResult, bool bDamageAlreadyApplied);
+    void ConfigureCollisionLayout();
+    UStaticMeshComponent* GetMovementCollision() const;
+    void UpdateChargeVisual();
+    void ApplyVisualState();
+
+    UFUNCTION()
+    void OnRep_VisualState();
+
+    // 복제된 발사 크기와 충전 시간으로 각 화면에서 동일한 외형 표시
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    float FlightScale = 1.0f;
+
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    bool bChargePreview = false;
+
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    float ChargeStartServerTime = 0.0f;
+
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    float ChargeFullSeconds = 1.0f;
+
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    float ChargeMinDiameter = 0.0f;
+
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    float ChargeMaxDiameter = 0.0f;
+
+    UPROPERTY(Transient)
+    TSubclassOf<UGameplayEffect> HitStunEffect;
+
+    float HitStunSeconds = 0.0f;
+    float PendingFlightDiameter = 0.0f;
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    FVector OriginalRootScale = FVector::OneVector;
+
+    UPROPERTY(ReplicatedUsing = OnRep_VisualState)
+    float OriginalVisualDiameter = 0.0f;
+    bool bCollisionLayoutConfigured = false;
 
     // 발사 당시 공격자와 ASC
     TWeakObjectPtr<ATBCharacterBase> DamageSource;

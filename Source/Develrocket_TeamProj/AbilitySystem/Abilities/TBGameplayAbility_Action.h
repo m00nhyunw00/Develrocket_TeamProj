@@ -47,6 +47,8 @@ protected:
 	// 비용·쿨다운 적용 성공 후, 몽타주 재생 전 확장 지점 ----------------------
 	virtual void OnActionCommitted(){}
 	virtual bool ShouldPlayActionMontagesOnActivate() const { return true; }
+	// 지연 발사 액션에서도 동일한 몽타주 추적·정리 재사용
+	void PlayActionMontages(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo);
 	void PlayThirdPersonActionMontage(FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo);
 

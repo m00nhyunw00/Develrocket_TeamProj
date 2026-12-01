@@ -1,4 +1,5 @@
 #include "UI/TBPlayerHUD.h"
+#include "UI/TBInputMode.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
@@ -44,6 +45,9 @@ void ATBPlayerHUD::BeginPlay()
     {
         return;
     }
+
+    // 게임 입력을 먼저 고정하고, 이후 생성되는 대기·직업 선택 UI가 필요 시 해제
+    TBInputMode::SetGameOnly(PC);
 
     const bool bHasLevelManager = UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()) != nullptr;
 
@@ -377,11 +381,39 @@ void ATBPlayerHUD::HandleSkillCooldownTagChanged(const FGameplayTag, int32)
     RefreshSkillCooldownHUD();
 }
 
+void ATBPlayerHUD::HandleSkillActiveTagChanged(const FGameplayTag, int32)
+{
+    RefreshSkillActiveHUD();
+}
+
+void ATBPlayerHUD::RefreshSkillActiveHUD()
+{
+    const UAbilitySystemComponent* ASC = BoundASC.Get();
+    if (!ASC || !HUDWidget)
+    {
+        return;
+    }
+
+    // 서버 전용 GA라도 강화 GE가 부여한 태그는 소유 클라이언트에 복제되므로 태그로 켜짐/꺼짐 판단
+    for (int32 Index = 0; Index < SkillActiveBindings.Num(); ++Index)
+    {
+        const FGameplayTag Tag = SkillActiveBindings[Index].Key;
+        HUDWidget->SetSkillActive(Index, Tag.IsValid() && ASC->HasMatchingGameplayTag(Tag));
+    }
+}
+
 void ATBPlayerHUD::UnbindSkillCooldowns()
 {
     if (UAbilitySystemComponent* ASC = BoundASC.Get())
     {
         for (const auto& Binding : SkillCooldownBindings)
+        {
+            if (Binding.Key.IsValid())
+            {
+                ASC->UnregisterGameplayTagEvent(Binding.Value, Binding.Key, EGameplayTagEventType::NewOrRemoved);
+            }
+        }
+        for (const auto& Binding : SkillActiveBindings)
         {
             if (Binding.Key.IsValid())
             {
@@ -396,9 +428,14 @@ void ATBPlayerHUD::UnbindSkillCooldowns()
         {
             HUDWidget->SetSkillCooldownRemaining(Index, 0.0f);
         }
+        for (int32 Index = 0; Index < SkillActiveBindings.Num(); ++Index)
+        {
+            HUDWidget->SetSkillActive(Index, false);
+        }
     }
 
     SkillCooldownBindings.Reset();
+    SkillActiveBindings.Reset();
     GetWorldTimerManager().ClearTimer(SkillCooldownRefreshTimer);
 }
 
@@ -491,9 +528,18 @@ void ATBPlayerHUD::RefreshSkillBar()
                 .AddUObject(this, &ThisClass::HandleSkillCooldownTagChanged);
         }
         SkillCooldownBindings.Emplace(Skill.CooldownTag, Handle);
+
+        FDelegateHandle ActiveHandle;
+        if (Skill.ActiveTag.IsValid())
+        {
+            ActiveHandle = ASC->RegisterGameplayTagEvent(Skill.ActiveTag, EGameplayTagEventType::NewOrRemoved)
+                .AddUObject(this, &ThisClass::HandleSkillActiveTagChanged);
+        }
+        SkillActiveBindings.Emplace(Skill.ActiveTag, ActiveHandle);
     }
 
     RefreshSkillCooldownHUD();
+    RefreshSkillActiveHUD();
 }
 
 void ATBPlayerHUD::RefreshSkillCooldownHUD()
@@ -590,6 +636,14 @@ void ATBPlayerHUD::ShowDamageIndicator(const FVector& Origin, AActor* Source)
     if (HUDWidget)
     {
         HUDWidget->AddDamageIndicator(Origin, Source);
+    }
+}
+
+void ATBPlayerHUD::ShowSunlightDamage(const FVector& SunOrigin, AActor* Source)
+{
+    if (HUDWidget)
+    {
+        HUDWidget->AddSunlightDamage(SunOrigin, Source);
     }
 }
 

@@ -73,10 +73,10 @@ ATBLobbyEndingDirector::ATBLobbyEndingDirector()
 	{
 		MakeCue(5.5f, TEXT("{Player}, 가장 많은 피를 모아오셨군요..")),
 		MakeCue(9.0f, TEXT("잘했어요.")),
-		MakeCue(11.5f, TEXT("당신의 피는 어떤 맛이 날까요?")),
+		MakeCue(11.5f, TEXT("그런데..당신의 피는 어떤 맛이 날까요?")),
 		MakeCue(15.55f, nullptr, ETBEndingWinnerAction::Victim),          // NPCMontage에 흡혈 몽타주 지정
 		MakeCue(18.3f, nullptr, ETBEndingWinnerAction::Collapse),
-		MakeCue(20.0f, TEXT("당신의 피는 이런 맛이네요.. 다음엔 어떤 맛이 날지 기대되네요.")),
+		MakeCue(20.0f, TEXT("당신의 피는 이런 맛이네요.. 다음엔 어떤 분이 찾아올지 기대되네요.")),
 	};
 }
 

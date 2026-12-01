@@ -1,4 +1,5 @@
 #include "UI/Dialogue/TBDialogueWidget.h"
+#include "UI/TBInputMode.h"
 
 #include "Animation/WidgetAnimation.h"
 #include "Character/Player/TBPlayer.h"
@@ -31,12 +32,7 @@ void UTBDialogueWidget::StartDialogue(AActor* InSpeaker, AActor* InListener, con
 	// 입력 : 위젯이 키를 먼저 받고, 처리 안 한 키는 게임으로
 	if (APlayerController* PC = GetOwningPlayer())
 	{
-		FInputModeGameAndUI InputModeGameAndUI;
-		
-		InputModeGameAndUI.SetWidgetToFocus(TakeWidget());
-		InputModeGameAndUI.SetHideCursorDuringCapture(true);
-		PC->SetInputMode(InputModeGameAndUI);
-		PC->SetShowMouseCursor(false);
+		TBInputMode::SetGameAndUI(PC, TakeWidget());
 	}
 	
 	// 거리 체크 시작
@@ -220,8 +216,7 @@ void UTBDialogueWidget::RestoreGameInput()
 {
 	if (APlayerController* PC = GetOwningPlayer())
 	{
-		PC->SetInputMode(FInputModeGameOnly());
-		PC->SetShowMouseCursor(false);
+		TBInputMode::SetGameOnly(PC);
 	}
 }
 

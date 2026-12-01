@@ -246,7 +246,7 @@ void UDaySystemComponent::TraceSunlight()
 			PlayerDaySystem->bSunTraceClear = bExposed;
 		}
 
-		UpdateSunlightDamage(Player, Now, bExposed);
+		UpdateSunlightDamage(Player, Now, bExposed, bExposed ? CameraLocation + Ray : FVector::ZeroVector);
 	}
 }
 
@@ -261,7 +261,7 @@ bool UDaySystemComponent::TracePlayer(const ATBPlayer& Player, const UDirectiona
 	return bClear;
 }
 
-void UDaySystemComponent::UpdateSunlightDamage(ATBPlayer& Player, double Now, bool bExposed)
+void UDaySystemComponent::UpdateSunlightDamage(ATBPlayer& Player, double Now, bool bExposed, const FVector& SunOrigin)
 {
 	const TWeakObjectPtr<ATBPlayer> PlayerKey(&Player);
 	if (!bEnableSunlightDamage || !SunlightDamageEffect || !bExposed
@@ -291,7 +291,11 @@ void UDaySystemComponent::UpdateSunlightDamage(ATBPlayer& Player, double Now, bo
 	if (Spec.IsValid())
 	{
 		Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Damage, -SunlightDamagePerSecond);
-		ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+		// 실제로 피해가 들어간 경우에만 피격 HUD·불 효과 표시 (Instant GE도 성공 시 true)
+		if (ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get()).WasSuccessfullyApplied())
+		{
+			Player.ClientNotifySunlightDamage(SunOrigin);
+		}
 	}
 }
 

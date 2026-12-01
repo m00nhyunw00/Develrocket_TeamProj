@@ -1,4 +1,5 @@
 #include "UI/Menu/TBMatchWaitWidget.h"
+#include "UI/TBInputMode.h"
 
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
@@ -49,10 +50,7 @@ void UTBMatchWaitWidget::NativeConstruct()
     // 대기 중: 입력은 UI만, 커서 표시
     if (APlayerController* PC = GetOwningPlayer())
     {
-        FInputModeUIOnly InputMode;
-        if (IsFocusable()) InputMode.SetWidgetToFocus(TakeWidget());
-        PC->SetInputMode(InputMode);
-        PC->SetShowMouseCursor(true);
+        TBInputMode::SetUIOnly(PC, IsFocusable() ? TakeWidget() : TSharedPtr<SWidget>());
     }
 }
 
@@ -91,8 +89,7 @@ void UTBMatchWaitWidget::HandleMatchStarted()
 {
     if (APlayerController* PC = GetOwningPlayer())
     {
-        PC->SetInputMode(FInputModeGameOnly());
-        PC->SetShowMouseCursor(false);
+        TBInputMode::SetGameOnly(PC);
     }
 
     RemoveFromParent();

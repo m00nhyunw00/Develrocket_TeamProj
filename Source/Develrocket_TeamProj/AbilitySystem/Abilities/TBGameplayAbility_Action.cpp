@@ -65,6 +65,11 @@ void UTBGameplayAbility_Action::ActivateAbility(const FGameplayAbilitySpecHandle
         return;
     }
 
+    PlayActionMontages(Handle, ActorInfo, ActivationInfo);
+}
+
+void UTBGameplayAbility_Action::PlayActionMontages(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo)
+{
     const FName StartSection = GetActionMontageStartSection();
 
     const bool bWaitForMontageEnd = ShouldWaitForMontageEnd();

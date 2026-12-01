@@ -45,6 +45,9 @@ public:
 	// 피격 방향 표시 (맞은 본인 클라이언트에서 호출)
 	void ShowDamageIndicator(const FVector& Origin, AActor* Source);
 
+	// 태양빛 피해: 피격 방향 표시 + 체력 실루엣 불 효과 (맞은 본인 클라이언트에서 호출)
+	void ShowSunlightDamage(const FVector& SunOrigin, AActor* Source);
+
 	// 명중 피드백 (때린 본인 클라이언트에서 호출)
 	void ShowHitMarker(bool bKilled, uint8 HitIndex);   // HitIndex: 근접 몇 번째 타 (0 = 구분 없음)
 
@@ -108,6 +111,8 @@ private:
 	void HandleAimingTagChanged(const FGameplayTag Tag, int32 NewCount);   // State.Aiming 붙음/떨어짐 → 조준선 교체
 	void RefreshAimingHUD();                                                // 현재 조준 태그 상태를 위젯에 반영
 	void RefreshSkillCooldownHUD();
+	void HandleSkillActiveTagChanged(const FGameplayTag Tag, int32 NewCount);
+	void RefreshSkillActiveHUD();  // ActiveTag(예: State.Empowered)가 붙은 슬롯만 아이콘 불꽃 표시
 	void RefreshSkillBar();        // 직업 데이터 기준으로 슬롯·쿨다운 구독을 다시 만듦
 	void UnbindSkillCooldowns();
 
@@ -125,6 +130,7 @@ private:
 
 	TArray<TPair<FGameplayAttribute, FDelegateHandle>> AttributeBindings;
 	TArray<TPair<FGameplayTag, FDelegateHandle>> SkillCooldownBindings;
+	TArray<TPair<FGameplayTag, FDelegateHandle>> SkillActiveBindings;   // 슬롯 순서와 같은 인덱스
 	FTimerHandle SkillCooldownRefreshTimer;
 
 	FDelegateHandle ShotFiredHandle;
