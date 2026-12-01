@@ -37,7 +37,7 @@ protected:
 
     virtual bool ValidateChargeConfiguration() const override;
     virtual bool InitializeChargePreview(ATBProjectile* Preview, float StartServerTime) const override;
-    virtual bool InitializeReleasedChargePreview(ATBProjectile* Preview) const override;
+    // 카메라 조준 지점은 유지하며 발사 원점만 현재 손 소켓으로 변경
     virtual bool GetProjectileLaunchTransform_Implementation(FTransform& OutTransform) const override;
     virtual bool ConfigureProjectileBeforeLaunch(ATBProjectile* Projectile) override;
     virtual float GetProjectileDamageAtLaunch() const override;

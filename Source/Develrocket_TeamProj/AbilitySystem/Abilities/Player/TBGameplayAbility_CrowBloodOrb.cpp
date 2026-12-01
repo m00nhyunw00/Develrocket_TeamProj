@@ -12,7 +12,6 @@ UTBGameplayAbility_CrowBloodOrb::UTBGameplayAbility_CrowBloodOrb()
     SetAssetTags(FGameplayTagContainer(TBGameplayTags::Ability_Combat_Skill2));
     AttackId = TBGameplayTags::Ability_Combat_Skill2;
     AllowedTargetClasses = { ATBPlayer::StaticClass(), ATBMonster::StaticClass() };
-    bWaitForLaunchNotify = true;
 }
 
 bool UTBGameplayAbility_CrowBloodOrb::ValidateChargeConfiguration() const
@@ -34,22 +33,17 @@ bool UTBGameplayAbility_CrowBloodOrb::InitializeChargePreview(ATBProjectile* Pre
     return Preview && Preview->InitializeChargePreview(StartServerTime, FullChargeSeconds, MinimumOrbDiameter, MaximumOrbDiameter);
 }
 
-bool UTBGameplayAbility_CrowBloodOrb::InitializeReleasedChargePreview(ATBProjectile* Preview) const
-{
-    // 발사 동작 중에는 입력을 놓은 순간의 충전 크기 유지
-    const float Diameter = FMath::Lerp(MinimumOrbDiameter, MaximumOrbDiameter, GetChargeAlpha());
-    return Preview && Preview->InitializeChargePreview(0.0f, FullChargeSeconds, Diameter, Diameter);
-}
-
 bool UTBGameplayAbility_CrowBloodOrb::GetProjectileLaunchTransform_Implementation(FTransform& OutTransform) const
 {
     const ATBPlayer* Player = Cast<ATBPlayer>(GetAvatarActorFromActorInfo());
-    const USkeletalMeshComponent* Mesh = IsValid(Player) ? Player->GetMesh() : nullptr;
+    if (!IsValid(Player)) return false;
+    // 기존 무기 소켓과 동일하게 로컬 플레이어는 팔, 원격 플레이어는 본체 메시 사용
+    const USkeletalMeshComponent* Mesh = Player->IsLocallyControlled() ? Player->GetFirstPersonMesh() : Player->GetMesh();
     FVector AimPoint;
     if (!IsValid(Mesh) || !Mesh->DoesSocketExist(ChargePreviewSocketName)
         || ChargePreviewLocationOffset.ContainsNaN() || !GetProjectileAimPoint(AimPoint)) return false;
 
-    // Launch 노티파이 시점의 서버 본체 소켓을 사용하며 카메라 위치로 대체하지 않음
+    // 실제 발사 함수가 호출된 순간의 손 소켓에서 조준선 충돌 지점으로 발사
     const FVector SpawnLocation = Mesh->GetSocketTransform(ChargePreviewSocketName).TransformPosition(ChargePreviewLocationOffset);
     FVector Direction = AimPoint - SpawnLocation;
     if (SpawnLocation.ContainsNaN() || Direction.ContainsNaN() || !Direction.Normalize()) return false;
