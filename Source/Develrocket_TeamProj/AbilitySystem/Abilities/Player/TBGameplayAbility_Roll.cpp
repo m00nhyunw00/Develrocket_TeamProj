@@ -26,9 +26,42 @@ UTBGameplayAbility_Roll::UTBGameplayAbility_Roll()
 	ActivationBlockedTags.AddTag(TBGameplayTags::State_Stunned);
 }
 
+void UTBGameplayAbility_Roll::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+
+	// 시작이 확정된 새 구르기는 이전 은신을 해제하고 노티파이 시점 대기
+	ATBPlayer* Player = Cast<ATBPlayer>(RollingCharacter.Get());
+	if (IsActive() && Player && Player->HasAuthority())
+	{
+		if (UTBStealthComponent* Stealth = Player->GetStealthComponent())
+		{
+			Stealth->NotifyActionStarted(this);
+		}
+	}
+}
+
+void UTBGameplayAbility_Roll::StartRollStealth()
+{
+	ATBPlayer* Player = Cast<ATBPlayer>(RollingCharacter.Get());
+	if (!IsActive() || bStartedRollStealth || !Player || !Player->HasAuthority()) return;
+	if (UTBStealthComponent* Stealth = Player->GetStealthComponent())
+	{
+		Stealth->StartStealthForRoll(this);
+		bStartedRollStealth = Stealth->IsStealthed();
+	}
+}
+
+float UTBGameplayAbility_Roll::GetActionRootMotionTranslationScale() const
+{
+	return FMath::IsFinite(RollDistanceMultiplier) && RollDistanceMultiplier > 0.0f ? RollDistanceMultiplier : 1.0f;
+}
+
 void UTBGameplayAbility_Roll::OnActionCommitted()
 {
 	bStealthEligibleMovementCancel = false;
+	bStartedRollStealth = false;
 	Super::OnActionCommitted();
 
 	ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
@@ -74,7 +107,7 @@ void UTBGameplayAbility_Roll::OnActionCommitted()
 	}
 
 	// 충돌 여부와 관계없이 같은 시간 동안 일정한 속도 적용
-	const float RollSpeed = RollDistance / RollDuration;
+	const float RollSpeed = RollDistance * GetActionRootMotionTranslationScale() / RollDuration;
 
 	UAbilityTask_ApplyRootMotionConstantForce* Task =
 		UAbilityTask_ApplyRootMotionConstantForce::ApplyRootMotionConstantForce(
@@ -93,13 +126,6 @@ void UTBGameplayAbility_Roll::OnActionCommitted()
 	}
 	
 	Task->ReadyForActivation();
-	if (IsActive())
-	{
-		if (ATBPlayer* Player = Cast<ATBPlayer>(Character))
-		{
-			if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->NotifyActionStarted(this);
-		}
-	}
 }
 
 void UTBGameplayAbility_Roll::RestoreBodyRotation()
@@ -133,16 +159,18 @@ void UTBGameplayAbility_Roll::EndAbility(const FGameplayAbilitySpecHandle Handle
 	bool bReplicateEndAbility, bool bWasCancelled)
 {
 	if (!IsActive()) return;
-	TWeakObjectPtr<ATBPlayer> Player = Cast<ATBPlayer>(RollingCharacter.Get());
-	const bool bGrantStealth = Player.IsValid() && (!bWasCancelled || bStealthEligibleMovementCancel);
+	ATBPlayer* Player = Cast<ATBPlayer>(RollingCharacter.Get());
+	const bool bBreakRollStealth = bStartedRollStealth && bWasCancelled && !bStealthEligibleMovementCancel;
+	bStartedRollStealth = false;
 	bStealthEligibleMovementCancel = false;
+	// 태스크의 취소 경로는 블렌드아웃 콜백을 해제하므로 배율도 명시적으로 복구
+	if (ACharacter* Character = RollingCharacter.Get()) Character->SetAnimRootMotionTranslationScale(1.0f);
 	RestoreBodyRotation();
 
-	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
-
-	// 기존 액션의 소유 태그가 회수된 이후 서버에서 은신 시작
-	if (bGrantStealth && !IsActive() && Player.IsValid() && Player->HasAuthority())
+	// 정상 종료·이동 취소는 남은 은신 유지, 다른 행동·강제 중단은 해제
+	if (bBreakRollStealth && Player && Player->HasAuthority())
 	{
-		if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->StartStealth();
+		if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->BreakStealth();
 	}
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

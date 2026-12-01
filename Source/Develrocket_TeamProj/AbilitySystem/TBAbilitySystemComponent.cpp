@@ -317,7 +317,7 @@ void UTBAbilitySystemComponent::ServerRequestActionTransition_Implementation(ATB
         }
     }
 
-    // 이동 취소와 공격·스킬 전환을 구분하여 구르기 종료 보상 판정
+    // 이동 취소와 공격·스킬 전환을 구분하여 구르기 중 시작한 은신 유지 판정
     if (bMovementInput)
     {
         if (UTBGameplayAbility_Roll* Roll = Cast<UTBGameplayAbility_Roll>(Action)) Roll->MarkMovementCancelForStealth();

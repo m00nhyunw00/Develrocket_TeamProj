@@ -183,7 +183,7 @@ void UTBGameplayAbility_Action::PlayThirdPersonActionMontage(const FGameplayAbil
 
     // ASC를 통한 공통 전신 몽타주 재생
     MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, ThirdPersonMontage,
-        1.0f, StartSection, true, 1.0f, 0.0f, ShouldAllowMontageInterruptAfterBlendOut());
+        1.0f, StartSection, true, GetActionRootMotionTranslationScale(), 0.0f, ShouldAllowMontageInterruptAfterBlendOut());
 
     if (!MontageTask)
     {

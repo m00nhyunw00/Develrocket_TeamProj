@@ -7,6 +7,7 @@
 
 class UAbilitySystemComponent;
 class UGameplayAbility;
+class UTBGameplayAbility_Roll;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USceneComponent;
@@ -45,6 +46,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stealth")
 	void StartStealth();
+	// 시작이 확정된 현재 구르기만 행동 검사에서 제외하는 서버 진입
+	void StartStealthForRoll(const UTBGameplayAbility_Roll* Roll);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stealth")
 	void BreakStealth();
 	UFUNCTION(BlueprintPure, Category = "Stealth")
@@ -91,7 +94,8 @@ private:
 
 	void HandleAbilityCommitted(UGameplayAbility* Ability);
 	void HandleBlockingTagChanged(const FGameplayTag Tag, int32 NewCount);
-	bool HasBlockingAction() const;
+	bool HasBlockingAction(const UTBGameplayAbility_Roll* AllowedRoll) const;
+	void StartStealthInternal(const UTBGameplayAbility_Roll* AllowedRoll);
 	void BeginFade();
 	void CaptureVisuals();
 	void ApplyVisibility();

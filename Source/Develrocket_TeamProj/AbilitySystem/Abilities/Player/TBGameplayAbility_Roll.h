@@ -15,8 +15,11 @@ class DEVELROCKET_TEAMPROJ_API UTBGameplayAbility_Roll : public UTBGameplayAbili
 
 public:
 	UTBGameplayAbility_Roll();
+	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+	// 3인칭 구르기 몽타주의 은신 시작 노티파이에서 호출
+	void StartRollStealth();
 
-	// 서버가 ANS 이동 취소를 검증한 경우에만 종료 후 은신 허용
+	// 서버가 ANS 이동 취소를 검증한 경우 구르기 중 시작한 은신 유지
 	void MarkMovementCancelForStealth() { bStealthEligibleMovementCancel = true; }
 
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle,
@@ -26,6 +29,11 @@ public:
 
 protected:
 	virtual void OnActionCommitted() override;
+	virtual float GetActionRootMotionTranslationScale() const override;
+
+	// 애니메이션 루트 모션과 대체 이동에 공통 적용하는 거리 배율
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Roll", meta = (ClampMin = "0.01"))
+	float RollDistanceMultiplier = 1.0f;
 
 	// 장애물이 없을 때 이동할 거리(cm)
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Roll", meta = (ClampMin = "1.0", Units = "cm"))
@@ -52,6 +60,7 @@ private:
 	
 	bool bSavedUseControllerRotationYaw = true;
 	bool bStealthEligibleMovementCancel = false;
+	bool bStartedRollStealth = false;
 	
 	void RestoreBodyRotation();
 };

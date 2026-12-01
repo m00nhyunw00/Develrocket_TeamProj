@@ -34,7 +34,7 @@ public class Develrocket_TeamProj : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "LevelSequence", "MovieScene", "CinematicCamera" });
 
 		// Uncomment if you are using Slate UI
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "ApplicationCore" });
 		
 		//  Uncomment if you are using online features
 		PrivateDependencyModuleNames.AddRange(new string[]{"OnlineSubsystem", "OnlineSubsystemUtils", "CoreOnline"}); ;
