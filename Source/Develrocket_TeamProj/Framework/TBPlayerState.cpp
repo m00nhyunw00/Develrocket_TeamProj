@@ -438,6 +438,22 @@ void ATBPlayerState::RequestClassChange(const UTBCharacterClassData* ClassData)
 	ServerRequestClassChange(ClassData);
 }
 
+void ATBPlayerState::ServerReportMatchMapLoaded_Implementation()
+{
+	// 중복 보고(재시도 등)는 한 번만 처리
+	if (bMatchMapLoaded)
+	{
+		return;
+	}
+	bMatchMapLoaded = true;
+
+	// 판정은 LevelManager가 담당 (전원 보고 + 인원 충족이면 매치 시작)
+	if (ATBLevelManager* LevelManager = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass())))
+	{
+		LevelManager->HandlePlayerMatchMapLoaded(this);
+	}
+}
+
 void ATBPlayerState::ServerRequestClassChange_Implementation(const UTBCharacterClassData* ClassData)
 {
 	APlayerController* PC = GetPlayerController();

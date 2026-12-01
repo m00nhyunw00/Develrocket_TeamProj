@@ -32,6 +32,8 @@ public class Develrocket_TeamProj : ModuleRules
 		PrivateDependencyModuleNames.Add("AudioModulation");
 		PrivateDependencyModuleNames.AddRange(new string[] { "NavigationSystem" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "LevelSequence", "MovieScene", "CinematicCamera" });
+		// 로비 시작 컷신 카메라 흔들림 (Perlin 노이즈 패턴)
+		PrivateDependencyModuleNames.Add("EngineCameras");
 
 		// Uncomment if you are using Slate UI
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "ApplicationCore" });

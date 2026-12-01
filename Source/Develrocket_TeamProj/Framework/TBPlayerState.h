@@ -237,6 +237,19 @@ private:
 	void ClientClassChangeResult(ETBClassChangeResult Result);
 
 public:
+	// 전장 로딩 완료 보고 ----------------------
+
+	// [클라→서버] 이 플레이어의 전장 맵·도시 생성이 끝남 (LevelManager가 보냄)
+	UFUNCTION(Server, Reliable)
+	void ServerReportMatchMapLoaded();
+
+	// [서버] 로딩 완료를 보고했는지 (복제 안 함. 맵 이동 시 PlayerState가 새로 만들어져 초기화됨)
+	bool HasReportedMatchMapLoaded() const { return bMatchMapLoaded; }
+
+private:
+	bool bMatchMapLoaded = false;
+
+public:
 	// 게임플레이 데이터 초기화 완료 여부
 	bool IsGameplayDataInitialized() const
 	{

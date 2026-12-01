@@ -6,7 +6,11 @@
 #include "TBLobbyManager.generated.h"
 
 class AGameModeBase;
+class ACameraActor;
 class AController;
+class UAnimMontage;
+class UCameraShakeBase;
+class USoundBase;
 class APlayerController;
 class APlayerState;
 class UTBCharacterClassData;
@@ -77,7 +81,64 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category = "Lobby|Class", meta = (ClampMin = "0.0", Units = "s"))
 	float ClassChangeCooldown = 0.5f;
 
+	// 시작 컷신 ----------------------
+	// 흐름: 시작 → 카메라 전환 + 두 NPC(준비/시작) 몽타주 → 쾅(흔들림·섬광·소리) → 검은 화면 → 전장 이동
+
+	// 컷신 카메라 (비우면 각자 현재 시점 유지)
+	UPROPERTY(EditInstanceOnly, Category = "Lobby|StartCutscene")
+	TObjectPtr<ACameraActor> StartCutsceneCamera;
+
+	UPROPERTY(EditInstanceOnly, Category = "Lobby|StartCutscene", meta = (ClampMin = "0.0", Units = "s"))
+	float CameraBlendTime = 0.6f;
+
+	// 준비 NPC와 시작 NPC가 함께 재생할 몽타주 (기본 Recall_Montage)
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene")
+	TObjectPtr<UAnimMontage> StartCutsceneMontage;
+
+	// 쾅 시점 = 몽타주 길이 + 이 값 (음수면 몽타주가 끝나기 전에 쾅)
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene", meta = (Units = "s"))
+	float BoomTimeOffset = 0.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene")
+	TSubclassOf<UCameraShakeBase> BoomCameraShake;
+
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene", meta = (ClampMin = "0.0"))
+	float BoomShakeScale = 1.0f;
+
+	// 비우면 소리 없음
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene")
+	TObjectPtr<USoundBase> BoomSound;
+
+	// 쾅 순간 하얀 섬광이 사라지는 시간
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene", meta = (ClampMin = "0.0", Units = "s"))
+	float BoomFlashTime = 0.3f;
+
+	// 쾅 이후 검은 화면으로 어두워지기 시작할 때까지
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene", meta = (ClampMin = "0.0", Units = "s"))
+	float FadeOutDelay = 0.4f;
+
+	UPROPERTY(EditAnywhere, Category = "Lobby|StartCutscene", meta = (ClampMin = "0.0", Units = "s"))
+	float FadeOutTime = 0.5f;
+
 private:
+	// [모든 머신] 시작 컷신 재생 (서버가 StartGame에서 호출)
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PlayStartCutscene();
+
+	// [로컬] 쾅: 흔들림 + 소리 + 섬광, 이어서 검은 화면
+	void PlayLocalBoom();
+	void PlayLocalFadeOut();
+
+	// [서버] 컷신이 끝나면 전장으로 이동
+	void TravelToBattlefield();
+
+	// 몽타주 길이 기준 쾅 시점 (서버·클라 같은 값으로 계산)
+	float GetBoomTime() const;
+
+	FTimerHandle StartCutsceneBoomTimer;
+	FTimerHandle StartCutsceneFadeTimer;
+	FTimerHandle StartCutsceneTravelTimer;
+
 	void HandlePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 	void HandleLogout(AGameModeBase* GameMode, AController* Exiting);
 	

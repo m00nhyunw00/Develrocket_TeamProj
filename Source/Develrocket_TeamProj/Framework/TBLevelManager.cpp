@@ -86,6 +86,7 @@ void ATBLevelManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(MatchSpawnRetryTimer);
 	GetWorldTimerManager().ClearTimer(PendingSpawnRetryTimer);
 	GetWorldTimerManager().ClearTimer(AutoStartTimeoutHandle);
+	GetWorldTimerManager().ClearTimer(ReportLoadedRetryTimer);
 	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
 	GetWorldTimerManager().ClearTimer(OutOfBoundsDamageTimer);
 	GetWorldTimerManager().ClearTimer(ReturnToLobbyHandle);
@@ -116,8 +117,74 @@ void ATBLevelManager::HandleCityReady(int32 Seed, int32 Revision)
 	UE_LOG(LogTemp, Log, TEXT("[TBLevel] Local city ready (Seed=%d, Rev=%d)"), Seed, Revision);
 
 	OnLocalCityReadyEvent.Broadcast();   // 위젯: "START 활성화해도 됨"
-	
+
+	// 호스트·클라 모두 자기 로딩 완료를 서버에 보고 → 서버는 전원 보고를 받아야 자동 시작
+	ReportLocalMatchMapLoaded();
+
 	TryAutoStart();
+}
+
+void ATBLevelManager::ReportLocalMatchMapLoaded()
+{
+	// 데디케이티드 서버는 보고할 로컬 플레이어가 없음
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	ATBPlayerState* PS = PC ? PC->GetPlayerState<ATBPlayerState>() : nullptr;
+	// Owner(=내 PC)까지 복제돼야 Server RPC가 서버로 전달됨 (없으면 조용히 버려짐)
+	if (PS && PS->GetOwner() != PC)
+	{
+		PS = nullptr;
+	}
+	if (!PS)
+	{
+		// 클라는 PlayerController·PlayerState 복제가 도시 생성보다 늦게 올 수 있음 → 생길 때까지 재시도
+		if (!GetWorldTimerManager().IsTimerActive(ReportLoadedRetryTimer))
+		{
+			GetWorldTimerManager().SetTimer(ReportLoadedRetryTimer, this, &ThisClass::ReportLocalMatchMapLoaded, 0.2f, true);
+		}
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(ReportLoadedRetryTimer);
+	UE_LOG(LogTemp, Log, TEXT("[TBLevel] 로딩 완료 보고: %s"), *PS->GetPlayerName());
+	// 호스트(서버)에서 호출하면 RPC가 아니라 바로 실행됨
+	PS->ServerReportMatchMapLoaded();
+}
+
+void ATBLevelManager::HandlePlayerMatchMapLoaded(APlayerState* PlayerState)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[TBLevel] %s 로딩 완료 (%d명 완료)"), *GetNameSafe(PlayerState), CountLoadedPlayers());
+	TryAutoStart();
+}
+
+int32 ATBLevelManager::CountLoadedPlayers() const
+{
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	if (!GameState)
+	{
+		return 0;
+	}
+
+	// PlayerArray 기준이라 보고 후 나간 플레이어는 자동으로 빠짐
+	int32 Count = 0;
+	for (const APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		const ATBPlayerState* TBPlayerState = Cast<ATBPlayerState>(PlayerState);
+		if (TBPlayerState && !TBPlayerState->IsInactive() && TBPlayerState->HasReportedMatchMapLoaded())
+		{
+			++Count;
+		}
+	}
+	return Count;
 }
 
 bool ATBLevelManager::HasConfiguredSpawnPools() const
@@ -556,15 +623,17 @@ void ATBLevelManager::TryAutoStart()
 
 	AGameModeBase* GameMode = GetWorld()->GetAuthGameMode();
 	const int32 NumPlayers = GameMode ? GameMode->GetNumPlayers() : 0;
+	const int32 NumLoaded = CountLoadedPlayers();
 
-	if (NumPlayers < ExpectedPlayers && !bForceAutoStart)
+	// 접속 인원이 다 찼고 + 접속한 전원이 로딩 완료를 보고해야 시작 (타임아웃이면 지금 인원으로 강제 시작)
+	if ((NumPlayers < ExpectedPlayers || NumLoaded < NumPlayers) && !bForceAutoStart)
 	{
-		UE_LOG(LogTemp, Log, TEXT("[TBLevel] AutoStart 대기: %d / %d"), NumPlayers, ExpectedPlayers);
+		UE_LOG(LogTemp, Log, TEXT("[TBLevel] AutoStart 대기: 접속 %d / %d, 로딩 완료 %d"), NumPlayers, ExpectedPlayers, NumLoaded);
 		return;
 	}
 
 	GetWorldTimerManager().ClearTimer(AutoStartTimeoutHandle);
-	UE_LOG(LogTemp, Log, TEXT("[TBLevel] AutoStart: %d명으로 매치 시작"), NumPlayers);
+	UE_LOG(LogTemp, Log, TEXT("[TBLevel] AutoStart: %d명(로딩 완료 %d명)으로 매치 시작"), NumPlayers, NumLoaded);
 	StartMatch();
 }
 
