@@ -254,6 +254,8 @@ void ATBMonsterAIController::InvestigateDamageSource(AActor* DamageSource)
 		&& !SourceASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead)
 		&& CanTargetActor(*DamageSource))
 	{
+		if (TrackedTarget.IsValid() && TrackedTarget->IsA<ATBPlayer>() && !DamageSource->IsA<ATBPlayer>()) return;
+
 		if (!bDamagePriorityTarget || !TrackedTarget.IsValid() || !TrackedTargetASC.IsValid()
 			|| TrackedTargetASC->GetAvatarActor() != TrackedTarget.Get()
 			|| TrackedTargetASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead))
@@ -355,25 +357,29 @@ void ATBMonsterAIController::RefreshCombatPursuit(UBehaviorTreeComponent& Tree, 
 		|| MoveNode.GetSelectedBlackboardKey() != TEXT("TargetActor")
 		|| !Tree.GetBlackboardComponent() || Tree.GetBlackboardComponent()->GetValueAsObject(TEXT("TargetActor")) != Target) return;
 
+	const auto* Memory = reinterpret_cast<const FBTMoveToTaskMemory*>(Tree.GetNodeMemory(&MoveNode, Tree.GetActiveInstanceIdx()));
+	UAITask_MoveTo* MoveTask = Memory ? Memory->Task.Get() : nullptr;
+	if (!MoveTask || !MoveTask->IsActive()) return;
+
+	const bool bTargetChanged = MoveTask->GetMoveRequestRef().GetGoalActor() != Target;
 	const bool bShouldWait = ShouldUseCombatWaitingMove(*Monster, *Target);
-	if (bShouldWait)
+	if (!bTargetChanged)
 	{
-		if (GetWorld()->GetTimeSeconds() < NextWaitingPlanTime) return;
-		if (CombatWaitingMoveID.IsValid() && FVector::DistSquared2D(WaitingPlanTargetLocation, Target->GetActorLocation())
-			< FMath::Square(WaitingTargetReplanDistance)) return;
-	}
-	else if (!bCombatStandOff && !CombatWaitingMoveID.IsValid() && CombatWaitingSlot == INDEX_NONE)
-	{
-		return;
+		if (bShouldWait)
+		{
+			if (GetWorld()->GetTimeSeconds() < NextWaitingPlanTime) return;
+			if (CombatWaitingMoveID.IsValid() && FVector::DistSquared2D(WaitingPlanTargetLocation, Target->GetActorLocation())
+				< FMath::Square(WaitingTargetReplanDistance)) return;
+		}
+		else if (!bCombatStandOff && !CombatWaitingMoveID.IsValid() && CombatWaitingSlot == INDEX_NONE)
+		{
+			return;
+		}
 	}
 
 	// Replan through the existing gameplay task so the BT still owns and observes the move.
-	const auto* Memory = reinterpret_cast<const FBTMoveToTaskMemory*>(Tree.GetNodeMemory(&MoveNode, Tree.GetActiveInstanceIdx()));
-	if (UAITask_MoveTo* MoveTask = Memory ? Memory->Task.Get() : nullptr; MoveTask && MoveTask->IsActive())
-	{
-		MoveTask->GetMoveRequestRef().SetGoalActor(Target);
-		MoveTask->ConditionalPerformMove();
-	}
+	MoveTask->GetMoveRequestRef().SetGoalActor(Target);
+	MoveTask->ConditionalPerformMove();
 }
 
 FPathFollowingRequestResult ATBMonsterAIController::MoveAroundCombatTarget(const FAIMoveRequest& MoveRequest,
@@ -837,7 +843,30 @@ void ATBMonsterAIController::UpdateTarget(AActor* ExcludedActor, bool bMemoryExp
 	TArray<AActor*> PerceivedActors;
 	GetPerceptionComponent()->GetCurrentlyPerceivedActors(UAISense_Sight::StaticClass(), PerceivedActors);
 
-	// Stagger 또는 피격 우선 추적 중에는 유효한 기존 대상을 유지한다.
+	AActor* ClosestTarget = nullptr;
+	double ClosestDistanceSquared = TNumericLimits<double>::Max();
+	bool bClosestIsPlayer = false;
+	for (AActor* Candidate : PerceivedActors)
+	{
+		UAbilitySystemComponent* ASC = IsValid(Candidate) ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Candidate) : nullptr;
+		if (!IsValid(ASC) || Candidate == ExcludedActor || ASC->GetAvatarActor() != Candidate
+			|| !CanTargetActor(*Candidate)
+			|| ASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead))
+		{
+			continue;
+		}
+
+		const bool bCandidateIsPlayer = Candidate->IsA<ATBPlayer>();
+		const double DistanceSquared = FVector::DistSquared(GetPawn()->GetActorLocation(), Candidate->GetActorLocation());
+		if (bCandidateIsPlayer == bClosestIsPlayer ? DistanceSquared < ClosestDistanceSquared : bCandidateIsPlayer)
+		{
+			ClosestDistanceSquared = DistanceSquared;
+			ClosestTarget = Candidate;
+			bClosestIsPlayer = bCandidateIsPlayer;
+		}
+	}
+
+	// 감지한 플레이어가 다른 대상의 피격 추적과 경직 중 타깃 유지보다 우선한다.
 	AActor* PreservedTarget = TrackedTarget.Get();
 	UAbilitySystemComponent* PreservedASC = TrackedTargetASC.Get();
 	const bool bPreservedTargetVisible = PerceivedActors.Contains(PreservedTarget);
@@ -845,6 +874,7 @@ void ATBMonsterAIController::UpdateTarget(AActor* ExcludedActor, bool bMemoryExp
 		&& (bPreservedTargetVisible || LostSightMemorySeconds > 0.0f);
 	if ((bPreserveTargetDuringStagger || bKeepDamageTarget)
 		&& IsValid(PreservedTarget) && PreservedTarget != ExcludedActor
+		&& (!bClosestIsPlayer || (bPreservedTargetVisible && PreservedTarget->IsA<ATBPlayer>()))
 		&& IsValid(PreservedASC) && PreservedASC->GetAvatarActor() == PreservedTarget
 		&& !PreservedASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead)
 		&& CanTargetActor(*PreservedTarget))
@@ -861,26 +891,6 @@ void ATBMonsterAIController::UpdateTarget(AActor* ExcludedActor, bool bMemoryExp
 		return;
 	}
 	if (bDamagePriorityTarget) bDamagePriorityTarget = false;
-
-	AActor* ClosestTarget = nullptr;
-	double ClosestDistanceSquared = TNumericLimits<double>::Max();
-	for (AActor* Candidate : PerceivedActors)
-	{
-		UAbilitySystemComponent* ASC = IsValid(Candidate) ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Candidate) : nullptr;
-		if (!IsValid(ASC) || Candidate == ExcludedActor || ASC->GetAvatarActor() != Candidate
-			|| !CanTargetActor(*Candidate)
-			|| ASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead))
-		{
-			continue;
-		}
-
-		const double DistanceSquared = FVector::DistSquared(GetPawn()->GetActorLocation(), Candidate->GetActorLocation());
-		if (DistanceSquared < ClosestDistanceSquared)
-		{
-			ClosestDistanceSquared = DistanceSquared;
-			ClosestTarget = Candidate;
-		}
-	}
 
 	AActor* PreviousTarget = TrackedTarget.Get();
 	UAbilitySystemComponent* PreviousASC = TrackedTargetASC.Get();
@@ -903,5 +913,12 @@ void ATBMonsterAIController::UpdateTarget(AActor* ExcludedActor, bool bMemoryExp
 	{
 		PendingInvestigationLocation.Reset();
 		FinishInvestigation(true);
+		if (ClosestTarget != PreviousTarget)
+		{
+			if (auto* Tree = Cast<UBehaviorTreeComponent>(GetBrainComponent()))
+			{
+				if (const auto* MoveNode = Cast<UBTTask_MoveTo>(Tree->GetActiveNode())) RefreshCombatPursuit(*Tree, *MoveNode);
+			}
+		}
 	}
 }
