@@ -52,6 +52,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "AudioModulation",
+			"Enabled": true
+		},
+		{
 			"Name": "ProceduralVegetationEditor",
 			"Enabled": true
 		},
