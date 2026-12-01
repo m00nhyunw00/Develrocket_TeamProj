@@ -40,7 +40,7 @@ public:
 	void SetCrosshairSpread(float Spread);
 	void NotifyShotFired();
 	void SetAiming(bool bIsAiming);                          // 평소엔 직업별 조준선, 조준 중엔 기본(퍼지는) 조준선
-	void SetShowHitMarker(bool bIsKill);                     // 명중 피드백 (모든 직업 공통 HitMarker)
+	void SetShowHitMarker(bool bIsKill, uint8 HitIndex);     // 명중 피드백 (직업별 조준선이 처리하면 공통 HitMarker 생략)
 	void SetAmmo(int32 CurrentAmmo, int32 AmmoAtLastReload, int32 MagazineSize, bool bCanReload);
 	void SetSkill(int32 Index, UTexture2D* Icon, const FText& Key);
 	void SetSkills(const TArray<FTBSkillUIInfo>& Skills);

@@ -502,12 +502,12 @@ void ATBPlayer::ClientNotifyDamageTaken_Implementation(FVector_NetQuantize Origi
     }
 }
 
-void ATBPlayer::ClientNotifyHitConfirmed_Implementation(bool bKilled)
+void ATBPlayer::ClientNotifyHitConfirmed_Implementation(bool bKilled, uint8 HitIndex)
 {
     APlayerController* PC = GetController<APlayerController>();
     if (ATBPlayerHUD* PlayerHUD = PC ? PC->GetHUD<ATBPlayerHUD>() : nullptr)
     {
-        PlayerHUD->ShowHitMarker(bKilled);
+        PlayerHUD->ShowHitMarker(bKilled, HitIndex);
     }
 }
 
@@ -712,9 +712,9 @@ bool ATBPlayer::ApplyHitscanDamage(const FHitResult& HitResult, float Damage)
 	return !IsActionBlocked() && ApplyAttackDamage(HitResult, Damage, true);
 }
 
-bool ATBPlayer::ApplyMeleeDamage(const FHitResult& HitResult, float Damage)
+bool ATBPlayer::ApplyMeleeDamage(const FHitResult& HitResult, float Damage, uint8 HitIndex)
 {
-	return !IsActionBlocked() && ApplyAttackDamage(HitResult, Damage);
+	return !IsActionBlocked() && ApplyAttackDamage(HitResult, Damage, false, HitIndex);
 }
 
 bool ATBPlayer::ApplyProjectileDamage(const FHitResult& HitResult, float Damage)
@@ -722,7 +722,7 @@ bool ATBPlayer::ApplyProjectileDamage(const FHitResult& HitResult, float Damage)
 	return ApplyAttackDamage(HitResult, Damage, true);
 }
 
-bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack)
+bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack, uint8 HitIndex)
 {
 	if (!HasAuthority() || IsDead() || !FMath::IsFinite(Damage) || Damage <= 0.0f)
 	{
@@ -756,11 +756,11 @@ bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, boo
 	{
 		if (const ATBMonster* Monster = Cast<ATBMonster>(Target))
 		{
-			ClientNotifyHitConfirmed(Monster->IsDead());
+			ClientNotifyHitConfirmed(Monster->IsDead(), HitIndex);
 		}
 		else if (const ATBPlayer* Victim = Cast<ATBPlayer>(Target))
 		{
-			ClientNotifyHitConfirmed(Victim->IsDead());
+			ClientNotifyHitConfirmed(Victim->IsDead(), HitIndex);
 		}
 	}
 	return bApplied;

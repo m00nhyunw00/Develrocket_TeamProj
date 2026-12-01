@@ -593,11 +593,11 @@ void ATBPlayerHUD::ShowDamageIndicator(const FVector& Origin, AActor* Source)
     }
 }
 
-void ATBPlayerHUD::ShowHitMarker(bool bKilled)
+void ATBPlayerHUD::ShowHitMarker(bool bKilled, uint8 HitIndex)
 {
     if (HUDWidget)
     {
-        HUDWidget->SetShowHitMarker(bKilled);
+        HUDWidget->SetShowHitMarker(bKilled, HitIndex);
     }
 }
 

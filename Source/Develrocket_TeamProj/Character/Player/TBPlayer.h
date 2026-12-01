@@ -54,7 +54,7 @@ public:
 
 	// 명중 피드백용: 몬스터·적 플레이어에게 피해가 들어갔을 때 때린 본인에게만 알림 (연출이므로 Unreliable)
 	UFUNCTION(Client, Unreliable)
-	void ClientNotifyHitConfirmed(bool bKilled);
+	void ClientNotifyHitConfirmed(bool bKilled, uint8 HitIndex);   // HitIndex: 근접 몇 번째 타 (0 = 구분 없음)
 
 	// 빙의 및 네트워크 초기화 ----------------------
 
@@ -154,7 +154,7 @@ public:
 
 	virtual bool ApplyHitscanDamage(const FHitResult& HitResult, float Damage) override;
 
-	virtual bool ApplyMeleeDamage(const FHitResult& HitResult, float Damage) override;
+	virtual bool ApplyMeleeDamage(const FHitResult& HitResult, float Damage, uint8 HitIndex) override;
 
 	virtual bool ApplyProjectileDamage(const FHitResult& HitResult, float Damage) override;
 	
@@ -230,7 +230,7 @@ protected:
 	virtual void OnAttackApplied(float Damage, AActor* DamageSource) override;
 
 	// 세 공격 방식에서 공유하는 플레이어 피해 전달
-	bool ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack = false);
+	bool ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack = false, uint8 HitIndex = 0);
 
 	// 로컬 어빌리티 입력 전달 ----------------------
 

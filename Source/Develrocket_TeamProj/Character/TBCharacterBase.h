@@ -73,7 +73,8 @@ public:
 	// 확정된 피해량으로 공격 방식별 명중 처리
 	virtual bool ApplyHitscanDamage(const FHitResult& HitResult, float Damage);
 
-	virtual bool ApplyMeleeDamage(const FHitResult& HitResult, float Damage);
+	// HitIndex: 몇 번째 타인지 (0 = 구분 없음, 1 = 1타 ...), 명중 피드백에만 사용
+	virtual bool ApplyMeleeDamage(const FHitResult& HitResult, float Damage, uint8 HitIndex);
 
 	virtual bool ApplyProjectileDamage(const FHitResult& HitResult, float Damage);
 

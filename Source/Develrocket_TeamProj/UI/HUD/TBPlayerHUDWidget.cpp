@@ -6,6 +6,7 @@
 #include "UI/HUD/TBHealthBarWidget.h"
 #include "UI/HUD/TBAmmoWidget.h"
 #include "UI/HUD/TBHitMarkerWidget.h"
+#include "UI/HUD/TBHitReactiveCrosshair.h"
 #include "UI/Interact/TBInteractPromptWidget.h"
 #include "UI/HUD/TBDamageIndicatorWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -199,8 +200,17 @@ void UTBPlayerHUDWidget::SetAiming(bool bIsAiming)
 	}
 }
 
-void UTBPlayerHUDWidget::SetShowHitMarker(bool bIsKill)
+void UTBPlayerHUDWidget::SetShowHitMarker(bool bIsKill, uint8 HitIndex)
 {
+	// 직업별 조준선이 명중을 직접 표시하면(아마나이 1·2타) 공통 HitMarker는 생략
+	if (ITBHitReactiveCrosshair* HitReactive = Cast<ITBHitReactiveCrosshair>(HipCrosshairWidget))
+	{
+		if (HitReactive->OnAttackHit(HitIndex, bIsKill))
+		{
+			return;
+		}
+	}
+
 	if (HitMarker)
 	{
 		HitMarker->SetShowHitMarker(bIsKill);

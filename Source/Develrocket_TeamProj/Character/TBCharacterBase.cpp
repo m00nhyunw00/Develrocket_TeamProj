@@ -217,7 +217,7 @@ bool ATBCharacterBase::ApplyHitscanDamage(const FHitResult& HitResult, float Dam
     return false;
 }
 
-bool ATBCharacterBase::ApplyMeleeDamage(const FHitResult& HitResult, float Damage)
+bool ATBCharacterBase::ApplyMeleeDamage(const FHitResult& HitResult, float Damage, uint8 HitIndex)
 {
     return false;
 }

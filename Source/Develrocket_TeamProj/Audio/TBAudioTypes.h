@@ -8,6 +8,7 @@ UENUM(BlueprintType)
 enum class ETBMusicState : uint8
 {
 	None,          // 배경음 없음
+	MainMenu,      // 메인 메뉴 맵 (TB Audio 설정의 MainMenuMap)
 	Lobby,         // 대기 맵 (L_MatchWait, LobbyManager가 있는 맵)
 	MatchWaiting,  // 전장 입장 후 START 전
 	MatchPlaying,  // 매치 진행 중

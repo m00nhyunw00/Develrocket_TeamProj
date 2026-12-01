@@ -198,7 +198,7 @@ void UTBGameplayAbility_VampireHunter_Sword::HandleMeleeHit(const FHitResult& Hi
 	ATBMonster* Hunter = Cast<ATBMonster>(GetAvatarActorFromActorInfo());
 	if (IsActive() && IsValid(Hunter) && Target.IsValid() && Hit.GetActor() == Target.Get())
 	{
-		Hunter->ApplyMeleeDamage(Hit, bApproachStrike ? ApproachDamage : SlashDamage);
+		Hunter->ApplyMeleeDamage(Hit, bApproachStrike ? ApproachDamage : SlashDamage, 0);
 	}
 }
 

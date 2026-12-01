@@ -209,6 +209,14 @@ void UTBAudioSubsystem::HandleMatchEnded()
 
 ETBMusicState UTBAudioSubsystem::ResolveInitialMusicState() const
 {
+	// 설정된 메인 메뉴 맵과 현재 맵 이름 비교 (PIE 접두어 제거 후 비교)
+	const TSoftObjectPtr<UWorld>& MainMenuMap = GetDefault<UTBAudioSettings>()->MainMenuMap;
+	if (!MainMenuMap.IsNull()
+		&& MainMenuMap.ToSoftObjectPath().GetAssetName() == UGameplayStatics::GetCurrentLevelName(GetWorld(), true))
+	{
+		return ETBMusicState::MainMenu;
+	}
+
 	// LobbyManager가 있는 맵을 대기 맵으로 판별 (TBPlayerState와 동일 기준)
 	if (UGameplayStatics::GetActorOfClass(GetWorld(), ATBLobbyManager::StaticClass()))
 	{
