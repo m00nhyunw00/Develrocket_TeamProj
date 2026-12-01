@@ -19,7 +19,9 @@ public:
 	void BindAbilitySystem(UAbilitySystemComponent* InASC);
 	void UnbindAbilitySystem();
 	void RecordAttackedTarget(AActor* Target);
-	void ClearSelectionsForPooledActor();
+	void ClearAttackedTarget();
+	void SetOwnerDead(bool bDead);
+	void ClearSelectionsForOwner();
 	AActor* GetLastAttackedTarget() const { return LastAttackedTarget; }
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -44,6 +46,7 @@ private:
 	FTimerHandle VisibilityTimer;
 	TWeakObjectPtr<UTBBloodBarComponent> PreviouslySelectedBar;
 	bool bLocallySelected = false;
+	bool bOwnerDead = false;
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
 	FDelegateHandle BloodChangedHandle;
 	FDelegateHandle MaxBloodChangedHandle;

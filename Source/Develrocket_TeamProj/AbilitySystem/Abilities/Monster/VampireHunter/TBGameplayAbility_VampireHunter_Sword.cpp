@@ -14,9 +14,10 @@
 
 namespace
 {
-	constexpr double ApproachExtraReach = 130.0;
-	constexpr double ApproachTimeout = 0.8;
-	constexpr double SwordReach = 95.0;
+	constexpr double ApproachExtraReach = 260.0;
+	constexpr double ApproachTimeout = 1.3;
+	constexpr float SwordReachExtension = 45.0f;
+	constexpr double SwordReach = 95.0 + SwordReachExtension;
 	constexpr double MaxStrikeHeightDifference = 125.0;
 	constexpr double RecoveryTime = 0.65;
 	constexpr double TraceWindowHalfDuration = 0.08;
@@ -76,7 +77,7 @@ void UTBGameplayAbility_VampireHunter_Sword::ActivateAbility(FGameplayAbilitySpe
 
 	USkeletalMeshComponent* Mesh = Hunter->GetMesh();
 	UTBMeleeTraceComponent* Trace = Hunter->GetMeleeTraceComponent();
-	if (!Mesh || !Trace || !Trace->PrepareAttack(Hunter->GetMeleeTraceMesh()))
+	if (!Mesh || !Trace || !Trace->PrepareAttack(Hunter->GetMeleeTraceMesh(), SwordReachExtension))
 	{
 		Combat->DeferSwordAttackRetry();
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);

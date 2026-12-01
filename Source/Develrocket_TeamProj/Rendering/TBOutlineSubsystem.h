@@ -21,8 +21,9 @@ public:
 
 	UTBOutlineSubsystem();
 	void SetOutline(UTBOutlineComponent* Component, UPrimitiveComponent* Mesh, const FTBOutlineStyle& Style,
-		TArray<TWeakObjectPtr<ATBPlayer>> Viewers);
+		TArray<TWeakObjectPtr<ATBPlayer>> BloodPulseViewers, TArray<TWeakObjectPtr<ATBPlayer>> CombatViewers = {});
 	void RemoveOutline(UTBOutlineComponent* Component);
+	void ClearViewer(ATBPlayer* Viewer);
 	bool GetViewStyles(ATBPlayer* Viewer, TArray<FFloat16Color>& OutStyles) const;
 	UMaterialInterface* GetOutlineMaterial() const { return OutlineMaterial; }
 	virtual void Deinitialize() override;
@@ -41,7 +42,8 @@ private:
 		int32 PreviousStencil = 0;
 		bool bPreviouslyRenderedCustomDepth = false;
 		FFloat16Color Style;
-		TArray<TWeakObjectPtr<ATBPlayer>> Viewers;
+		TArray<TWeakObjectPtr<ATBPlayer>> BloodPulseViewers;
+		TArray<TWeakObjectPtr<ATBPlayer>> CombatViewers;
 	};
 
 	void RestoreMesh(const FOutlineEntry& Entry);
@@ -49,6 +51,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> OutlineMaterial;
 
-	TMap<const UTBOutlineComponent*, FOutlineEntry> Outlines;
+	TMap<UTBOutlineComponent*, FOutlineEntry> Outlines;
 	TBitArray<> UsedStencils;
 };

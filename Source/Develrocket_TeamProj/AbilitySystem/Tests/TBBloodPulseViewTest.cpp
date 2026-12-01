@@ -55,11 +55,29 @@ bool FTBBloodPulseViewTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("First caster keeps its outline"), Outlines->GetViewStyles(FirstViewer, Styles))) return false;
 	TestEqual(TEXT("Second caster's target remains invisible to first caster"), Styles[SecondStencil].A.GetFloat(), 0.0f);
 
-	Outlines->RemoveOutline(FirstOutline);
+	const TArray<TWeakObjectPtr<ATBPlayer>> CombatViewers{FirstViewer, SecondViewer};
+	Outlines->SetOutline(FirstOutline, FirstMesh, FTBOutlineStyle{}, {TWeakObjectPtr<ATBPlayer>(FirstViewer)}, CombatViewers);
+	if (!TestTrue(TEXT("First viewer receives the overlapping outline"), Outlines->GetViewStyles(FirstViewer, Styles))) return false;
+	TestEqual(TEXT("Blood Pulse overrides combat for its caster"), Styles[FirstStencil].A.GetFloat(), -1.0f);
+	if (!TestTrue(TEXT("Second viewer receives the combat outline"), Outlines->GetViewStyles(SecondViewer, Styles))) return false;
+	TestEqual(TEXT("Other viewer's combat outline stays occluded"), Styles[FirstStencil].A.GetFloat(), 1.0f);
+
+	Outlines->SetOutline(FirstOutline, FirstMesh, FTBOutlineStyle{}, {}, CombatViewers);
+	if (!TestTrue(TEXT("Combat outline remains after Blood Pulse expires"), Outlines->GetViewStyles(FirstViewer, Styles))) return false;
+	TestEqual(TEXT("Remaining combat outline respects occlusion"), Styles[FirstStencil].A.GetFloat(), 1.0f);
+
+	Outlines->SetOutline(FirstOutline, FirstMesh, FTBOutlineStyle{}, {TWeakObjectPtr<ATBPlayer>(FirstViewer)}, CombatViewers);
+	Outlines->ClearViewer(FirstViewer);
+	TestFalse(TEXT("Clearing a viewer removes their Blood Pulse and combat outlines"), Outlines->GetViewStyles(FirstViewer, Styles));
+	if (!TestTrue(TEXT("Other viewer retains their outlines"), Outlines->GetViewStyles(SecondViewer, Styles))) return false;
+	TestEqual(TEXT("Shared target retains the other viewer's combat outline"), Styles[FirstStencil].A.GetFloat(), 1.0f);
+	TestEqual(TEXT("Other viewer's Blood Pulse outline is unaffected"), Styles[SecondStencil].A.GetFloat(), -1.0f);
+
+	Outlines->ClearViewer(SecondViewer);
 	TestEqual(TEXT("Removal restores the original stencil"), FirstMesh->CustomDepthStencilValue, 42);
 	TestFalse(TEXT("Removal restores custom depth rendering"), FirstMesh->bRenderCustomDepth != 0);
 	TestFalse(TEXT("Removed target is no longer visible"), Outlines->GetViewStyles(FirstViewer, Styles));
-	TestTrue(TEXT("Removal does not affect the other viewer"), Outlines->GetViewStyles(SecondViewer, Styles));
+	TestFalse(TEXT("Second viewer has no remaining outlines after clearing"), Outlines->GetViewStyles(SecondViewer, Styles));
 	return true;
 }
 

@@ -47,7 +47,7 @@ void UTBPoolStateComponent::ApplyPoolState()
 	if (!IsValid(Owner)) return;
 	if (UTBOutlineComponent* Outline = Owner->FindComponentByClass<UTBOutlineComponent>())
 	{
-		Outline->ClearBloodPulseReveal();
+		Outline->ClearOutlineReveals();
 	}
 	ACharacter* Character = Cast<ACharacter>(Owner);
 	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;

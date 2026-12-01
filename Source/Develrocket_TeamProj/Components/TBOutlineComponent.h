@@ -31,7 +31,8 @@ public:
 	void SetStealthSuppressed(bool bSuppressed);
 	bool CanRevealWithBloodPulse() const;
 	void RevealWithBloodPulse(ATBPlayer* Viewer, float Duration);
-	void ClearBloodPulseReveal();
+	void RevealInCombat(ATBPlayer* Viewer, float Duration);
+	void ClearOutlineReveals();
 
 	UFUNCTION(BlueprintCallable, Category = "Outline")
 	void SetOutlineStyle(const FTBOutlineStyle& NewStyle);
@@ -49,6 +50,9 @@ protected:
 #endif
 
 private:
+	friend class UTBOutlineSubsystem;
+	void ClearRevealTimersForViewer(TWeakObjectPtr<ATBPlayer> Viewer);
+
 	/** Leave empty to prefer a skeletal mesh, then fall back to a static mesh. */
 	UPROPERTY(EditAnywhere, Category = "Outline", meta = (UseComponentPicker, AllowedClasses = "/Script/Engine.SkeletalMeshComponent,/Script/Engine.StaticMeshComponent"))
 	FComponentReference TargetMesh;
@@ -62,7 +66,9 @@ private:
 	bool bOutlineSuppressed = false;
 	bool bStealthSuppressed = false;
 	TMap<TWeakObjectPtr<ATBPlayer>, FTimerHandle> BloodPulseRevealTimers;
+	TMap<TWeakObjectPtr<ATBPlayer>, FTimerHandle> CombatRevealTimers;
 
-	void ExpireBloodPulseReveal(TWeakObjectPtr<ATBPlayer> Viewer);
+	void StartReveal(ATBPlayer* Viewer, float Duration, bool bBloodPulse);
+	void ExpireReveal(TWeakObjectPtr<ATBPlayer> Viewer, bool bBloodPulse);
 	void RefreshOutline();
 };

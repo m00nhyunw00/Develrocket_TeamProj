@@ -49,6 +49,17 @@ ACityChargePropBreakVisual::ACityChargePropBreakVisual()
 
 void ACityChargePropBreakVisual::Play(UStaticMesh& Mesh, const FVector& Direction, bool bStreetlight)
 {
+    PlayFragments(Mesh, bStreetlight ? StreetlightFragments : BollardFragments, Direction, bStreetlight, false);
+}
+
+void ACityChargePropBreakVisual::PlayCapturePoint(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes)
+{
+    PlayFragments(Mesh, Meshes, FVector::ForwardVector, true, true);
+}
+
+void ACityChargePropBreakVisual::PlayFragments(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes,
+    const FVector& Direction, bool bStreetlight, bool bRadialScatter)
+{
     InitialTransform = GetActorTransform();
     const FVector TravelDirection = Direction.GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
 
@@ -68,7 +79,6 @@ void ACityChargePropBreakVisual::Play(UStaticMesh& Mesh, const FVector& Directio
         UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Sparks, LampHead, SparkDirection.Rotation());
     }
 
-    const auto& Meshes = bStreetlight ? StreetlightFragments : BollardFragments;
     Fragments.Reserve(Meshes.Num());
     FRandomStream Random(GetTypeHash(FIntPoint(FMath::RoundToInt(WorldBase.X), FMath::RoundToInt(WorldBase.Y))));
     const double BaseHeight = InitialTransform.GetLocation().Z;
@@ -76,6 +86,7 @@ void ACityChargePropBreakVisual::Play(UStaticMesh& Mesh, const FVector& Directio
     const FCollisionObjectQueryParams GroundObjects(ECC_WorldStatic);
     for (UStaticMesh* FragmentMesh : Meshes)
     {
+        if (!IsValid(FragmentMesh)) continue;
         UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
         Component->SetupAttachment(GetRootComponent());
         Component->SetMobility(EComponentMobility::Movable);
@@ -86,7 +97,8 @@ void ACityChargePropBreakVisual::Play(UStaticMesh& Mesh, const FVector& Directio
         AddInstanceComponent(Component);
         Component->RegisterComponent();
 
-        const FVector LaunchDirection = TravelDirection.RotateAngleAxis(Random.FRandRange(-65.f, 65.f), FVector::UpVector);
+        const FVector LaunchDirection = TravelDirection.RotateAngleAxis(
+            bRadialScatter ? Random.FRandRange(-180.f, 180.f) : Random.FRandRange(-65.f, 65.f), FVector::UpVector);
         FFragmentMotion& Fragment = Fragments.AddDefaulted_GetRef();
         Fragment.Component = Component;
         Fragment.Bounds = FragmentMesh->GetBoundingBox();
@@ -96,6 +108,13 @@ void ACityChargePropBreakVisual::Play(UStaticMesh& Mesh, const FVector& Directio
         const double SpinDegrees = 90.0 + 180.0 * Random.RandRange(0, 2);
         Fragment.SpinRadians = FMath::DegreesToRadians(SpinDegrees * (Random.RandRange(0, 1) ? 1.0 : -1.0));
         Fragment.Lift = Random.FRandRange(20.f, bStreetlight ? 105.f : 80.f);
+        const FVector Extent = Fragment.Bounds.GetExtent();
+        if (bRadialScatter && FMath::Max(Extent.X, Extent.Y) > 70.0)
+        {
+            Fragment.Displacement *= 0.24;
+            Fragment.Lift *= 0.35;
+            Fragment.SpinRadians *= 0.24;
+        }
         Fragment.Duration = Random.FRandRange(0.55f, bStreetlight ? 1.15f : 0.95f);
         MotionDuration = FMath::Max(MotionDuration, Fragment.Duration);
 

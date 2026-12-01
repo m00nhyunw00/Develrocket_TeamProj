@@ -16,7 +16,7 @@ void UTBMeleeTraceComponent::SetTraceRadiusScale(float Scale)
     TraceRadiusScale = FMath::IsFinite(Scale) && Scale > 0.0f ? Scale : 1.0f;
 }
 
-bool UTBMeleeTraceComponent::PrepareAttack(UPrimitiveComponent* InMesh)
+bool UTBMeleeTraceComponent::PrepareAttack(UPrimitiveComponent* InMesh, float InBladeReachExtension)
 {
     AActor* OwnerActor = GetOwner();
     UWorld* World = GetWorld();
@@ -43,6 +43,7 @@ bool UTBMeleeTraceComponent::PrepareAttack(UPrimitiveComponent* InMesh)
     }
 
     TraceMesh = InMesh;
+    BladeReachExtension = FMath::Max(0.0f, InBladeReachExtension);
     bAttackPrepared = true;
 
     AddTickPrerequisiteComponent(InMesh);
@@ -84,6 +85,7 @@ void UTBMeleeTraceComponent::FinishAttack()
     }
 
     TraceMesh.Reset();
+    BladeReachExtension = 0.0f;
     bAttackPrepared = false;
 }
 
@@ -126,10 +128,11 @@ void UTBMeleeTraceComponent::TraceCurrentPose()
     {
         const FTBMeleeTraceSegment& Segment = TraceSegments[Index];
         const float Radius = Segment.Radius * TraceRadiusScale;
-        const FSegmentPose Current = {
+        FSegmentPose Current = {
             Mesh->GetSocketLocation(Segment.StartSocket),
             Mesh->GetSocketLocation(Segment.EndSocket)
         };
+        Current.End += (Current.End - Current.Start).GetSafeNormal() * BladeReachExtension;
         const FSegmentPose Previous = bHasPreviousPose ? PreviousPoses[Index] : Current;
         PreviousPoses[Index] = Current;
 
