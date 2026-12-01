@@ -6,6 +6,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
+#include "Sound/SoundBase.h"
 
 UTBGameplayCue_Impact::UTBGameplayCue_Impact()
 {
@@ -37,6 +38,9 @@ bool UTBGameplayCue_Impact::OnExecute_Implementation(AActor* MyTarget, const FGa
     const bool bAttackSpawned = SpawnAttackParticle(MyTarget, Parameters, SpawnLocation, ImpactNormal);
     const bool bTargetSpawned = SpawnParticle(MyTarget, TargetBloodSystem.Get(), SpawnLocation, ImpactNormal, TargetBloodColor, Parameters);
     bool bSpawned = bAttackSpawned || bTargetSpawned;
+
+    // 데칼 유무와 무관하게 재생되도록 데칼 처리 전 호출
+    PlayImpactSound(MyTarget, Parameters, SpawnLocation);
 
     if (!IsValid(DecalMaterial.Get()))
     {
@@ -81,6 +85,18 @@ bool UTBGameplayCue_Impact::OnExecute_Implementation(AActor* MyTarget, const FGa
     }
 
     return bSpawned;
+}
+
+void UTBGameplayCue_Impact::PlayImpactSound(AActor* MyTarget, const FGameplayCueParameters& Parameters, const FVector& SoundLocation) const
+{
+    // 사운드 미지정 Cue는 시각 연출만 재생
+    if (!IsValid(ImpactSound.Get()))
+    {
+        return;
+    }
+
+    // 짧고 위치가 고정된 피격음이라 컴포넌트 없이 일회성 재생, 전용 서버 검사는 OnExecute에서 처리
+    UGameplayStatics::PlaySoundAtLocation(MyTarget, ImpactSound.Get(), SoundLocation);
 }
 
 bool UTBGameplayCue_Impact::SpawnAttackParticle(AActor* MyTarget, const FGameplayCueParameters& Parameters, const FVector& SpawnLocation, const FVector& ImpactNormal) const

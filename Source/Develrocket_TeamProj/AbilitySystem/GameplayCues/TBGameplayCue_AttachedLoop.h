@@ -6,6 +6,8 @@
 
 class UNiagaraComponent;
 class UNiagaraSystem;
+class UAudioComponent;
+class USoundBase;
 
 UCLASS(Blueprintable)
 class DEVELROCKET_TEAMPROJ_API ATBGameplayCue_AttachedLoop : public AGameplayCueNotify_Actor
@@ -41,10 +43,23 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Effects")
 	FVector EffectScale = FVector::OneVector;
 
+	// 상태 유지 중 반복 재생할 소리, 미지정 시 소리 없음
+	// 반복 여부는 사운드 에셋의 Looping 설정 사용
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> LoopSound;
+
 private:
 	// 현재 큐 인스턴스가 생성한 이펙트
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> ActiveEffect;
 
+	// 현재 큐 인스턴스가 재생 중인 루프 사운드
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ActiveSound;
+
 	void StopLoopEffect();
+
+	// 이펙트와 같은 위치의 루프 사운드 부착·정지
+	void StartLoopSound(USceneComponent* AttachTo);
+	void StopLoopSound();
 };
