@@ -1,4 +1,5 @@
 #include "UI/TBPlayerHUD.h"
+#include "UI/TBInputMode.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
@@ -44,6 +45,9 @@ void ATBPlayerHUD::BeginPlay()
     {
         return;
     }
+
+    // 게임 입력을 먼저 고정하고, 이후 생성되는 대기·직업 선택 UI가 필요 시 해제
+    TBInputMode::SetGameOnly(PC);
 
     const bool bHasLevelManager = UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()) != nullptr;
 

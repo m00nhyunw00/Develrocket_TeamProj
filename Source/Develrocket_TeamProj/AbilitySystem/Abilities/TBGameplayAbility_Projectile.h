@@ -24,6 +24,14 @@ public:
 	}
 
 protected:
+	// 일반 투사체의 즉시 발사와 차징 투사체의 지연 발사 구분
+	virtual bool ShouldLaunchProjectileOnActivate() const { return true; }
+	// 서버 생성·피해량 전달·발사·소유권 분리의 공통 처리
+	bool LaunchAttackProjectile();
+	// 발사 전에 적용할 스킬별 투사체 설정
+	virtual bool ConfigureProjectileBeforeLaunch(ATBProjectile* Projectile) { return true; }
+	virtual float GetProjectileDamageAtLaunch() const { return CurrentAttackDamage; }
+
 	// 이번 기능에서 발사할 투사체 BP
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Projectile")
 	TSubclassOf<ATBProjectile> ProjectileClass;

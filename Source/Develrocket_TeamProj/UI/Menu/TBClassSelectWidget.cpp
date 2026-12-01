@@ -1,4 +1,5 @@
 #include "UI/Menu/TBClassSelectWidget.h"
+#include "UI/TBInputMode.h"
 
 #include "Components/Button.h"
 #include "Components/PanelWidget.h"
@@ -83,10 +84,7 @@ void UTBClassSelectWidget::OpenSelect()
 	BindClassChangeResult();
 	RefreshEntries();
 
-	FInputModeUIOnly InputMode;
-	InputMode.SetWidgetToFocus(TakeWidget());
-	PC->SetInputMode(InputMode);
-	PC->SetShowMouseCursor(true);
+	TBInputMode::SetUIOnly(PC, TakeWidget());
 }
 
 void UTBClassSelectWidget::CloseSelect()
@@ -98,8 +96,7 @@ void UTBClassSelectWidget::CloseSelect()
 	}
 
 	SetVisibility(ESlateVisibility::Collapsed);
-	PC->SetInputMode(FInputModeGameOnly());
-	PC->SetShowMouseCursor(false);
+	TBInputMode::SetGameOnly(PC);
 }
 
 void UTBClassSelectWidget::RefreshEntries()

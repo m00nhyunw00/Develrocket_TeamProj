@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "AIController.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimNotifies/AnimNotify.h"
@@ -300,12 +301,27 @@ void ATBCharacterBase::InitializeAbilitySystem(UAbilitySystemComponent* InASC, A
         AbilitySystemComponent->RefreshAbilityActorInfo();
     }
 
+    if (!StunnedTagChangedHandle.IsValid())
+    {
+        StunnedTagChangedHandle = AbilitySystemComponent->RegisterGameplayTagEvent(TBGameplayTags::State_Stunned, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &ThisClass::HandleStunnedTagChanged);
+        if (AbilitySystemComponent->HasMatchingGameplayTag(TBGameplayTags::State_Stunned))
+        {
+            HandleStunnedTagChanged(TBGameplayTags::State_Stunned, 1);
+        }
+    }
+
     if (BloodBarComponent) BloodBarComponent->BindAbilitySystem(AbilitySystemComponent.Get());
 }
 
 void ATBCharacterBase::UninitializeAbilitySystem()
 {
     if (BloodBarComponent) BloodBarComponent->UnbindAbilitySystem();
+
+    if (IsValid(AbilitySystemComponent.Get()) && StunnedTagChangedHandle.IsValid())
+    {
+        AbilitySystemComponent->RegisterGameplayTagEvent(TBGameplayTags::State_Stunned, EGameplayTagEventType::NewOrRemoved).Remove(StunnedTagChangedHandle);
+    }
+    StunnedTagChangedHandle.Reset();
     
     TArray<FInvulnerabilityWindowKey> WindowKeys;
     InvulnerabilityWindows.GetKeys(WindowKeys);
@@ -328,6 +344,32 @@ void ATBCharacterBase::UninitializeAbilitySystem()
     if (!IsValid(AbilitySystemComponent.Get()) || AbilitySystemComponent->GetOwner() != this)
     {
         AbilitySystemComponent = nullptr;
+    }
+}
+
+void ATBCharacterBase::HandleStunnedTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+    if (NewCount <= 0 || !IsValid(AbilitySystemComponent.Get()) || AbilitySystemComponent->GetAvatarActor() != this)
+    {
+        return;
+    }
+
+    if (HasAuthority())
+    {
+        // 각 Ability의 종료 경로로 몽타주·돌진·도약·타이머까지 함께 정리
+        const FGameplayTagContainer CombatTags(TBGameplayTags::Ability_Combat);
+        AbilitySystemComponent->CancelAbilities(&CombatTags);
+        if (MeleeTraceComponent) MeleeTraceComponent->StopTrace();
+        if (AAIController* AIController = Cast<AAIController>(GetController())) AIController->StopMovement();
+    }
+
+    // 속도 상한만 낮추면 남는 관성·예약 입력도 스턴 시작 시 제거
+    StopJumping();
+    ConsumeMovementInputVector();
+    if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+    {
+        Movement->StopMovementImmediately();
+        Movement->ClearAccumulatedForces();
     }
 }
 

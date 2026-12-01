@@ -17,6 +17,8 @@ public:
 	
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply NativeOnKeyUp(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 	
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UButton> ResumeButton;
@@ -26,6 +28,8 @@ protected:
 	TObjectPtr<UButton> QuitButton;
 	
 private:
+	bool bCloseOnEscapeKeyUp = false;
+
 	UFUNCTION()
 	void OnResumeButtonClicked();
 	UFUNCTION()
