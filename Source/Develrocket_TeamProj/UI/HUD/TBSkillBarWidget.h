@@ -20,6 +20,7 @@ public:
 
 	void SetSkill(int32 Index, UTexture2D* Icon, const FText& Key);
 	void SetSkillCooldownRemaining(int32 Index, float RemainingSeconds);
+	void SetSkillActive(int32 Index, bool bActive);
 	int32 GetSkillCount() const { return SkillSlots.Num(); }
 	
 protected:

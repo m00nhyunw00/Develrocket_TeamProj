@@ -111,6 +111,8 @@ private:
 	void HandleAimingTagChanged(const FGameplayTag Tag, int32 NewCount);   // State.Aiming 붙음/떨어짐 → 조준선 교체
 	void RefreshAimingHUD();                                                // 현재 조준 태그 상태를 위젯에 반영
 	void RefreshSkillCooldownHUD();
+	void HandleSkillActiveTagChanged(const FGameplayTag Tag, int32 NewCount);
+	void RefreshSkillActiveHUD();  // ActiveTag(예: State.Empowered)가 붙은 슬롯만 아이콘 불꽃 표시
 	void RefreshSkillBar();        // 직업 데이터 기준으로 슬롯·쿨다운 구독을 다시 만듦
 	void UnbindSkillCooldowns();
 
@@ -128,6 +130,7 @@ private:
 
 	TArray<TPair<FGameplayAttribute, FDelegateHandle>> AttributeBindings;
 	TArray<TPair<FGameplayTag, FDelegateHandle>> SkillCooldownBindings;
+	TArray<TPair<FGameplayTag, FDelegateHandle>> SkillActiveBindings;   // 슬롯 순서와 같은 인덱스
 	FTimerHandle SkillCooldownRefreshTimer;
 
 	FDelegateHandle ShotFiredHandle;

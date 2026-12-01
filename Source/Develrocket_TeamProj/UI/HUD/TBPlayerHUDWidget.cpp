@@ -250,6 +250,14 @@ void UTBPlayerHUDWidget::SetSkillCooldownRemaining(int32 Index, float RemainingS
 	SkillBar->SetSkillCooldownRemaining(Index, RemainingSeconds);
 }
 
+void UTBPlayerHUDWidget::SetSkillActive(int32 Index, bool bActive)
+{
+	if (SkillBar)
+	{
+		SkillBar->SetSkillActive(Index, bActive);
+	}
+}
+
 void UTBPlayerHUDWidget::ShowInteractPrompt(const FText& Key, const FText& Prompt)
 {
 	if (InteractPrompt)
