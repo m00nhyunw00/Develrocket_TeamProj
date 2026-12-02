@@ -3,6 +3,7 @@
 #include "AbilitySystemComponent.h"
 #include "AIController.h"
 #include "Character/Monster/TBMonster.h"
+#include "Character/Monster/TBVampireHunter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TBHunterCombatComponent.h"
 #include "Components/TBMeleeTraceComponent.h"
@@ -21,8 +22,6 @@ namespace
 	constexpr double MaxStrikeHeightDifference = 125.0;
 	constexpr double RecoveryTime = 0.65;
 	constexpr double TraceWindowHalfDuration = 0.08;
-	constexpr float SlashDamage = 21.f;
-	constexpr float ApproachDamage = 29.f;
 
 	double GetStrikeRange(const ATBMonster& Hunter, const AActor& Victim)
 	{
@@ -36,6 +35,18 @@ namespace
 		return &Hunter != &Victim && Hunter.GetWorld() == Victim.GetWorld() && IsValid(ASC)
 			&& ASC->GetAvatarActor() == &Victim && !ASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead);
 	}
+}
+
+TSubclassOf<UGameplayAbility> UTBGameplayAbility_VampireHunter_Sword::GetConfiguredClass(const ATBMonster& Hunter)
+{
+	if (const ATBVampireHunter* VampireHunter = Cast<ATBVampireHunter>(&Hunter))
+	{
+		if (const TSubclassOf<UGameplayAbility> SwordClass = VampireHunter->GetSwordAbilityClass())
+		{
+			return SwordClass;
+		}
+	}
+	return StaticClass();
 }
 
 UTBGameplayAbility_VampireHunter_Sword::UTBGameplayAbility_VampireHunter_Sword()

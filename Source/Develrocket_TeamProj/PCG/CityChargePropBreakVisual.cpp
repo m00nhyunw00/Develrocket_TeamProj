@@ -12,6 +12,25 @@
 namespace
 {
 constexpr float SettledDebrisLifetime = 10.f;
+constexpr double CaptureGroundSearchDepth = 1500.0;
+
+TOptional<double> FindCaptureGround(UWorld& World, const FVector& LandingPoint, const FCollisionQueryParams& Query)
+{
+    FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+    Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+    TArray<FHitResult> Hits;
+    World.LineTraceMultiByObjectType(Hits, LandingPoint + FVector(0, 0, 45),
+        LandingPoint - FVector(0, 0, CaptureGroundSearchDepth), Objects, Query);
+    for (const FHitResult& Hit : Hits)
+    {
+        const UPrimitiveComponent* Ground = Hit.GetComponent();
+        if (Ground && Ground->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block && Hit.ImpactNormal.Z > 0.65)
+        {
+            return Hit.ImpactPoint.Z;
+        }
+    }
+    return {};
+}
 
 TArray<TObjectPtr<UStaticMesh>> LoadFragmentMeshes(const TCHAR* PropName, int32 Count)
 {
@@ -52,13 +71,14 @@ void ACityChargePropBreakVisual::Play(UStaticMesh& Mesh, const FVector& Directio
     PlayFragments(Mesh, bStreetlight ? StreetlightFragments : BollardFragments, Direction, bStreetlight, false);
 }
 
-void ACityChargePropBreakVisual::PlayCapturePoint(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes)
+void ACityChargePropBreakVisual::PlayCapturePoint(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes,
+    const UStaticMesh* StationaryMesh)
 {
-    PlayFragments(Mesh, Meshes, FVector::ForwardVector, true, true);
+    PlayFragments(Mesh, Meshes, FVector::ForwardVector, true, true, StationaryMesh);
 }
 
 void ACityChargePropBreakVisual::PlayFragments(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes,
-    const FVector& Direction, bool bStreetlight, bool bRadialScatter)
+    const FVector& Direction, bool bStreetlight, bool bCapturePoint, const UStaticMesh* StationaryMesh)
 {
     InitialTransform = GetActorTransform();
     const FVector TravelDirection = Direction.GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
@@ -84,6 +104,7 @@ void ACityChargePropBreakVisual::PlayFragments(UStaticMesh& Mesh, const TArray<T
     const double BaseHeight = InitialTransform.GetLocation().Z;
     const FCollisionQueryParams GroundQuery(SCENE_QUERY_STAT(CityChargeDebrisGround), true, this);
     const FCollisionObjectQueryParams GroundObjects(ECC_WorldStatic);
+    bool bHasStationaryFragment = false;
     for (UStaticMesh* FragmentMesh : Meshes)
     {
         if (!IsValid(FragmentMesh)) continue;
@@ -96,29 +117,53 @@ void ACityChargePropBreakVisual::PlayFragments(UStaticMesh& Mesh, const TArray<T
         Component->SetStaticMesh(FragmentMesh);
         AddInstanceComponent(Component);
         Component->RegisterComponent();
+        if (FragmentMesh == StationaryMesh)
+        {
+            bHasStationaryFragment = true;
+            continue;
+        }
 
         const FVector LaunchDirection = TravelDirection.RotateAngleAxis(
-            bRadialScatter ? Random.FRandRange(-180.f, 180.f) : Random.FRandRange(-65.f, 65.f), FVector::UpVector);
+            bCapturePoint ? Random.FRandRange(-180.f, 180.f) : Random.FRandRange(-65.f, 65.f), FVector::UpVector);
         FFragmentMotion& Fragment = Fragments.AddDefaulted_GetRef();
         Fragment.Component = Component;
         Fragment.Bounds = FragmentMesh->GetBoundingBox();
         Fragment.StartPivot = InitialTransform.TransformPosition(Fragment.Bounds.GetCenter());
         Fragment.Displacement = LaunchDirection * Random.FRandRange(bStreetlight ? 125.f : 70.f, bStreetlight ? 370.f : 210.f);
         Fragment.SpinAxis = FVector::CrossProduct(FVector::UpVector, LaunchDirection);
-        const double SpinDegrees = 90.0 + 180.0 * Random.RandRange(0, 2);
-        Fragment.SpinRadians = FMath::DegreesToRadians(SpinDegrees * (Random.RandRange(0, 1) ? 1.0 : -1.0));
+        const int32 SpinQuarterTurns = 1 + 2 * Random.RandRange(0, 2);
+        const double SpinSign = Random.RandRange(0, 1) ? 1.0 : -1.0;
+        Fragment.SpinRadians = FMath::DegreesToRadians(90.0 * SpinQuarterTurns * SpinSign);
         Fragment.Lift = Random.FRandRange(20.f, bStreetlight ? 105.f : 80.f);
         const FVector Extent = Fragment.Bounds.GetExtent();
-        if (bRadialScatter && FMath::Max(Extent.X, Extent.Y) > 70.0)
+        if (bCapturePoint)
         {
-            Fragment.Displacement *= 0.24;
-            Fragment.Lift *= 0.35;
-            Fragment.SpinRadians *= 0.24;
+            // Settle on a local bounding-box face so an empty rotated corner cannot hold the mesh above the floor.
+            const FVector LocalAxis = InitialTransform.InverseTransformVectorNoScale(Fragment.SpinAxis);
+            const FVector FaceAxis = FMath::Abs(LocalAxis.X) >= FMath::Abs(LocalAxis.Y)
+                ? FVector(FMath::Sign(LocalAxis.X), 0.0, 0.0)
+                : FVector(0.0, FMath::Sign(LocalAxis.Y), 0.0);
+            Fragment.SpinAxis = InitialTransform.TransformVectorNoScale(FaceAxis);
+            if (FMath::Max(Extent.X, Extent.Y) > 70.0)
+            {
+                Fragment.Displacement *= 0.24;
+                Fragment.Lift *= 0.35;
+                Fragment.SpinRadians = SpinQuarterTurns > 1 ? FMath::DegreesToRadians(90.0 * SpinSign) : 0.0;
+            }
         }
         Fragment.Duration = Random.FRandRange(0.55f, bStreetlight ? 1.15f : 0.95f);
         MotionDuration = FMath::Max(MotionDuration, Fragment.Duration);
 
         FVector LandingPoint = Fragment.StartPivot + Fragment.Displacement;
+        if (bCapturePoint)
+        {
+            LandingPoint.Z = WorldBase.Z;
+            const TOptional<double> GroundHeight = FindCaptureGround(*GetWorld(), LandingPoint, GroundQuery);
+            Fragment.bFallsWithoutGround = !GroundHeight.IsSet();
+            Fragment.GroundHeight = GroundHeight.Get(WorldBase.Z);
+            continue;
+        }
+
         LandingPoint.Z = BaseHeight;
         FHitResult GroundHit;
         const bool bHasGround = GetWorld()->LineTraceSingleByObjectType(GroundHit, LandingPoint + FVector(0, 0, 45),
@@ -128,7 +173,8 @@ void ACityChargePropBreakVisual::PlayFragments(UStaticMesh& Mesh, const TArray<T
 
     if (Fragments.IsEmpty())
     {
-        Destroy();
+        if (bHasStationaryFragment) SetLifeSpan(SettledDebrisLifetime);
+        else Destroy();
         return;
     }
     SetActorTickEnabled(true);
@@ -138,11 +184,11 @@ void ACityChargePropBreakVisual::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     const float PreviousAge = Age;
-    Age = FMath::Min(PreviousAge + DeltaSeconds, MotionDuration);
+    Age += DeltaSeconds;
 
     for (const FFragmentMotion& Fragment : Fragments)
     {
-        if (PreviousAge >= Fragment.Duration) continue;
+        if (PreviousAge >= Fragment.Duration && !Fragment.bFallsWithoutGround) continue;
 
         const double Progress = FMath::Min(Age / Fragment.Duration, 1.f);
         const FQuat Rotation = FQuat(Fragment.SpinAxis, Fragment.SpinRadians * Progress) * InitialTransform.GetRotation();
@@ -152,16 +198,25 @@ void ACityChargePropBreakVisual::Tick(float DeltaSeconds)
         const double LandingHeight = Fragment.GroundHeight + Center.Z - RotatedBounds.Min.Z;
 
         FVector Pivot = Fragment.StartPivot + Fragment.Displacement * (Progress * (2.0 - Progress));
-        Pivot.Z = FMath::Lerp(Fragment.StartPivot.Z, LandingHeight, Progress * Progress)
-            + Fragment.Lift * 4.0 * Progress * (1.0 - Progress);
-        Pivot.Z = FMath::Max(Pivot.Z, LandingHeight);
+        const double Lift = Fragment.Lift * 4.0 * Progress * (1.0 - Progress);
+        if (Fragment.bFallsWithoutGround)
+        {
+            Pivot.Z = Fragment.StartPivot.Z + Lift + 0.5 * GetWorld()->GetGravityZ() * FMath::Square(static_cast<double>(Age));
+        }
+        else
+        {
+            Pivot.Z = FMath::Max(FMath::Lerp(Fragment.StartPivot.Z, LandingHeight, Progress * Progress) + Lift, LandingHeight);
+        }
         Pose.SetLocation(Pivot - Center);
         Fragment.Component->SetWorldTransform(Pose);
     }
 
-    if (Age >= MotionDuration)
+    if (PreviousAge < MotionDuration && Age >= MotionDuration)
     {
-        SetActorTickEnabled(false);
+        if (!Fragments.ContainsByPredicate([](const FFragmentMotion& Fragment) { return Fragment.bFallsWithoutGround; }))
+        {
+            SetActorTickEnabled(false);
+        }
         SetLifeSpan(SettledDebrisLifetime);
     }
 }

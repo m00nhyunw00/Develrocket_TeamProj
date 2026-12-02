@@ -16,6 +16,7 @@ class DEVELROCKET_TEAMPROJ_API UTBGameplayAbility_VampireHunter_Sword : public U
 
 public:
 	UTBGameplayAbility_VampireHunter_Sword();
+	static TSubclassOf<UGameplayAbility> GetConfiguredClass(const ATBMonster& Hunter);
 	bool CanStrike(const ATBMonster& Hunter, const AActor& Victim) const;
 	virtual void ActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
@@ -23,6 +24,12 @@ public:
 		FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 private:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hunter|Sword Damage", meta = (AllowPrivateAccess = "true", ClampMin = "0.0"))
+	float SlashDamage = 21.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hunter|Sword Damage", meta = (AllowPrivateAccess = "true", ClampMin = "0.0"))
+	float ApproachDamage = 29.f;
+
 	enum class EStage : uint8 { Approach, FirstSwing, SecondSwing, Recovery };
 	void UpdateAttack();
 	void StartSwing(EStage Swing, ATBMonster& Hunter, const AActor& Victim, UTBHunterCombatComponent& Combat);

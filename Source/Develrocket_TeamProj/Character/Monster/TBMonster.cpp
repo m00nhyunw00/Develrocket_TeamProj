@@ -118,7 +118,9 @@ bool ATBMonster::ApplyMeleeDamage(const FHitResult& HitResult, float Damage)
 
 bool ATBMonster::ApplyProjectileDamage(const FHitResult& HitResult, float Damage)
 {
-	return GetMonsterBehavior() == ETBMonsterBehavior::Anasimus && ApplyAttackHit(HitResult, Damage);
+	const ETBMonsterBehavior Behavior = GetMonsterBehavior();
+	return (Behavior == ETBMonsterBehavior::Anasimus || Behavior == ETBMonsterBehavior::Demon)
+		&& ApplyAttackHit(HitResult, Damage);
 }
 
 bool ATBMonster::ApplyAttackHit(const FHitResult& HitResult, float Damage)
@@ -212,7 +214,7 @@ void ATBMonster::InitializeGameplayData()
 	AbilitySystemComponent->AddCharacterAbilities(StartupAbilities);
 	if (GetMonsterBehavior() == ETBMonsterBehavior::Hunter)
 	{
-		AbilitySystemComponent->AddCharacterAbilities({UTBGameplayAbility_VampireHunter_Sword::StaticClass()});
+		AbilitySystemComponent->AddCharacterAbilities({UTBGameplayAbility_VampireHunter_Sword::GetConfiguredClass(*this)});
 		if (const ATBVampireHunter* Hunter = Cast<ATBVampireHunter>(this))
 		{
 			AbilitySystemComponent->AddCharacterAbilities({Hunter->GetDodgeAbilityClass()});

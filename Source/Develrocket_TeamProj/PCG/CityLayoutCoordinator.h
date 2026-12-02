@@ -6,6 +6,8 @@
 #include "CityLayoutCoordinator.generated.h"
 
 class UPCGComponent;
+class ATBCapturePoint;
+class ATBLevelManager;
 class UCityNavMeshComponent;
 class ULocalFogVolumeComponent;
 class UStaticMeshComponent;
@@ -100,8 +102,20 @@ private:
     UFUNCTION() void OnCleaned(UPCGComponent* Component);
     void ApplyLatestLayout();
     void BuildRoadFog();
+    TArray<FVector> GetCaptureRoadSites(int32 Seed) const;
+    void UpdateBattlefieldCapturePoints();
+    void SpawnBattlefieldCapturePoints(const ATBLevelManager& Level);
+    void ClearBattlefieldCapturePoints();
     void BuildBoundaryFog();
     void ClearCityFog();
     void CacheChargePropComponents();
     bool BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FTransform& Transform, const FVector& Direction);
+
+    UPROPERTY() TSubclassOf<ATBCapturePoint> BattlefieldCapturePointClass;
+    TArray<TWeakObjectPtr<ATBCapturePoint>> BattlefieldCapturePoints;
+    TWeakObjectPtr<AActor> BattlefieldSky;
+    TWeakObjectPtr<ATBLevelManager> BattlefieldLevel;
+    FTimerHandle BattlefieldCaptureTimer;
+    bool bPlacedCapturePointsThisDay = false;
+    int32 CaptureDayIndex = 0;
 };

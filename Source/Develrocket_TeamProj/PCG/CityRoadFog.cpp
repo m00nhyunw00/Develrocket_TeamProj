@@ -66,7 +66,7 @@ namespace
         return Blocks;
     }
 
-    TArray<FFogSite> FindRoadFogSites(const TArray<FSidewalkBlock>& Blocks, int32 Seed)
+    TArray<FFogSite> FindRoadSites(const TArray<FSidewalkBlock>& Blocks, int32 Seed)
     {
         constexpr double MinRoadGap = 200.0;
         constexpr double MaxRoadGap = 3500.0;
@@ -113,6 +113,16 @@ namespace
     }
 }
 
+TArray<FVector> ACityLayoutCoordinator::GetCaptureRoadSites(int32 Seed) const
+{
+    TArray<FVector> Locations;
+    if (!CityPCG) return Locations;
+    const TArray<FFogSite> Sites = FindRoadSites(CollectSidewalkBlocks(*CityPCG), Seed);
+    Locations.Reserve(Sites.Num());
+    for (const FFogSite& Site : Sites) Locations.Add(Site.Location);
+    return Locations;
+}
+
 void ACityLayoutCoordinator::BuildRoadFog()
 {
     ClearCityFog();
@@ -122,7 +132,7 @@ void ACityLayoutCoordinator::BuildRoadFog()
         VolumeLimit == 0 || RoadFogDensity <= 0.0f) return;
 
     const TArray<FSidewalkBlock> Blocks = CollectSidewalkBlocks(*CityPCG);
-    const TArray<FFogSite> Sites = FindRoadFogSites(Blocks, Layout.Seed);
+    const TArray<FFogSite> Sites = FindRoadSites(Blocks, Layout.Seed);
     for (const FFogSite& Site : Sites)
     {
         if (CityFogVolumes.Num() >= VolumeLimit) break;

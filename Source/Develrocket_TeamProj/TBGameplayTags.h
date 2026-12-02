@@ -34,6 +34,7 @@ namespace TBGameplayTags
 	
 	
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_MonsterSkill);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cooldown_DemonRangedBurst);
 
 	// 전투 Ability ----------------------
 

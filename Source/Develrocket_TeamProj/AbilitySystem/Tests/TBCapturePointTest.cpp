@@ -4,6 +4,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/TBCapturePoint.h"
@@ -38,6 +39,14 @@ bool FTBCapturePointTest::RunTest(const FString& Parameters)
 		TEXT("/Game/_Game/Blueprints/PCG/PCGData/BP_CapturePoint.BP_CapturePoint_C"));
 	if (!TestNotNull(TEXT("Capture point Blueprint"), PointClass)) return false;
 	ATBCapturePoint* Point = World->SpawnActor<ATBCapturePoint>(PointClass, FVector::ZeroVector, FRotator::ZeroRotator, Spawn);
+	constexpr double GroundHeight = -230.0;
+	AStaticMeshActor* Ground = World->SpawnActor<AStaticMeshActor>(FVector(0.0, 0.0, GroundHeight - 50.0), FRotator::ZeroRotator, Spawn);
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (!TestTrue(TEXT("Lower ground and its mesh exist"), Ground && Cube)) return false;
+	UStaticMeshComponent* GroundMesh = Ground->GetStaticMeshComponent();
+	GroundMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	GroundMesh->SetWorldScale3D(FVector(20.0, 20.0, 1.0));
+	GroundMesh->SetStaticMesh(Cube);
 	const FVector Outside(1200.0, 0.0, 0.0);
 	ATBPlayer* First = World->SpawnActor<ATBPlayer>(Outside, FRotator::ZeroRotator, Spawn);
 	ATBPlayer* Second = World->SpawnActor<ATBPlayer>(Outside, FRotator::ZeroRotator, Spawn);
@@ -107,33 +116,37 @@ bool FTBCapturePointTest::RunTest(const FString& Parameters)
 	Advance(38);
 	if (!TestTrue(TEXT("The previous capture time was cleared"), IsValid(Point) && Mesh->IsVisible() && Bolt->IsVisible())) return false;
 	TestEqual(TEXT("No score while capturing"), FirstState->GetMatchStats().MatchScore, 0);
-	const UStaticMesh* IntactMesh = Mesh->GetStaticMesh();
 	const FTransform OriginalTransform = Mesh->GetComponentTransform();
-	for (int32 Step = 0; Step < 40 && IsValid(Point) && Mesh->GetStaticMesh() == IntactMesh; ++Step) Advance();
-	if (!TestTrue(TEXT("Capture breaks the point and stops lightning"), IsValid(Point) && Mesh->GetStaticMesh() != IntactMesh && !Bolt->IsVisible())) return false;
-	const UStaticMesh* BaseMesh = Mesh->GetStaticMesh();
-	if (!TestTrue(TEXT("The base remains visible at its original transform"),
-		BaseMesh && BaseMesh->GetName() == TEXT("SM_CaptureFragment_Plinth") && Mesh->IsVisible()
-		&& Mesh->GetComponentTransform().Equals(OriginalTransform))) return false;
+	for (int32 Step = 0; Step < 40 && IsValid(Point) && Mesh->IsVisible(); ++Step) Advance();
+	if (!TestTrue(TEXT("Capture breaks the point and stops lightning"), IsValid(Point) && !Mesh->IsVisible() && !Bolt->IsVisible())) return false;
 	TActorIterator<ACityChargePropBreakVisual> Debris(World);
+	if (!TestTrue(TEXT("The point spawns a break visual"), bool(Debris))) return false;
 	TInlineComponentArray<UStaticMeshComponent*> Fragments;
-	if (Debris) Debris->GetComponents(Fragments);
+	Debris->GetComponents(Fragments);
 	TestTrue(TEXT("The assembled mesh is replaced by visible debris"), Fragments.Num() >= 3);
-	for (UStaticMeshComponent* Fragment : Fragments)
+	UStaticMeshComponent* const* Base = Fragments.FindByPredicate([](const UStaticMeshComponent* Fragment)
 	{
-		TestTrue(TEXT("The base is excluded from flying debris"), Fragment->GetStaticMesh() != BaseMesh);
-	}
+		return Fragment->GetStaticMesh()->GetFName() == TEXT("SM_CaptureFragment_Plinth");
+	});
+	if (!TestTrue(TEXT("The base starts visible at its original transform"),
+		Base && (*Base)->IsVisible() && (*Base)->GetComponentTransform().Equals(OriginalTransform))) return false;
 	TestEqual(TEXT("The break starts before score is granted"), FirstState->GetMatchStats().MatchScore, 0);
+	Debris->Tick(2.0f);
+	TestTrue(TEXT("The base stays fixed after the fragments land"),
+		(*Base)->IsVisible() && (*Base)->GetComponentTransform().Equals(OriginalTransform));
+	for (const UStaticMeshComponent* Fragment : Fragments)
+	{
+		if (Fragment == *Base) continue;
+		const FBox WorldBounds = Fragment->GetStaticMesh()->GetBoundingBox().TransformBy(Fragment->GetComponentTransform());
+		TestTrue(TEXT("Flying debris lands on the lower WorldDynamic ground"),
+			Fragment->IsVisible() && FMath::IsNearlyEqual(WorldBounds.Min.Z, GroundHeight, 1.0));
+	}
 	Advance(12);
 	TestEqual(TEXT("The capturing player receives the score"), FirstState->GetMatchStats().MatchScore, 150);
 	TestEqual(TEXT("The contesting player receives no score"), SecondState->GetMatchStats().MatchScore, 0);
-	TestTrue(TEXT("Only the base remains on the completed capture point"),
-		IsValid(Point) && Mesh->GetStaticMesh() == BaseMesh && !Bolt->IsVisible());
-	if (Debris) Debris->Tick(2.0f);
+	TestTrue(TEXT("The point is removed while the base and settled debris remain"), !IsValid(Point) && IsValid(*Base));
 	Advance(90);
-	TestTrue(TEXT("The base remains visible after temporary debris is removed"),
-		Mesh->IsVisible() && Mesh->GetComponentTransform().Equals(OriginalTransform)
-		&& !TActorIterator<ACityChargePropBreakVisual>(World));
+	TestTrue(TEXT("The base and debris are removed together"), !TActorIterator<ACityChargePropBreakVisual>(World));
 	TestEqual(TEXT("The score is only awarded once"), FirstState->GetMatchStats().MatchScore, 150);
 	return true;
 }

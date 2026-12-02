@@ -16,12 +16,12 @@ class ACityChargePropBreakVisual : public AActor
 public:
     ACityChargePropBreakVisual();
     void Play(UStaticMesh& Mesh, const FVector& Direction, bool bInStreetlight);
-    void PlayCapturePoint(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes);
+    void PlayCapturePoint(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes, const UStaticMesh* StationaryMesh);
     virtual void Tick(float DeltaSeconds) override;
 
 private:
     void PlayFragments(UStaticMesh& Mesh, const TArray<TObjectPtr<UStaticMesh>>& Meshes,
-        const FVector& Direction, bool bStreetlight, bool bRadialScatter);
+        const FVector& Direction, bool bStreetlight, bool bCapturePoint, const UStaticMesh* StationaryMesh = nullptr);
 
     struct FFragmentMotion
     {
@@ -34,6 +34,7 @@ private:
         double Lift = 0.0;
         double GroundHeight = 0.0;
         float Duration = 0.f;
+        bool bFallsWithoutGround = false;
     };
 
     UPROPERTY() TArray<TObjectPtr<UStaticMesh>> BollardFragments;
