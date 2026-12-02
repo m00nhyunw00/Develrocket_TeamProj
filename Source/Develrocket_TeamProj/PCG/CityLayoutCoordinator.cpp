@@ -1,12 +1,21 @@
 #include "PCG/CityLayoutCoordinator.h"
 #include "PCG/CityNavMeshComponent.h"
 
+#include "Framework/TBCapturePoint.h"
 #include "GameFramework/GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
 #include "PCGComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCityLayout, Log, All);
+
+namespace
+{
+    constexpr TCHAR BattlefieldCapturePointPath[] =
+        TEXT("/Game/_Game/Blueprints/PCG/PCGData/BP_CapturePoint.BP_CapturePoint_C");
+}
 
 ACityLayoutCoordinator::ACityLayoutCoordinator()
 {
@@ -14,6 +23,8 @@ ACityLayoutCoordinator::ACityLayoutCoordinator()
     bAlwaysRelevant = true;
     PrimaryActorTick.bCanEverTick = false;
     CityNavMesh = CreateDefaultSubobject<UCityNavMeshComponent>(TEXT("CityNavMesh"));
+    static const ConstructorHelpers::FClassFinder<AActor> PointClass(BattlefieldCapturePointPath);
+    BattlefieldCapturePointClass = PointClass.Class.Get();
 }
 
 void ACityLayoutCoordinator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -39,13 +50,28 @@ void ACityLayoutCoordinator::BeginPlay()
     CityPCG->GenerationTrigger = EPCGComponentGenerationTrigger::GenerateOnDemand;
     CityPCG->CleanupLocalImmediate(true);
     bInitialized = true;
-    if (HasAuthority()) GenerateNewCity();
+    if (HasAuthority())
+    {
+        GenerateNewCity();
+        if (UGameplayStatics::GetCurrentLevelName(this, true) == TEXT("L_Battlefield"))
+        {
+            if (!BattlefieldCapturePointClass)
+            {
+                BattlefieldCapturePointClass = LoadClass<ATBCapturePoint>(nullptr, BattlefieldCapturePointPath);
+            }
+            if (BattlefieldCapturePointClass)
+            {
+                GetWorldTimerManager().SetTimer(BattlefieldCaptureTimer, this, &ThisClass::UpdateBattlefieldCapturePoints, 0.2f, true);
+            }
+        }
+    }
     else ApplyLatestLayout();
 }
 
 void ACityLayoutCoordinator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     bInitialized = false;
+    GetWorldTimerManager().ClearTimer(BattlefieldCaptureTimer);
     ClearCityFog();
     if (CityPCG)
     {
@@ -76,6 +102,7 @@ void ACityLayoutCoordinator::ApplyLatestLayout()
 {
     if (!bInitialized || !CityPCG || Layout.Revision <= 0 || CompletedRevision == Layout.Revision) return;
     bLocalCityReady = false;
+    if (HasAuthority()) ClearBattlefieldCapturePoints();
     if (HasAuthority() && CityNavMesh) CityNavMesh->InvalidateCityNavigation();
     // 진행 중인 이전 생성이 끝나면 완료 콜백에서 최신 세대 재적용
     if (CityPCG->IsGenerating() || CityPCG->IsCleaningUp()) return;

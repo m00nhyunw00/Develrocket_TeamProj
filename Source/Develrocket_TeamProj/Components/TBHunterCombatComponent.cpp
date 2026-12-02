@@ -560,7 +560,7 @@ bool UTBHunterCombatComponent::TryStartSwordAttack(AActor& Target)
 
 	UAbilitySystemComponent* ASC = Hunter->GetAbilitySystemComponent();
 	auto* Tokens = Hunter->GetWorld()->GetSubsystem<UTBCombatTokenSubsystem>();
-	const FGameplayAbilitySpec* Spec = ASC->FindAbilitySpecFromClass(UTBGameplayAbility_VampireHunter_Sword::StaticClass());
+	const FGameplayAbilitySpec* Spec = ASC->FindAbilitySpecFromClass(UTBGameplayAbility_VampireHunter_Sword::GetConfiguredClass(*Hunter));
 	if (!Tokens || !ASC->AbilityActorInfo.IsValid() || !Spec || Spec->IsActive() || !Spec->Ability) return false;
 	const auto* Sword = CastChecked<UTBGameplayAbility_VampireHunter_Sword>(Spec->Ability);
 	const FGameplayAbilitySpecHandle Handle = Spec->Handle;

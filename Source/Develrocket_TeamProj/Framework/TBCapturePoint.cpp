@@ -24,6 +24,8 @@ namespace
 {
 	constexpr float OccupancyInterval = 0.1f;
 	constexpr float BreakBeforeRewardSeconds = 1.25f;
+	constexpr double BeaconRetractionSeconds = 1.0;
+	static_assert(BeaconRetractionSeconds < BreakBeforeRewardSeconds);
 	constexpr float LightningFlickerRate = 23.0f;
 	constexpr int32 BoltSegments = 10;
 	const FName LightningColorParameter(TEXT("Color"));
@@ -75,6 +77,20 @@ ATBCapturePoint::ATBCapturePoint()
 		TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 	LightningSegments->SetStaticMesh(SegmentAsset.Object);
 	LightningSegments->SetMaterial(0, BoltMaterial.Object);
+
+	CityBeacon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CityBeacon"));
+	CityBeacon->SetupAttachment(CaptureSphere);
+	CityBeacon->SetMobility(EComponentMobility::Movable);
+	CityBeacon->SetStaticMesh(SegmentAsset.Object);
+	CityBeacon->SetMaterial(0, BoltMaterial.Object);
+	CityBeacon->SetRelativeLocation(FVector(0.0, 0.0, 5300.0));
+	CityBeacon->SetRelativeScale3D(FVector(0.65, 0.65, 300.0));
+	CityBeacon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	CityBeacon->SetCanEverAffectNavigation(false);
+	CityBeacon->SetCastShadow(false);
+	CityBeacon->SetVisibility(false);
+	CityBeacon->bAllowCullDistanceVolume = false;
+	CityBeacon->bAffectDynamicIndirectLighting = false;
 }
 
 void ATBCapturePoint::BeginPlay()
@@ -87,12 +103,13 @@ void ATBCapturePoint::BeginPlay()
 		{
 			Material->SetVectorParameterValue(LightningColorParameter, LightningColor * LightningIntensity);
 		}
+		OnRep_CityBeacon();
 	}
 
 	if (HasAuthority())
 	{
-		RefreshOccupancy();
 		GetWorldTimerManager().SetTimer(OccupancyTimer, this, &ThisClass::RefreshOccupancy, OccupancyInterval, true);
+		RefreshOccupancy();
 	}
 }
 
@@ -108,9 +125,38 @@ void ATBCapturePoint::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATBCapturePoint, LightningTarget);
 	DOREPLIFETIME(ATBCapturePoint, ConsumedServerTime);
+	DOREPLIFETIME(ATBCapturePoint, bCityBeaconEnabled);
 }
 
-void ATBCapturePoint::RefreshOccupancy()
+void ATBCapturePoint::EnableCityBeacon()
+{
+	bAlwaysRelevant = true;
+	bCityBeaconEnabled = true;
+}
+
+void ATBCapturePoint::SetCityNight(bool bIsNight)
+{
+	if (!HasAuthority() || IsConsumed() || bBreakWhenVacant == bIsNight) return;
+	bBreakWhenVacant = bIsNight;
+	if (bIsNight) RefreshOccupancy();
+}
+
+void ATBCapturePoint::OnRep_CityBeacon()
+{
+	if (!bCityBeaconEnabled || GetNetMode() == NM_DedicatedServer) return;
+	if (IsConsumed() && GetCaptureServerTime(*GetWorld()) - ConsumedServerTime >= BeaconRetractionSeconds) return;
+	if (!CityBeacon->IsVisible())
+	{
+		if (UMaterialInstanceDynamic* Material = CityBeacon->CreateDynamicMaterialInstance(0))
+		{
+			Material->SetVectorParameterValue(LightningColorParameter, FLinearColor(16.0f, 0.12f, 0.2f));
+		}
+		CityBeacon->SetVisibility(true);
+	}
+	if (IsConsumed()) SetActorTickEnabled(true);
+}
+
+ATBPlayer* ATBCapturePoint::FindOccupyingPlayer(bool& bContested) const
 {
 	// Overlap only pawn collision. Meshes that belong to the same pawn count once.
 	TArray<FOverlapResult> Overlaps;
@@ -126,10 +172,22 @@ void ATBCapturePoint::RefreshOccupancy()
 		if (!IsValid(Controller) || Controller->GetPawn() != Player) continue;
 		if (SinglePlayer)
 		{
-			SinglePlayer = nullptr;
-			break;
+			bContested = true;
+			return nullptr;
 		}
 		SinglePlayer = Player;
+	}
+	return SinglePlayer;
+}
+
+void ATBCapturePoint::RefreshOccupancy()
+{
+	bool bContested = false;
+	ATBPlayer* SinglePlayer = FindOccupyingPlayer(bContested);
+	if (bBreakWhenVacant && !SinglePlayer && !bContested)
+	{
+		Consume(nullptr);
+		return;
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -144,14 +202,14 @@ void ATBCapturePoint::RefreshOccupancy()
 	{
 		if (ATBPlayerState* PlayerState = SinglePlayer->GetPlayerState<ATBPlayerState>(); IsValid(PlayerState) && !PlayerState->IsInactive())
 		{
-			CompleteCapture(*PlayerState);
+			Consume(PlayerState);
 		}
 	}
 }
 
-void ATBCapturePoint::CompleteCapture(ATBPlayerState& PlayerState)
+void ATBCapturePoint::Consume(ATBPlayerState* PlayerState)
 {
-	CapturingPlayerState = &PlayerState;
+	CapturingPlayerState = PlayerState;
 	LightningTarget = nullptr;
 	ConsumedServerTime = GetCaptureServerTime(*GetWorld());
 	GetWorldTimerManager().ClearTimer(OccupancyTimer);
@@ -163,45 +221,62 @@ void ATBCapturePoint::CompleteCapture(ATBPlayerState& PlayerState)
 void ATBCapturePoint::OnRep_Consumed()
 {
 	UStaticMesh* FullMesh = PointMesh->GetStaticMesh();
-	const bool bKeepBase = RemainingBaseMesh && BreakFragments.Contains(RemainingBaseMesh);
-	if (bKeepBase)
-	{
-		PointMesh->SetStaticMesh(RemainingBaseMesh);
-	}
-	else
-	{
-		PointMesh->SetVisibility(false);
-	}
+	PointMesh->SetVisibility(false);
 	LightningSegments->SetVisibility(false);
-	SetActorTickEnabled(false);
-	if (GetNetMode() == NM_DedicatedServer || !FullMesh || FullMesh == RemainingBaseMesh.Get()
-		|| GetCaptureServerTime(*GetWorld()) - ConsumedServerTime > BreakBeforeRewardSeconds) return;
+	const double BreakAge = GetCaptureServerTime(*GetWorld()) - ConsumedServerTime;
+	const bool bRetractBeacon = bCityBeaconEnabled && GetNetMode() != NM_DedicatedServer && BreakAge < BeaconRetractionSeconds;
+	if (bRetractBeacon) OnRep_CityBeacon();
+	else CityBeacon->SetVisibility(false);
+	SetActorTickEnabled(bRetractBeacon);
+	if (GetNetMode() == NM_DedicatedServer || !FullMesh
+		|| BreakAge > BreakBeforeRewardSeconds) return;
 
 	if (ACityChargePropBreakVisual* Visual = GetWorld()->SpawnActor<ACityChargePropBreakVisual>(
 		ACityChargePropBreakVisual::StaticClass(), PointMesh->GetComponentTransform()))
 	{
-		TArray<TObjectPtr<UStaticMesh>> FlyingFragments = BreakFragments;
-		if (bKeepBase) FlyingFragments.Remove(RemainingBaseMesh);
-		Visual->PlayCapturePoint(*FullMesh, FlyingFragments);
+		Visual->PlayCapturePoint(*FullMesh, BreakFragments, RemainingBaseMesh);
 	}
 }
 
 void ATBCapturePoint::AwardCaptureScore()
 {
-	ATBPlayerState* PlayerState = CapturingPlayerState.Get();
-	const ATBLevelManager* Level = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()));
-	if (IsValid(PlayerState) && !PlayerState->IsInactive() && (!Level || !Level->IsMatchEnded()))
+	if (ATBPlayerState* PlayerState = CapturingPlayerState.Get(); IsValid(PlayerState) && !PlayerState->IsInactive())
 	{
-		PlayerState->AddMatchScore(CaptureScore, LightningOrigin->GetComponentLocation());
+		const ATBLevelManager* Level = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()));
+		if (!Level || !Level->IsMatchEnded())
+		{
+			PlayerState->AddMatchScore(CaptureScore, LightningOrigin->GetComponentLocation());
+		}
 	}
-	if (!RemainingBaseMesh || !BreakFragments.Contains(RemainingBaseMesh)) Destroy();
+	Destroy();
 }
 
 void ATBCapturePoint::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (ConsumedServerTime < 0.0 && IsValid(LightningTarget) && !LightningTarget->IsDead())
+	if (IsConsumed())
+	{
+		const double BreakAge = GetCaptureServerTime(*GetWorld()) - ConsumedServerTime;
+		if (BreakAge >= BeaconRetractionSeconds || !CityBeacon->GetStaticMesh())
+		{
+			CityBeacon->SetVisibility(false);
+			SetActorTickEnabled(false);
+			return;
+		}
+
+		const UStaticMeshComponent* BeaconTemplate = CastChecked<UStaticMeshComponent>(CityBeacon->GetArchetype());
+		const FTransform& RestPose = BeaconTemplate->GetRelativeTransform();
+		const double Alpha = FMath::Clamp(BreakAge / BeaconRetractionSeconds, 0.0, 1.0);
+		FVector Scale = RestPose.GetScale3D();
+		Scale.Z *= FMath::InterpEaseInOut(1.0, 0.0, Alpha, 2.0);
+		const double Bottom = CityBeacon->GetStaticMesh()->GetBoundingBox().Min.Z;
+		const FVector Offset = RestPose.GetRotation().RotateVector(FVector(0.0, 0.0, Bottom * (RestPose.GetScale3D().Z - Scale.Z)));
+		CityBeacon->SetRelativeTransform(FTransform(RestPose.GetRotation(), RestPose.GetLocation() + Offset, Scale));
+		return;
+	}
+
+	if (IsValid(LightningTarget) && !LightningTarget->IsDead())
 	{
 		UpdateLightning(LightningOrigin->GetComponentLocation(), LightningTarget->GetActorLocation() + FVector(0.0, 0.0, 35.0));
 	}

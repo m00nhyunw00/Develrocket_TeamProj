@@ -21,6 +21,9 @@ public:
 	ATBCapturePoint();
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	void EnableCityBeacon();
+	void SetCityNight(bool bIsNight);
+	bool IsConsumed() const { return ConsumedServerTime >= 0.0; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -39,6 +42,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Lightning")
 	TObjectPtr<UInstancedStaticMeshComponent> LightningSegments;
 
+	UPROPERTY(VisibleAnywhere, Category = "Capture Point")
+	TObjectPtr<UStaticMeshComponent> CityBeacon;
+
 	UPROPERTY(EditAnywhere, Category = "Capture Point", meta = (ClampMin = "0.1", Units = "s"))
 	float CaptureDuration = 8.0f;
 
@@ -48,7 +54,7 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Break")
 	TArray<TObjectPtr<UStaticMesh>> BreakFragments;
 
-	// An entry in Break Fragments that stays attached to the completed point.
+	// An entry in Break Fragments that stays in place until the debris expires.
 	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Break")
 	TObjectPtr<UStaticMesh> RemainingBaseMesh;
 
@@ -64,11 +70,18 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Consumed)
 	double ConsumedServerTime = -1.0;
 
+	UPROPERTY(ReplicatedUsing = OnRep_CityBeacon)
+	bool bCityBeaconEnabled = false;
+
+	UFUNCTION()
+	void OnRep_CityBeacon();
+
 	UFUNCTION()
 	void OnRep_Consumed();
 
 	void RefreshOccupancy();
-	void CompleteCapture(ATBPlayerState& PlayerState);
+	ATBPlayer* FindOccupyingPlayer(bool& bContested) const;
+	void Consume(ATBPlayerState* PlayerState);
 	void AwardCaptureScore();
 	void UpdateLightning(const FVector& Start, const FVector& End);
 
@@ -76,4 +89,5 @@ private:
 	FTimerHandle RewardTimer;
 	TWeakObjectPtr<ATBPlayerState> CapturingPlayerState;
 	double CaptureStartedAt = 0.0;
+	bool bBreakWhenVacant = false;
 };

@@ -25,6 +25,7 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Skill1, "Cooldown.Skill1");
 	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Skill2, "Cooldown.Skill2");
 	UE_DEFINE_GAMEPLAY_TAG(Cooldown_MonsterSkill, "Cooldown.MonsterSkill");
+	UE_DEFINE_GAMEPLAY_TAG(Cooldown_DemonRangedBurst, "Cooldown.Demon.RangedBurst");
 
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat, "Ability.Combat");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_MonsterLeap, "Ability.Combat.MonsterLeap");

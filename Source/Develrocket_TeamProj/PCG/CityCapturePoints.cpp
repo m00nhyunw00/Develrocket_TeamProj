@@ -1,0 +1,133 @@
+#include "PCG/CityLayoutCoordinator.h"
+
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Framework/TBCapturePoint.h"
+#include "Framework/TBLevelManager.h"
+#include "Framework/TBPlayerState.h"
+#include "GameFramework/PlayerController.h"
+#include "UObject/SoftObjectPath.h"
+#include "UObject/UnrealType.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogCityCapturePoints, Log, All);
+
+void ACityLayoutCoordinator::UpdateBattlefieldCapturePoints()
+{
+    if (!bLocalCityReady) return;
+
+    if (!BattlefieldLevel.IsValid())
+    {
+        TActorIterator<ATBLevelManager> Level(GetWorld());
+        if (!Level) return;
+        BattlefieldLevel = *Level;
+    }
+    const ATBLevelManager& Level = *BattlefieldLevel.Get();
+    if (!Level.IsMatchStarted()) return;
+    if (Level.IsMatchEnded())
+    {
+        ClearBattlefieldCapturePoints();
+        return;
+    }
+
+    if (!BattlefieldSky.IsValid())
+    {
+        static const FSoftClassPath SkyClassPath(
+            TEXT("/Game/_Assets/_Original/DayNightCycle/Components/BP_DayNightCycle.BP_DayNightCycle_C"));
+        UClass* SkyClass = SkyClassPath.ResolveClass();
+        if (!SkyClass) return;
+        TActorIterator<AActor> Sky(GetWorld(), SkyClass);
+        if (!Sky) return;
+        BattlefieldSky = *Sky;
+    }
+
+    const AActor* Sky = BattlefieldSky.Get();
+    const FNumericProperty* Time = FindFProperty<FNumericProperty>(Sky->GetClass(), TEXT("Time"));
+    if (!Time || !Time->IsFloatingPoint()) return;
+    const double Hour = Time->GetFloatingPointPropertyValue(Time->ContainerPtrToValuePtr<void>(Sky));
+    // Use the same hours as the city sky's CheckLight event.
+    const bool bNight = Hour >= 20.0 || Hour <= 6.0;
+
+    BattlefieldCapturePoints.RemoveAllSwap([](const TWeakObjectPtr<ATBCapturePoint>& Point)
+    {
+        return !Point.IsValid() || Point->IsConsumed();
+    });
+    for (const TWeakObjectPtr<ATBCapturePoint>& Point : BattlefieldCapturePoints)
+    {
+        Point->SetCityNight(bNight);
+    }
+
+    if (bNight)
+    {
+        bPlacedCapturePointsThisDay = false;
+    }
+    else if (!bPlacedCapturePointsThisDay)
+    {
+        SpawnBattlefieldCapturePoints(Level);
+    }
+}
+
+void ACityLayoutCoordinator::SpawnBattlefieldCapturePoints(const ATBLevelManager& Level)
+{
+    UWorld* World = GetWorld();
+    int32 PlayerCount = 0;
+    for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+    {
+        const APlayerController* Controller = It->Get();
+        const ATBPlayerState* State = Controller ? Controller->GetPlayerState<ATBPlayerState>() : nullptr;
+        if (IsValid(State) && !State->IsInactive() && !State->IsOnlyASpectator()) ++PlayerCount;
+    }
+    if (PlayerCount == 0) return;
+
+    AActor* Floor = nullptr;
+    FBox SpawnBounds(ForceInit);
+    int32 SpawnAttempts = 0;
+    float TraceHeight = 0.0f;
+    if (!Level.GetSpawnFloorSearchParameters(Floor, SpawnBounds, SpawnAttempts, TraceHeight)) return;
+    bPlacedCapturePointsThisDay = true;
+    ++CaptureDayIndex;
+
+    const TArray<FVector> Sites = GetCaptureRoadSites(static_cast<int32>(HashCombine(
+        GetTypeHash(Layout.Seed), GetTypeHash(CaptureDayIndex))));
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(BattlefieldCaptureRoad), true, this);
+    Query.bIgnoreTouches = true;
+    for (const FVector& Site : Sites)
+    {
+        if (BattlefieldCapturePoints.Num() >= PlayerCount) break;
+        if (!SpawnBounds.IsInsideXY(Site)) continue;
+        constexpr double MinimumSpacing = 2600.0;
+        if (BattlefieldCapturePoints.ContainsByPredicate([&Site](const TWeakObjectPtr<ATBCapturePoint>& Point)
+        {
+            return FVector::DistSquared2D(Point->GetActorLocation(), Site) < FMath::Square(MinimumSpacing);
+        })) continue;
+
+        FHitResult Ground;
+        if (!World->LineTraceSingleByChannel(Ground, Site + FVector(0, 0, 260), Site - FVector(0, 0, 220), ECC_Pawn, Query)
+            || Ground.GetActor() != Floor || Ground.ImpactNormal.Z < 0.7) continue;
+        const FVector Location = Ground.ImpactPoint;
+        if (World->OverlapBlockingTestByChannel(Location + FVector(0, 0, 155), FQuat::Identity,
+            ECC_Pawn, FCollisionShape::MakeCapsule(115.0f, 145.0f), Query)) continue;
+
+        const FTransform Transform(FRotator::ZeroRotator, Location);
+        if (ATBCapturePoint* Point = World->SpawnActorDeferred<ATBCapturePoint>(BattlefieldCapturePointClass,
+            Transform, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+        {
+            Point->EnableCityBeacon();
+            Point->FinishSpawning(Transform);
+            if (IsValid(Point)) BattlefieldCapturePoints.Add(Point);
+        }
+    }
+    UE_LOG(LogCityCapturePoints, Log, TEXT("Day %d: %d/%d capture points from %d road candidates."),
+        CaptureDayIndex, BattlefieldCapturePoints.Num(), PlayerCount, Sites.Num());
+}
+
+void ACityLayoutCoordinator::ClearBattlefieldCapturePoints()
+{
+    for (const TWeakObjectPtr<ATBCapturePoint>& Point : BattlefieldCapturePoints)
+    {
+        if (Point.IsValid() && !Point->IsConsumed()) Point->Destroy();
+    }
+    BattlefieldCapturePoints.Reset();
+    BattlefieldSky.Reset();
+    bPlacedCapturePointsThisDay = false;
+    CaptureDayIndex = 0;
+}
