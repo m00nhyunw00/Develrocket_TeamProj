@@ -662,7 +662,7 @@ void ATBLobbyEndingDirector::RunCue(const FTBEndingCue& Cue)
 		EnsureDialogueWidget();
 		if (DialogueWidget)
 		{
-			DialogueWidget->ShowCinematicLine(FormatLine(Cue.Line));
+			DialogueWidget->ShowCinematicLine(FormatLine(Cue.Line), Cue.Voice);
 		}
 	}
 

@@ -5,6 +5,7 @@
 #include "TBLoreNPC.generated.h"
 
 class UTBDialogueWidget;
+class USoundBase;
 
 UCLASS()
 class DEVELROCKET_TEAMPROJ_API ATBLoreNPC : public ATBNPCBase
@@ -27,6 +28,10 @@ protected:
 	// 이 NPC의 대사
 	UPROPERTY(EditAnywhere, Category = "Dialogue", meta=(MultiLine = true))
 	TArray<FText> DialogueLines;
+
+	// 대사 음성 (DialogueLines와 같은 순서, 플레이어가 넘기면 끊고 다음 음성 재생)
+	UPROPERTY(EditAnywhere, Category = "Dialogue")
+	TArray<TObjectPtr<USoundBase>> DialogueVoices;
 	
 private:
 	// 지금 떠 있는 대화 위젯 (중복 생성 방지)

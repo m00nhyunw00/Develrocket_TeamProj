@@ -15,6 +15,7 @@ class ULevelSequence;
 class ULevelSequencePlayer;
 class UTBDialogueWidget;
 class UNiagaraSystem;
+class USoundBase;
 
 // 1등 플레이어가 할 동작
 UENUM(BlueprintType)
@@ -38,6 +39,10 @@ struct FTBEndingCue
 	// 자막. {Player} 는 1등 이름으로 바뀜. 비우면 자막 변경 없음
 	UPROPERTY(EditAnywhere, Category = "Ending", meta = (MultiLine = true))
 	FText Line;
+
+	// 자막과 함께 재생할 LoreNPC 음성 (다음 Cue 전에 끝나도록 Time 간격을 음성 길이 이상으로)
+	UPROPERTY(EditAnywhere, Category = "Ending")
+	TObjectPtr<USoundBase> Voice;
 
 	// LoreNPC가 재생할 몽타주 (흡혈, 입맛 다시기 등)
 	UPROPERTY(EditAnywhere, Category = "Ending")

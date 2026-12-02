@@ -7,6 +7,7 @@
 #include "TBDialogueWidget.generated.h"
 
 class USoundBase;
+class UAudioComponent;
 
 class UTextBlock;
 class UWidgetAnimation;
@@ -25,6 +26,9 @@ public:
 	// 대화 시작: 화자, 청자, 대사 목록
 	UFUNCTION(BlueprintCallable, Category = "Dialogue")
 	void StartDialogue(AActor* InSpeaker, AActor* InListener, const TArray<FText>& InLines);
+
+	// 줄별 음성 (StartDialogue 전에 호출, 같은 인덱스의 대사와 함께 재생. 비어 있으면 자막만)
+	void SetLineVoices(const TArray<TObjectPtr<USoundBase>>& InVoices);
 	
 	// 다음 줄 (마지막이면 닫기)
 	UFUNCTION(BlueprintCallable, Category = "Dialogue")
@@ -37,7 +41,7 @@ public:
 	// 컷신 자막: 입력 모드·거리 검사 없이 외부(엔딩 디렉터)가 시간에 맞춰 한 줄씩 표시
 	// 첫 호출에서 열기 연출, 이후 호출마다 줄 교체 연출. 끝낼 때는 CloseDialogue
 	UFUNCTION(BlueprintCallable, Category = "Dialogue")
-	void ShowCinematicLine(const FText& Line);
+	void ShowCinematicLine(const FText& Line, USoundBase* Voice = nullptr);
 	
 protected:
 	virtual void NativeOnInitialized() override;
@@ -69,6 +73,10 @@ protected:
 	
 private:
 	void ShowCurrentLine();
+
+	// 현재 줄 음성 재생 / 정지 (넘기면 이전 음성을 끊고 바로 다음 음성)
+	void PlayCurrentVoice();
+	void StopVoice();
 	void CheckDistance();
 	void RestoreGameInput();
 
@@ -83,6 +91,14 @@ private:
 	TWeakObjectPtr<AActor> Listener;
 	
 	TArray<FText> Lines;
+
+	// Lines와 같은 인덱스의 음성
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USoundBase>> Voices;
+
+	// 재생 중인 음성 (넘기거나 닫을 때 정지)
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> VoiceComponent;
 	int32 CurrentIndex = INDEX_NONE;
 	
 	// 거리 초과와 마지막 줄 넘김이 겹쳐도 한번만 닫히게
@@ -94,7 +110,4 @@ private:
 	FTimerHandle DistanceTimerHandle;
 	
 
-	// 다음 대사로 넘길 때 소리 (WBP에서 지정)
-	UPROPERTY(EditDefaultsOnly, Category = "Sound")
-	TObjectPtr<USoundBase> AdvanceSound;
 };
