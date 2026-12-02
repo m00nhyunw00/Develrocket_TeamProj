@@ -1,5 +1,8 @@
 ﻿#include "UI/HUD/TBLowHealthOverlayWidget.h"
 #include "Animation/WidgetAnimation.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "Components/AudioComponent.h"
 #include "Engine/Texture2D.h"
 #include "Components/Image.h"
 
@@ -23,6 +26,30 @@ void UTBLowHealthOverlayWidget::PlayDamageFlash()
 	DamageFlashRemaining = DamageFlashDuration;
 	DamageFlash->SetRenderOpacity(DamageFlashOpacity);
 	DamageFlash->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UTBLowHealthOverlayWidget::NativeDestruct()
+{
+	SetHeartbeatSoundActive(false);
+	Super::NativeDestruct();
+}
+
+void UTBLowHealthOverlayWidget::SetHeartbeatSoundActive(bool bActive)
+{
+	if (bActive == IsValid(HeartbeatSound))
+	{
+		return;
+	}
+
+	if (bActive)
+	{
+		HeartbeatSound = UGameplayStatics::SpawnSound2D(this, HeartbeatLoopSound, 1.0f, 1.0f, 0.0f, nullptr, false, /*bAutoDestroy=*/false);
+		return;
+	}
+
+	HeartbeatSound->FadeOut(0.5f, 0.0f);
+	HeartbeatSound->bAutoDestroy = true;
+	HeartbeatSound = nullptr;
 }
 
 void UTBLowHealthOverlayWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -59,8 +86,11 @@ void UTBLowHealthOverlayWidget::UpdateLowHealthEffect(float HealthPercent)
 			StopAnimation(HeartbeatAnim);
 		}
 		CurrentBloodStage = INDEX_NONE;
+		SetHeartbeatSoundActive(false);
 		return;
 	}
+
+	SetHeartbeatSoundActive(true);
 	
 	// 위험할 때 : 위험도 계산
 	const float Danger = 1.f - (HealthPercent / LowHealthThreshold);

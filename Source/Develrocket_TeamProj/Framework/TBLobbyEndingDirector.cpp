@@ -84,6 +84,7 @@ void ATBLobbyEndingDirector::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATBLobbyEndingDirector, EndingState);
+	DOREPLIFETIME(ATBLobbyEndingDirector, ReplicatedSequenceActor);
 }
 
 // [서버] 시작 조건 ----------------------
@@ -191,9 +192,93 @@ void ATBLobbyEndingDirector::TryBeginEnding()
 
 	UE_LOG(LogTemp, Log, TEXT("[LobbyEnding] 엔딩 시작: %s"), *Winner->GetPlayerName());
 
+	// 재생을 소유할 시퀀스 액터를 먼저 만들어 복제 (시작 시각에 서버가 재생 → 모든 클라가 같은 위치로 동기화)
+	CreateServerSequenceActor();
+	GetWorldTimerManager().SetTimer(ServerPlayHandle, this, &ThisClass::ServerPlaySequence, FMath::Max(0.01f, StartDelay), false);
+
 	// 서버(호스트)는 OnRep을 자동으로 받지 않음
 	OnRep_EndingState();
 	ForceNetUpdate();
+}
+
+// [서버] 재생 소유 시퀀스 액터 (Replicate Playback) ----------------------
+
+void ATBLobbyEndingDirector::CreateServerSequenceActor()
+{
+	if (!HasAuthority() || !EndingSequence || IsValid(ReplicatedSequenceActor))
+	{
+		return;
+	}
+
+	FMovieSceneSequencePlaybackSettings Settings;
+	Settings.bAutoPlay = false;
+	Settings.bDisableMovementInput = true;
+	Settings.bDisableLookAtInput = true;
+	Settings.bHideHud = true;
+
+	ALevelSequenceActor* OutActor = nullptr;
+	ULevelSequencePlayer::CreateLevelSequencePlayer(this, EndingSequence, Settings, OutActor);
+	if (!OutActor)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[LobbyEnding] 서버 시퀀스 액터 생성 실패 (각 화면이 직접 재생)"));
+		return;
+	}
+
+	// 서버 재생을 모든 클라이언트에 동기화 (SetReplicatePlayback이 액터 복제도 켬)
+	OutActor->SetReplicatePlayback(true);
+	OutActor->bAlwaysRelevant = true;
+	ConfigureSequenceActorLocally(*OutActor);
+	if (ULevelSequencePlayer* Player = OutActor->GetSequencePlayer())
+	{
+		Player->OnFinished.AddDynamic(this, &ThisClass::HandleServerSequenceFinished);
+	}
+
+	ReplicatedSequenceActor = OutActor;
+	ForceNetUpdate();
+}
+
+void ATBLobbyEndingDirector::ServerPlaySequence()
+{
+	if (!HasAuthority() || !IsValid(ReplicatedSequenceActor))
+	{
+		return;
+	}
+	if (ULevelSequencePlayer* Player = ReplicatedSequenceActor->GetSequencePlayer())
+	{
+		Player->Play();
+	}
+}
+
+void ATBLobbyEndingDirector::HandleServerSequenceFinished()
+{
+	// 클라이언트가 끝까지 재생할 여유를 두고 정리
+	GetWorldTimerManager().SetTimer(ServerCleanupHandle, this, &ThisClass::DestroyServerSequenceActor, 2.0f, false);
+}
+
+void ATBLobbyEndingDirector::DestroyServerSequenceActor()
+{
+	if (!HasAuthority() || !IsValid(ReplicatedSequenceActor))
+	{
+		return;
+	}
+	if (ULevelSequencePlayer* Player = ReplicatedSequenceActor->GetSequencePlayer())
+	{
+		Player->OnFinished.RemoveDynamic(this, &ThisClass::HandleServerSequenceFinished);
+		Player->Stop();
+	}
+	ReplicatedSequenceActor->Destroy();
+	ReplicatedSequenceActor = nullptr;
+}
+
+void ATBLobbyEndingDirector::ConfigureSequenceActorLocally(ALevelSequenceActor& InSequenceActor) const
+{
+	// 시퀀스 원점 = 이 액터 (수평 방향만). 카메라·LoreNPC 키가 이 위치 기준으로 재생됨
+	InSequenceActor.bOverrideInstanceData = true;
+	if (UDefaultLevelSequenceInstanceData* InstanceData = Cast<UDefaultLevelSequenceInstanceData>(InSequenceActor.DefaultInstanceData))
+	{
+		InstanceData->TransformOrigin = FTransform(FRotator(0.0f, GetActorRotation().Yaw, 0.0f), GetActorLocation());
+	}
+	BindLoreNPC(InSequenceActor);
 }
 
 void ATBLobbyEndingDirector::PlaceWinnerOnStage(ATBPlayer& Pawn) const
@@ -259,9 +344,9 @@ void ATBLobbyEndingDirector::StartLocalPlayback()
 		return;
 	}
 
-	// 1등 폰이 이 클라에 아직 복제되지 않았으면 잠시 기다림 (못 찾아도 3초 뒤엔 그냥 진행)
+	// 1등 폰·서버 시퀀스 액터가 이 클라에 아직 복제되지 않았으면 잠시 기다림 (못 받아도 3초 뒤엔 그냥 진행)
 	ATBPlayer* Winner = EndingState.Winner ? EndingState.Winner->GetPawn<ATBPlayer>() : nullptr;
-	if (!Winner && WinnerPawnRetryCount < MaxWinnerPawnRetries)
+	if ((!Winner || !IsValid(ReplicatedSequenceActor)) && WinnerPawnRetryCount < MaxWinnerPawnRetries)
 	{
 		++WinnerPawnRetryCount;
 		GetWorldTimerManager().SetTimer(LocalStartHandle, this, &ThisClass::StartLocalPlayback, WinnerPawnRetryInterval, false);
@@ -269,15 +354,41 @@ void ATBLobbyEndingDirector::StartLocalPlayback()
 	}
 	WinnerPawn = Winner;
 
-	FMovieSceneSequencePlaybackSettings Settings;
-	Settings.bAutoPlay = false;
-	Settings.bDisableMovementInput = true;
-	Settings.bDisableLookAtInput = true;
-	Settings.bHideHud = true;
+	// 1등 발표 시점 방송 (오디오 등 연출 쪽이 구독)
+	OnLocalPlaybackStarted.Broadcast();
 
-	ALevelSequenceActor* OutActor = nullptr;
-	SequencePlayer = ULevelSequencePlayer::CreateLevelSequencePlayer(this, EndingSequence, Settings, OutActor);
-	SequenceActor = OutActor;
+	if (IsValid(ReplicatedSequenceActor))
+	{
+		// 서버가 재생하는 복제 시퀀스를 그대로 따라감 (재생 위치는 Replicate Playback이 동기화)
+		SequenceActor = ReplicatedSequenceActor;
+		SequencePlayer = SequenceActor->GetSequencePlayer();
+		bUsingLocalFallback = false;
+		if (!HasAuthority())
+		{
+			// 바인딩·원점은 복제되지 않으므로 이 화면에서 다시 설정 (서버는 생성할 때 설정함)
+			ConfigureSequenceActorLocally(*SequenceActor);
+		}
+	}
+	else
+	{
+		// 비상용: 복제 액터를 받지 못하면 예전처럼 이 화면에서 직접 만들어 재생
+		FMovieSceneSequencePlaybackSettings Settings;
+		Settings.bAutoPlay = false;
+		Settings.bDisableMovementInput = true;
+		Settings.bDisableLookAtInput = true;
+		Settings.bHideHud = true;
+
+		ALevelSequenceActor* OutActor = nullptr;
+		SequencePlayer = ULevelSequencePlayer::CreateLevelSequencePlayer(this, EndingSequence, Settings, OutActor);
+		SequenceActor = OutActor;
+		bUsingLocalFallback = true;
+		if (SequenceActor)
+		{
+			ConfigureSequenceActorLocally(*SequenceActor);
+		}
+		UE_LOG(LogTemp, Warning, TEXT("[LobbyEnding] 서버 시퀀스 액터를 받지 못해 이 화면에서 직접 재생"));
+	}
+
 	if (!SequencePlayer || !SequenceActor)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[LobbyEnding] 시퀀스 플레이어 생성 실패"));
@@ -285,14 +396,6 @@ void ATBLobbyEndingDirector::StartLocalPlayback()
 		ExitLocalCinematicMode();
 		return;
 	}
-
-	// 시퀀스 원점 = 이 액터 (수평 방향만). 카메라·LoreNPC 키가 이 위치 기준으로 재생됨
-	SequenceActor->bOverrideInstanceData = true;
-	if (UDefaultLevelSequenceInstanceData* InstanceData = Cast<UDefaultLevelSequenceInstanceData>(SequenceActor->DefaultInstanceData))
-	{
-		InstanceData->TransformOrigin = FTransform(FRotator(0.0f, GetActorRotation().Yaw, 0.0f), GetActorLocation());
-	}
-	BindLoreNPC(*SequenceActor);
 	SequencePlayer->OnFinished.AddDynamic(this, &ThisClass::HandleSequenceFinished);
 
 	// 1인칭이라 평소 숨긴 전신 메시를 1등 본인 화면에도 표시 (흡혈 컷신과 같은 함수)
@@ -317,15 +420,27 @@ void ATBLobbyEndingDirector::StartLocalPlayback()
 	bLocalPlaying = true;
 	SetActorTickEnabled(true);
 
-	SequencePlayer->Play();
-
-	// 시작 시각보다 늦게 시작했으면 (복제·폰 대기) 그만큼 앞으로 이동해 모든 클라 화면을 맞춤
 	const double Elapsed = GetServerNow(GetWorld()) - EndingState.StartServerTime;
-	if (Elapsed > 0.1)
+	if (bUsingLocalFallback)
 	{
-		const float JumpTo = static_cast<float>(SequencePlayer->GetStartTime().AsSeconds() + Elapsed);
-		SequencePlayer->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(JumpTo, EUpdatePositionMethod::Jump));
+		SequencePlayer->Play();
+
+		// 시작 시각보다 늦게 시작했으면 (복제·폰 대기) 그만큼 앞으로 이동해 모든 클라 화면을 맞춤
+		if (Elapsed > 0.1)
+		{
+			const float JumpTo = static_cast<float>(SequencePlayer->GetStartTime().AsSeconds() + Elapsed);
+			SequencePlayer->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(JumpTo, EUpdatePositionMethod::Jump));
+		}
 	}
+	else if (HasAuthority())
+	{
+		// 리슨 서버 호스트: 시작 타이머보다 먼저 들어왔어도 바로 재생 (이미 재생 중이면 무시됨)
+		ServerPlaySequence();
+	}
+
+	// 클라이언트에서는 복제된 정지가 늦거나 OnFinished가 오지 않을 수 있어 길이만큼 지나면 직접 마무리
+	const float Remaining = FMath::Max(0.1f, GetSequenceDurationSeconds() - static_cast<float>(FMath::Max(0.0, Elapsed)));
+	GetWorldTimerManager().SetTimer(LocalFinishHandle, this, &ThisClass::HandleSequenceFinished, Remaining + 0.2f, false);
 }
 
 void ATBLobbyEndingDirector::Tick(float DeltaSeconds)
@@ -547,7 +662,7 @@ void ATBLobbyEndingDirector::RunCue(const FTBEndingCue& Cue)
 		EnsureDialogueWidget();
 		if (DialogueWidget)
 		{
-			DialogueWidget->ShowCinematicLine(FormatLine(Cue.Line));
+			DialogueWidget->ShowCinematicLine(FormatLine(Cue.Line), Cue.Voice);
 		}
 	}
 
@@ -871,18 +986,25 @@ void ATBLobbyEndingDirector::StopLocalPlayback()
 	}
 	bNPCCueAnimRotated = false;
 
+	GetWorldTimerManager().ClearTimer(LocalFinishHandle);
+
 	// Stop 시 카메라·이동/시점 입력이 원래대로 복구
-	if (SequencePlayer)
+	// 복제 시퀀스는 서버가 정지·정리하므로, 이 화면에서 직접 만든 비상용 시퀀스만 여기서 정지·삭제
+	if (IsValid(SequencePlayer))
 	{
 		SequencePlayer->OnFinished.RemoveDynamic(this, &ThisClass::HandleSequenceFinished);
-		SequencePlayer->Stop();
+		if (bUsingLocalFallback)
+		{
+			SequencePlayer->Stop();
+		}
 	}
-	if (SequenceActor)
+	if (bUsingLocalFallback && IsValid(SequenceActor))
 	{
 		SequenceActor->Destroy();
 	}
 	SequencePlayer = nullptr;
 	SequenceActor = nullptr;
+	bUsingLocalFallback = false;
 	WinnerPawn.Reset();
 
 	// 시퀀스의 페이드 아웃(검은 화면)에서 이어서 밝아짐. 그 사이 서버가 PlayerStart에서 다시 스폰
@@ -907,5 +1029,8 @@ void ATBLobbyEndingDirector::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(WaitTimeoutHandle);
 	GetWorldTimerManager().ClearTimer(LocalStartHandle);
 	GetWorldTimerManager().ClearTimer(RespawnHandle);
+	GetWorldTimerManager().ClearTimer(ServerPlayHandle);
+	GetWorldTimerManager().ClearTimer(ServerCleanupHandle);
+	DestroyServerSequenceActor();
 	Super::EndPlay(EndPlayReason);
 }

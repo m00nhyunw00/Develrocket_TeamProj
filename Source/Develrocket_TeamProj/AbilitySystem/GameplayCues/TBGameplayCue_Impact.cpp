@@ -1,4 +1,5 @@
 #include "TBGameplayCue_Impact.h"
+#include "Character/Player/TBPlayer.h"
 
 #include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -94,6 +95,12 @@ void UTBGameplayCue_Impact::PlayImpactSound(AActor* MyTarget, const FGameplayCue
 {
     // 사운드 미지정 Cue는 시각 연출만 재생
     if (!IsValid(ImpactSound.Get()))
+    {
+        return;
+    }
+
+    // 공격자가 명중 피드백 소리를 끈 캐릭터(아마나이)면 소리만 생략, 이펙트는 그대로
+    if (const ATBPlayer* Attacker = Cast<ATBPlayer>(Parameters.Instigator.Get()); Attacker && !Attacker->ShouldPlayHitFeedbackSounds())
     {
         return;
     }

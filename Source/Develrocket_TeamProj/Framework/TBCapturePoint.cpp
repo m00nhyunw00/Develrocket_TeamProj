@@ -1,4 +1,6 @@
 #include "Framework/TBCapturePoint.h"
+#include "Sound/SoundBase.h"
+#include "Components/AudioComponent.h"
 
 #include "Character/Player/TBPlayer.h"
 #include "NiagaraComponent.h"
@@ -179,6 +181,7 @@ void ATBCapturePoint::OnRep_CityBeacon()
 			Material->SetVectorParameterValue(LightningColorParameter, FLinearColor(16.0f, 0.12f, 0.2f));
 		}
 		CityBeacon->SetVisibility(true);
+		UGameplayStatics::PlaySoundAtLocation(this, BeaconSound, CityBeacon->GetComponentLocation());
 	}
 	if (IsConsumed()) SetActorTickEnabled(true);
 }
@@ -256,6 +259,15 @@ void ATBCapturePoint::OnRep_Consumed()
 	RangeDecal->SetVisibility(false);
 	CaptureLaser->DeactivateImmediate();
 	CaptureLaser->SetVisibility(false);
+	SetChannelSoundActive(false);
+
+	// 점령 성공 순간 (늦게 들어와 이미 끝난 점령을 받은 경우는 제외)
+	constexpr double CompleteSoundMaxAge = 1.0;
+	if (CompletionState.bCaptured
+		&& GetCaptureServerTime(*GetWorld()) - CompletionState.ServerTime <= CompleteSoundMaxAge)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, CompleteSound, GetActorLocation());
+	}
 	if (CompletionState.bHadBeacon) OnRep_CityBeacon();
 	SetActorTickEnabled(true);
 	UpdateCompletionVisual();
@@ -354,6 +366,29 @@ void ATBCapturePoint::Tick(float DeltaSeconds)
 		CaptureLaser->DeactivateImmediate();
 		CaptureLaser->SetVisibility(false);
 	}
+
+	// 점령 중(번개가 플레이어에게 이어진 동안)에만 충전 루프
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		SetChannelSoundActive(CaptureLaser->IsActive());
+	}
+}
+
+void ATBCapturePoint::SetChannelSoundActive(bool bActive)
+{
+	if (bActive == IsValid(ChannelSound))
+	{
+		return;
+	}
+
+	if (bActive)
+	{
+		ChannelSound = UGameplayStatics::SpawnSoundAttached(ChannelLoopSound, LightningOrigin);
+		return;
+	}
+
+	ChannelSound->FadeOut(0.3f, 0.0f);
+	ChannelSound = nullptr;
 }
 
 void ATBCapturePoint::UpdateLightning(const FVector& Start, const FVector& End)

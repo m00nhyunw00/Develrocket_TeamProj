@@ -11,6 +11,8 @@
 
 ATBAmanai::ATBAmanai(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
+	// 아마나이는 휘두르는 소리만 쓰고, 맞혔을 때의 피드백 소리(명중음·히트마커음)는 끔
+	bPlayHitFeedbackSounds = false;
 }
 
 void ATBAmanai::BeginMeleeTrace(USkeletalMeshComponent* SourceMesh)

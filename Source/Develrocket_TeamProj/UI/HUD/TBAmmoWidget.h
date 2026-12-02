@@ -4,6 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "TBAmmoWidget.generated.h"
 
+class USoundBase;
+
 class UTextBlock;
 class UProgressBar;
 
@@ -43,4 +45,11 @@ protected:
 	// 근접 직업(아마나이): 탄약 수를 쓰지 않고 WBP에 배치한 ∞·무기 아이콘을 그대로 둠, NO AMMO/RELOAD도 안 띄움
 	UPROPERTY(EditDefaultsOnly, Category="UI")
 	bool bInfiniteAmmo = false;
+
+	// 강화 게이지가 가득 찬 상태인지 (가득 차는 순간에만 소리 재생)
+	bool bPowerGaugeFull = false;
+
+	// 강화 게이지가 가득 찬 순간 소리 (WBP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> PowerGaugeFullSound;
 };

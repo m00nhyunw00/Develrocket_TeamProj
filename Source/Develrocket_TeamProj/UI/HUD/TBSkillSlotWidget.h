@@ -4,6 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "TBSkillSlotWidget.generated.h"
 
+class USoundBase;
+
 class UTexture2D;
 class UImage;
 class UTextBlock;
@@ -47,4 +49,8 @@ protected:
 	
 	int32 DisplayedCooldownSeconds = 0;
 	
+
+	// 쿨다운이 끝난 순간 소리 (WBP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> ReadySound;
 };

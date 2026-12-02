@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "TBGuideWidget.generated.h"
 
 class UButton;
@@ -16,7 +16,7 @@ DECLARE_MULTICAST_DELEGATE(FTBOnGuideBackRequested);
 
 // 직업 DA의 가이드 내용을 보여주는 화면
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBGuideWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBGuideWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 

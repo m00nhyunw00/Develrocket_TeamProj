@@ -531,6 +531,23 @@ void ATBPlayer::ClientPlayScoreAbsorption_Implementation(FVector_NetQuantize Sou
 	}
 }
 
+USoundBase* ATBPlayer::ConsumeHurtVoice()
+{
+	// 화면마다 따로 판단하는 연출용 쿨다운 (복제 없음), 사망 소리는 사망 몽타주가 담당
+	const UWorld* World = GetWorld();
+	if (!HurtVoiceSound || !World || IsDead())
+	{
+		return nullptr;
+	}
+	const double Now = World->GetTimeSeconds();
+	if (LastHurtVoiceTime >= 0.0 && Now - LastHurtVoiceTime < HurtVoiceCooldown)
+	{
+		return nullptr;
+	}
+	LastHurtVoiceTime = Now;
+	return HurtVoiceSound;
+}
+
 void ATBPlayer::ClientNotifyHitConfirmed_Implementation(bool bKilled, uint8 HitIndex)
 {
     APlayerController* PC = GetController<APlayerController>();

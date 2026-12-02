@@ -5,6 +5,8 @@
 #include "Engine/DataTable.h"
 #include "TBMonster.generated.h"
 
+class USoundBase;
+
 class UGameplayAbility;
 class UBehaviorTree;
 class UTBMonsterSkillSet;
@@ -119,6 +121,17 @@ protected:
 	virtual void OnAttackApplied(float Damage, AActor* DamageSource) override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// 평상시 울음 (몬스터 BP의 IdleSounds 중 무작위, IdleSoundInterval 간격)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TArray<TObjectPtr<USoundBase>> IdleSounds;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	FVector2D IdleSoundInterval = FVector2D(7.0, 15.0);
+
+	void ScheduleIdleSound();
+	void PlayIdleSound();
+	FTimerHandle IdleSoundTimer;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GAS|Combat")
 	TSubclassOf<UGameplayAbility> MeleeAbilityClass;

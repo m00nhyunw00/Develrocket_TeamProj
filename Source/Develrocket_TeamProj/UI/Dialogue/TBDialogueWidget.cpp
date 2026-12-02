@@ -1,7 +1,10 @@
 #include "UI/Dialogue/TBDialogueWidget.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "UI/TBInputMode.h"
 
 #include "Animation/WidgetAnimation.h"
+#include "Components/AudioComponent.h"
 #include "Character/Player/TBPlayer.h"
 #include "Components/TextBlock.h"
 #include "Engine/LocalPlayer.h"
@@ -39,6 +42,11 @@ void UTBDialogueWidget::StartDialogue(AActor* InSpeaker, AActor* InListener, con
 	GetWorld()->GetTimerManager().SetTimer(DistanceTimerHandle, this, &UTBDialogueWidget::CheckDistance, DistanceCheckInterval, true);
 }
 
+void UTBDialogueWidget::SetLineVoices(const TArray<TObjectPtr<USoundBase>>& InVoices)
+{
+	Voices = InVoices;
+}
+
 void UTBDialogueWidget::AdvanceLine()
 {
 	if (bIsClosing)
@@ -47,7 +55,7 @@ void UTBDialogueWidget::AdvanceLine()
 	}
 	
 	++CurrentIndex;
-	
+
 	// 다음 줄이 없으면 담기, 있으면 표시
 	if (!Lines.IsValidIndex(CurrentIndex))
 	{
@@ -67,6 +75,7 @@ void UTBDialogueWidget::CloseDialogue()
 	}
 	bIsClosing = true;
 	
+	StopVoice();
 	GetWorld()->GetTimerManager().ClearTimer(DistanceTimerHandle);
 	RestoreGameInput();
 	
@@ -81,7 +90,7 @@ void UTBDialogueWidget::CloseDialogue()
 	}
 }
 
-void UTBDialogueWidget::ShowCinematicLine(const FText& Line)
+void UTBDialogueWidget::ShowCinematicLine(const FText& Line, USoundBase* Voice)
 {
 	if (bIsClosing)
 	{
@@ -99,6 +108,7 @@ void UTBDialogueWidget::ShowCinematicLine(const FText& Line)
 	}
 
 	Lines = { Line };
+	Voices = { Voice };
 	CurrentIndex = 0;
 	ShowCurrentLine();
 }
@@ -126,6 +136,7 @@ void UTBDialogueWidget::NativeDestruct()
 	{
 		World->GetTimerManager().ClearTimer(DistanceTimerHandle);
 	}
+	StopVoice();
 	
 	Super::NativeDestruct();
 }
@@ -165,10 +176,33 @@ void UTBDialogueWidget::ShowCurrentLine()
 	}
 	
 	DialogueText->SetText(Lines[CurrentIndex]);
+	PlayCurrentVoice();
 	
 	if (Anim_LineFadeIn)
 	{
 		PlayAnimation(Anim_LineFadeIn);
+	}
+}
+
+void UTBDialogueWidget::PlayCurrentVoice()
+{
+	// 이전 줄 음성이 남아 있으면 끊고 이번 줄 음성으로 교체
+	StopVoice();
+
+	USoundBase* Voice = Voices.IsValidIndex(CurrentIndex) ? Voices[CurrentIndex].Get() : nullptr;
+	if (Voice)
+	{
+		// 자막과 같은 로컬 2D 재생, 정지할 수 있도록 컴포넌트로 받음
+		VoiceComponent = UGameplayStatics::SpawnSound2D(this, Voice);
+	}
+}
+
+void UTBDialogueWidget::StopVoice()
+{
+	if (VoiceComponent)
+	{
+		VoiceComponent->Stop();
+		VoiceComponent = nullptr;
 	}
 }
 

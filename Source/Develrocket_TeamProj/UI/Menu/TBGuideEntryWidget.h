@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "TBGuideEntryWidget.generated.h"
 
 class UImage;
@@ -9,7 +9,7 @@ class UTextBlock;
 struct FTBGuideEntry;
 
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBGuideEntryWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBGuideEntryWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 

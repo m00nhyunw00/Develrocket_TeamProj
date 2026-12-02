@@ -54,6 +54,11 @@ namespace TBGameplayTags
 	
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_Spawn, "GameplayCue.Player.Spawn");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_Invulnerable, "GameplayCue.Player.Invulnerable");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_Stealth, "GameplayCue.Player.Stealth");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_BloodPulse, "GameplayCue.Player.BloodPulse");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_SunBurn, "GameplayCue.Player.SunBurn");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_DamageTaken, "GameplayCue.Player.DamageTaken");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Monster_Boom, "GameplayCue.Monster.Boom");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Attack, "GameplayCue.Attack");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Attack_Weapon_BloodTrail, "GameplayCue.Attack.Weapon.BloodTrail");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Blood_World, "GameplayCue.Impact.Blood.World");

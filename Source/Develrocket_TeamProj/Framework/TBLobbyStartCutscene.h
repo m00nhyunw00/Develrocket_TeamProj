@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "TBLobbyStartCutscene.generated.h"
 
+class USoundBase;
+
 class ACameraActor;
 
 // 컷신에서 열 문짝 하나
@@ -80,6 +82,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "StartCutscene|Camera", meta = (ClampMin = "0.0", Units = "cm"))
 	float DollyDistance = 650.0f;
 
+	// 문이 열리기 시작할 때 소리
+	UPROPERTY(EditAnywhere, Category = "StartCutscene|Sound")
+	TObjectPtr<USoundBase> DoorOpenSound;
+
 private:
 	struct FDoorRuntime
 	{
@@ -104,4 +110,5 @@ private:
 	float Elapsed = 0.0f;
 	bool bPlaying = false;
 	bool bFadeStarted = false;
+	bool bDoorSoundPlayed = false;
 };

@@ -1,10 +1,14 @@
 #include "Audio/TBAudioSubsystem.h"
 
 #include "Audio/TBAudioSettings.h"
+#include "Audio/TBAnnouncementSet.h"
 #include "AudioModulationStatics.h"
 #include "Components/AudioComponent.h"
+#include "Components/DaySystemComponent.h"
 #include "Framework/TBLevelManager.h"
+#include "Framework/TBLobbyEndingDirector.h"
 #include "Framework/TBLobbyManager.h"
+#include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "SoundControlBus.h"
@@ -44,8 +48,18 @@ void UTBAudioSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		UAudioModulationStatics::ActivateBusMix(this, UserMix);
 	}
 
+	// 알림 소리 묶음 (매치 진행·1등·낮밤), 게임 코드가 방송한 이벤트를 아래 구독으로 받아 재생
+	Announcements = Settings->Announcements.LoadSynchronous();
+
 	BindLevelManager();
+	BindAnnouncementEvents();
 	SetMusicState(ResolveInitialMusicState());
+
+	// 진행 중인 매치에 늦게 들어온 경우 시작 이벤트를 놓쳤으므로 남은 시간 감시만 시작
+	if (CurrentMusicState == ETBMusicState::MatchPlaying)
+	{
+		StartMatchClock();
+	}
 }
 
 void UTBAudioSubsystem::Deinitialize()
@@ -61,12 +75,19 @@ void UTBAudioSubsystem::Deinitialize()
 	}
 
 	UnbindLevelManager();
+	UnbindAnnouncementEvents();
 
 	if (IsValid(CurrentMusic))
 	{
 		CurrentMusic->Stop();
 	}
 	CurrentMusic = nullptr;
+
+	if (IsValid(CurrentAmbience))
+	{
+		CurrentAmbience->Stop();
+	}
+	CurrentAmbience = nullptr;
 
 	Super::Deinitialize();
 }
@@ -83,6 +104,8 @@ void UTBAudioSubsystem::SetMusicState(ETBMusicState NewState)
 
 	const UTBAudioSettings* Settings = GetDefault<UTBAudioSettings>();
 	const float FadeSeconds = Settings->MusicFadeSeconds;
+
+	UpdateAmbience(NewState, FadeSeconds);
 
 	// 이전 곡은 페이드아웃 후 bAutoDestroy로 자동 정리
 	if (IsValid(CurrentMusic))
@@ -105,6 +128,36 @@ void UTBAudioSubsystem::SetMusicState(ETBMusicState NewState)
 	if (IsValid(CurrentMusic))
 	{
 		CurrentMusic->FadeIn(FadeSeconds);
+	}
+}
+
+void UTBAudioSubsystem::UpdateAmbience(ETBMusicState NewState, float FadeSeconds)
+{
+	const TSoftObjectPtr<USoundBase>* AmbienceEntry = GetDefault<UTBAudioSettings>()->AmbienceByState.Find(NewState);
+	USoundBase* Ambience = AmbienceEntry ? AmbienceEntry->LoadSynchronous() : nullptr;
+
+	// 대기→진행처럼 같은 환경음이 이어지면 끊지 않음
+	if (IsValid(CurrentAmbience) && CurrentAmbience->GetSound() == Ambience)
+	{
+		return;
+	}
+
+	if (IsValid(CurrentAmbience))
+	{
+		CurrentAmbience->FadeOut(FadeSeconds, 0.0f);
+	}
+	CurrentAmbience = nullptr;
+
+	if (!Ambience)
+	{
+		return;
+	}
+
+	CurrentAmbience = UGameplayStatics::CreateSound2D(this, Ambience, 1.0f, 1.0f, 0.0f, nullptr,
+		/*bPersistAcrossLevelTransition=*/false, /*bAutoDestroy=*/true);
+	if (IsValid(CurrentAmbience))
+	{
+		CurrentAmbience->FadeIn(FadeSeconds);
 	}
 }
 
@@ -200,11 +253,128 @@ void UTBAudioSubsystem::UnbindLevelManager()
 void UTBAudioSubsystem::HandleMatchStarted()
 {
 	SetMusicState(ETBMusicState::MatchPlaying);
+
+	if (Announcements)
+	{
+		PlayAnnouncement(Announcements->MatchStart);
+	}
+	StartMatchClock();
 }
 
 void UTBAudioSubsystem::HandleMatchEnded()
 {
 	SetMusicState(ETBMusicState::MatchEnded);
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(MatchClockTimer);
+	}
+	if (Announcements)
+	{
+		PlayAnnouncement(Announcements->TimeUp);
+	}
+}
+
+// 알림 ----------------------
+
+void UTBAudioSubsystem::PlayAnnouncement(const FTBAnnouncement& Announcement)
+{
+	// 스팅어와 아나운서 음성을 동시에 재생
+	for (USoundBase* Sound : Announcement.Sounds)
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
+	}
+}
+
+void UTBAudioSubsystem::StartMatchClock()
+{
+	UWorld* World = GetWorld();
+	if (!World || !Announcements)
+	{
+		return;
+	}
+	LastClockSeconds = INDEX_NONE;
+	World->GetTimerManager().SetTimer(MatchClockTimer, this, &ThisClass::TickMatchClock, 0.1f, true);
+}
+
+void UTBAudioSubsystem::TickMatchClock()
+{
+	const ATBLevelManager* LevelManager = BoundLevelManager.Get();
+	if (!LevelManager || !Announcements || LevelManager->IsMatchEnded())
+	{
+		return;
+	}
+
+	// 초가 바뀐 순간에만 판정, 첫 측정은 기준값만 기록 (중간 합류 시 잘못 울리는 것 방지)
+	const int32 Seconds = FMath::CeilToInt(LevelManager->GetMatchRemainingSeconds());
+	if (Seconds == LastClockSeconds)
+	{
+		return;
+	}
+	const bool bFirstSample = LastClockSeconds == INDEX_NONE;
+	LastClockSeconds = Seconds;
+	if (bFirstSample)
+	{
+		return;
+	}
+
+	if (Seconds == Announcements->WarningSeconds)
+	{
+		PlayAnnouncement(Announcements->TimeWarning);
+	}
+	if (Seconds > 0 && Seconds <= Announcements->CountdownSeconds)
+	{
+		PlayAnnouncement(Announcements->CountdownTick);
+	}
+}
+
+void UTBAudioSubsystem::BindAnnouncementEvents()
+{
+	SunStateHandle = ADayCycleController::OnSunStateChanged.AddUObject(this, &ThisClass::HandleSunStateChanged);
+
+	// 로비 맵에만 있는 엔딩 연출
+	if (ATBLobbyEndingDirector* Director = Cast<ATBLobbyEndingDirector>(
+		UGameplayStatics::GetActorOfClass(GetWorld(), ATBLobbyEndingDirector::StaticClass())))
+	{
+		EndingStartedHandle = Director->OnLocalPlaybackStarted.AddUObject(this, &ThisClass::HandleEndingStarted);
+		BoundEndingDirector = Director;
+	}
+}
+
+void UTBAudioSubsystem::UnbindAnnouncementEvents()
+{
+	ADayCycleController::OnSunStateChanged.Remove(SunStateHandle);
+	SunStateHandle.Reset();
+
+	if (ATBLobbyEndingDirector* Director = BoundEndingDirector.Get())
+	{
+		Director->OnLocalPlaybackStarted.Remove(EndingStartedHandle);
+	}
+	EndingStartedHandle.Reset();
+	BoundEndingDirector.Reset();
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(MatchClockTimer);
+	}
+}
+
+void UTBAudioSubsystem::HandleSunStateChanged(UWorld* World, bool bSunUp)
+{
+	// 전역 방송이라 PIE 다중 창 등 다른 월드의 방송은 무시
+	if (World != GetWorld() || !Announcements)
+	{
+		return;
+	}
+	PlayAnnouncement(bSunUp ? Announcements->Daybreak : Announcements->Nightfall);
+}
+
+void UTBAudioSubsystem::HandleEndingStarted()
+{
+	if (Announcements)
+	{
+		PlayAnnouncement(Announcements->Winner);
+	}
 }
 
 ETBMusicState UTBAudioSubsystem::ResolveInitialMusicState() const

@@ -1,5 +1,8 @@
 ﻿#include "Framework/TBLobbyStartCutscene.h"
 
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -26,6 +29,11 @@ ATBLobbyStartCutscene::ATBLobbyStartCutscene()
 	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+
+	// 레벨 인스턴스에서 바꿀 수 있는 기본값
+	static ConstructorHelpers::FObjectFinder<USoundBase> DefaultDoorSound(
+		TEXT("/Game/_Game/Audio/SFX/World/doorOpen_1.doorOpen_1"));
+	DoorOpenSound = DefaultDoorSound.Object;
 }
 
 float ATBLobbyStartCutscene::GetDuration() const
@@ -52,6 +60,7 @@ void ATBLobbyStartCutscene::PlayLocal(ACameraActor* Camera)
 
 	Elapsed = 0.0f;
 	bFadeStarted = false;
+	bDoorSoundPlayed = false;
 	bPlaying = true;
 	SetActorTickEnabled(true);
 }
@@ -156,6 +165,11 @@ void ATBLobbyStartCutscene::Tick(float DeltaSeconds)
 		0.0f);
 
 	// 2) 회전이 끝나면 문 열림
+	if (!bDoorSoundPlayed && Elapsed >= TurnEnd)
+	{
+		bDoorSoundPlayed = true;
+		UGameplayStatics::PlaySound2D(this, DoorOpenSound);
+	}
 	UpdateDoors(Progress(Elapsed, TurnEnd, DoorOpenTime));
 
 	// 3) 문이 열리는 중에 출발해 문 밖으로 전진

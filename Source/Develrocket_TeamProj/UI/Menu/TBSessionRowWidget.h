@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "TBSessionRowWidget.generated.h"
 
 class UButton;
@@ -9,7 +9,7 @@ class UTextBlock;
 struct FTBSessionInfo;
 
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBSessionRowWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBSessionRowWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 	

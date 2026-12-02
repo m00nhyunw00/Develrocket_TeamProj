@@ -1,6 +1,9 @@
 ﻿#include "Projectiles/TBProjectile.h"
 
 #include "AbilitySystemComponent.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystem/Abilities/TBGameplayAbility_Attack.h"
 #include "AbilitySystem/GameplayCues/TBImpactFunctionLibrary.h"
@@ -314,6 +317,20 @@ void ATBProjectile::ApplyVisualState()
     {
         SetActorScale3D(OriginalRootScale * FlightScale);
     }
+
+    // 비행 루프는 충전 미리보기가 아닐 때만 (미리보기에서 발사로 바뀌면 이때 시작)
+    if (GetNetMode() != NM_DedicatedServer)
+    {
+        if (bChargePreview && IsValid(FlightAudio))
+        {
+            FlightAudio->Stop();
+            FlightAudio = nullptr;
+        }
+        else if (!bChargePreview && FlightLoopSound && !IsValid(FlightAudio))
+        {
+            FlightAudio = UGameplayStatics::SpawnSoundAttached(FlightLoopSound, ProjectileMesh);
+        }
+    }
 }
 
 void ATBProjectile::OnRep_VisualState()
@@ -620,6 +637,20 @@ void ATBProjectile::EndPlay(const EEndPlayReason::Type EndPlayReason)
     }
 
     IgnoredSourceRoot.Reset();
+
+    // 사라지는 위치의 명중음, 맵 이동 등으로 정리될 때는 제외
+    if (EndPlayReason == EEndPlayReason::Destroyed && !bChargePreview && GetNetMode() != NM_DedicatedServer)
+    {
+        if (IsValid(FlightAudio))
+        {
+            FlightAudio->Stop();
+        }
+        if (ImpactSound)
+        {
+            UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, GetActorLocation());
+        }
+    }
+    FlightAudio = nullptr;
 
     if (HasAuthority())
     {

@@ -47,6 +47,7 @@ void ATBLoreNPC::InteractLocal_Implementation(AActor* InteractInstigator)
 	Dialogue->AddToViewport();
 
 	// 화자 = 나(NPC), 청자 = 상호작용한 Pawn
+	Dialogue->SetLineVoices(DialogueVoices);
 	Dialogue->StartDialogue(this, InteractInstigator, DialogueLines);
 
 	ActiveDialogue = Dialogue; 

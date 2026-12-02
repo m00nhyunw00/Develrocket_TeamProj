@@ -68,6 +68,11 @@ namespace TBGameplayTags
 	// 공격·피격·강화 연출 ----------------------
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_Spawn);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_Invulnerable);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_Stealth);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_BloodPulse);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_SunBurn);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_DamageTaken);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Monster_Boom);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Attack);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Attack_Weapon_BloodTrail);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Blood_World);

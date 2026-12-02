@@ -74,6 +74,7 @@ void UTBStealthComponent::UninitializeAbilitySystem()
 		if (bOwnsStealthTag)
 		{
 			ASC->RemoveLooseGameplayTag(TBGameplayTags::State_Stealthed, 1, EGameplayTagReplicationState::TagOnly);
+			ASC->RemoveGameplayCue(TBGameplayTags::GameplayCue_Player_Stealth);
 			if (AActor* ASCOwner = ASC->GetOwner()) ASCOwner->ForceNetUpdate();
 		}
 	}
@@ -140,6 +141,8 @@ void UTBStealthComponent::StartStealthInternal(const UTBGameplayAbility_Roll* Al
 	{
 		bOwnsStealthTag = true;
 		ASC->AddLooseGameplayTag(TBGameplayTags::State_Stealthed, 1, EGameplayTagReplicationState::TagOnly);
+		// 은신 시작·해제 소리는 GameplayCue(GC_Player_Stealth)가 담당, 복제는 GAS가 처리
+		ASC->AddGameplayCue(TBGameplayTags::GameplayCue_Player_Stealth);
 		if (AActor* ASCOwner = ASC->GetOwner()) ASCOwner->ForceNetUpdate();
 	}
 	const float Duration = FMath::IsFinite(StealthDuration) && StealthDuration > 0.0f ? StealthDuration : 2.0f;
@@ -158,6 +161,7 @@ void UTBStealthComponent::BreakStealth()
 		if (UAbilitySystemComponent* ASC = BoundASC.Get())
 		{
 			ASC->RemoveLooseGameplayTag(TBGameplayTags::State_Stealthed, 1, EGameplayTagReplicationState::TagOnly);
+			ASC->RemoveGameplayCue(TBGameplayTags::GameplayCue_Player_Stealth);
 			if (AActor* ASCOwner = ASC->GetOwner()) ASCOwner->ForceNetUpdate();
 		}
 	}

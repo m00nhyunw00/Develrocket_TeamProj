@@ -15,6 +15,7 @@ class ULevelSequence;
 class ULevelSequencePlayer;
 class UTBDialogueWidget;
 class UNiagaraSystem;
+class USoundBase;
 
 // 1등 플레이어가 할 동작
 UENUM(BlueprintType)
@@ -38,6 +39,10 @@ struct FTBEndingCue
 	// 자막. {Player} 는 1등 이름으로 바뀜. 비우면 자막 변경 없음
 	UPROPERTY(EditAnywhere, Category = "Ending", meta = (MultiLine = true))
 	FText Line;
+
+	// 자막과 함께 재생할 LoreNPC 음성 (다음 Cue 전에 끝나도록 Time 간격을 음성 길이 이상으로)
+	UPROPERTY(EditAnywhere, Category = "Ending")
+	TObjectPtr<USoundBase> Voice;
 
 	// LoreNPC가 재생할 몽타주 (흡혈, 입맛 다시기 등)
 	UPROPERTY(EditAnywhere, Category = "Ending")
@@ -96,6 +101,9 @@ class DEVELROCKET_TEAMPROJ_API ATBLobbyEndingDirector : public AActor
 	GENERATED_BODY()
 
 public:
+	// 이 화면에서 엔딩(1등 발표) 연출이 시작된 순간
+	FSimpleMulticastDelegate OnLocalPlaybackStarted;
+
 	ATBLobbyEndingDirector();
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -242,6 +250,26 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_EndingState)
 	FTBEndingState EndingState;
+
+	// 재생 소유 시퀀스 액터 (Replicate Playback) ----------------------
+	// [서버] 엔딩 시퀀스 액터를 하나 만들어 Replicate Playback으로 재생, 클라는 이 액터의 재생 위치를 따라감
+	// 바인딩(LoreNPC)과 원점(인스턴스 데이터)은 복제되지 않아 각 화면에서 따로 설정
+	UPROPERTY(Replicated)
+	TObjectPtr<ALevelSequenceActor> ReplicatedSequenceActor;
+
+	void CreateServerSequenceActor();
+	void ServerPlaySequence();
+	UFUNCTION()
+	void HandleServerSequenceFinished();
+	void DestroyServerSequenceActor();
+	void ConfigureSequenceActorLocally(ALevelSequenceActor& InSequenceActor) const;
+
+	FTimerHandle ServerPlayHandle;
+	FTimerHandle ServerCleanupHandle;
+	FTimerHandle LocalFinishHandle;
+
+	// 복제 액터를 끝내 받지 못해 이 화면에서 직접 만든 시퀀스로 재생 중인지 (예전 방식, 비상용)
+	bool bUsingLocalFallback = false;
 
 	// 서버 전용
 	int32 ExpectedPlayers = 0;

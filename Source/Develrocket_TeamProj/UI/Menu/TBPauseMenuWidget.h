@@ -1,8 +1,10 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "TBPauseMenuWidget.generated.h"
+
+class USoundBase;
 
 class UButton;
 class UWidget;
@@ -10,7 +12,7 @@ class UTBCharacterClassData;
 class UTBGuideWidget;
 
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBPauseMenuWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBPauseMenuWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 	
@@ -36,6 +38,13 @@ protected:
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UTBGuideWidget> GuideWidget;
 	
+	// 메뉴 열기·닫기 소리 (WBP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> OpenSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> CloseSound;
+
 private:
 	bool bCloseOnEscapeKeyUp = false;
 

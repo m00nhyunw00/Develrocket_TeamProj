@@ -75,6 +75,7 @@ void ADayCycleController::UpdateSunRotation()
 	if (TryGetSunRotation(Rotation))
 	{
 		LocalLight->SetActorRotation(Rotation);
+		UpdateSunState();
 	}
 }
 
@@ -88,6 +89,24 @@ bool ADayCycleController::TryGetSunRotation(FRotator& OutRotation) const
 	OutRotation = CycleState.InitialRotation;
 	OutRotation.Pitch += FMath::Fmod(Elapsed / CycleState.CycleSeconds, 1.0f) * 360.0f;
 	return true;
+}
+
+ADayCycleController::FTBSunStateChanged ADayCycleController::OnSunStateChanged;
+
+void ADayCycleController::UpdateSunState()
+{
+	if (GetNetMode() == NM_DedicatedServer || !IsValid(LocalLight))
+	{
+		return;
+	}
+
+	// DaySystemComponent의 노출 판정과 같은 기준 (빛이 위에서 내려오면 낮)
+	const bool bSunUp = -LocalLight->GetActorForwardVector().Z > 0.0;
+	if (bLastSunUp.IsSet() && bLastSunUp.GetValue() != bSunUp)
+	{
+		OnSunStateChanged.Broadcast(GetWorld(), bSunUp);
+	}
+	bLastSunUp = bSunUp;
 }
 
 void ADayCycleController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

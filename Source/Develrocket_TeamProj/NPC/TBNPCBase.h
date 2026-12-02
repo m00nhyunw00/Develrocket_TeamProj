@@ -10,6 +10,7 @@ class USkeletalMeshComponent;
 class UAnimMontage;
 class UNiagaraComponent;
 class UWidgetComponent;
+class USoundBase;
 
 UCLASS(Abstract)
 class DEVELROCKET_TEAMPROJ_API ATBNPCBase : public AActor, public ITBInteractInterface
@@ -55,6 +56,10 @@ protected:
 	// 상태 연출용 이펙트 (자동 재생 꺼짐, 에셋·소켓은 BP에서 지정, 비우면 연출 없음)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UNiagaraComponent> StateEffect;
+
+	// 상태 이펙트가 켜지는 순간 소리 (불붙음 등, BP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> StateEffectSound;
 
 	// 머리 위 이름표 (Screen 공간: 각자 화면에만, 거리와 상관없이 같은 크기로 머리 위를 따라다님)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

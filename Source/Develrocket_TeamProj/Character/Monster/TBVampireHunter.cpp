@@ -12,6 +12,10 @@ ATBVampireHunter::ATBVampireHunter(const FObjectInitializer& ObjectInitializer)
 {
 	MonsterBehavior = ETBMonsterBehavior::Hunter;
 	AIControllerClass = ATBHunterAIController::StaticClass();
+
+	// 총성·검격 소리가 애니메이션 노티파이에서 나므로, 화면 밖(뒤쪽)에 있어도 모든 화면에서 애니메이션 갱신
+	// (보스 한 마리라 비용이 작고, 소리로 위치를 파악하는 플레이를 위해 필요)
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	static const ConstructorHelpers::FClassFinder<UTBGameplayAbility_VampireHunter_Dodge> DefaultDodge(
 		TEXT("/Game/_Game/Blueprints/AbilitySystem/Monster/VampireHunter/GA_VH_Dodge"));
 	DodgeAbilityClass = DefaultDodge.Class;

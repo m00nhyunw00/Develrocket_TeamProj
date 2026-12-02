@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "Network/TBSessionSubsystem.h"
 #include "TimerManager.h"
 #include "TBSessionListWidget.generated.h"
@@ -15,7 +15,7 @@ class UTBSessionRowWidget;
 DECLARE_MULTICAST_DELEGATE(FOnTBSessionListBack);
 
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBSessionListWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBSessionListWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 	

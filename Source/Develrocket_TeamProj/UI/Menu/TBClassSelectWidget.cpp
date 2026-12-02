@@ -1,4 +1,6 @@
 #include "UI/Menu/TBClassSelectWidget.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "UI/TBInputMode.h"
 
 #include "Components/Button.h"
@@ -165,11 +167,13 @@ void UTBClassSelectWidget::HandleClassChangeResult(ETBClassChangeResult Result)
 {
 	if (Result == ETBClassChangeResult::Approved || Result == ETBClassChangeResult::NoChange)
 	{
+		UGameplayStatics::PlaySound2D(this, ApprovedSound);
 		CloseSelect();
 		return;
 	}
 
 	// 거절: 열린 채로 다시 고를 수 있게
+	UGameplayStatics::PlaySound2D(this, RejectedSound);
 	UE_LOG(LogTemp, Log, TEXT("[ClassSelect] 거절됨 (%d)"), static_cast<int32>(Result));
 	RefreshEntries();
 }

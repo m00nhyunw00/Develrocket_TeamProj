@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "TBClassSelectEntryWidget.generated.h"
 
 class UButton;
@@ -13,7 +13,7 @@ DECLARE_DELEGATE_OneParam(FOnTBClassEntryClicked, const UTBCharacterClassData*);
 
 // 직업 선택 팝업의 버튼 한 개 (자기 직업 데이터를 들고 있음)
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBClassSelectEntryWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBClassSelectEntryWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 

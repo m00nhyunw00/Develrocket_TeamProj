@@ -6,6 +6,7 @@
 #include "Net/UnrealNetwork.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
 ATBDemonBurstProjectile::ATBDemonBurstProjectile()
@@ -17,6 +18,14 @@ ATBDemonBurstProjectile::ATBDemonBurstProjectile()
 	ProjectileMesh->SetCanEverAffectNavigation(false);
 	ProjectileMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 	LifeSeconds = 4.f;
+
+	// BP 없이 클래스로 바로 생성되는 투사체라 사운드 기본값을 여기서 지정
+	static const ConstructorHelpers::FObjectFinder<USoundBase> FlightSoundAsset(
+		TEXT("/Game/_Game/Audio/SFX/Monster/gregorquendel-designed-fire-winds-swoosh-04-116788_Loop"));
+	static const ConstructorHelpers::FObjectFinder<USoundBase> ImpactSoundAsset(
+		TEXT("/Game/_Game/Audio/SFX/Monster/universfield-epic-cinematic-explosion-454857"));
+	FlightLoopSound = FlightSoundAsset.Object;
+	ImpactSound = ImpactSoundAsset.Object;
 	SetNetUpdateFrequency(45.f);
 	SetMinNetUpdateFrequency(20.f);
 
