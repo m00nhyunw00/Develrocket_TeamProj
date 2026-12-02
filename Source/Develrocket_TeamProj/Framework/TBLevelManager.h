@@ -16,6 +16,7 @@ class AGameModeBase;
 class APlayerController;
 class ATBPlayerState;
 class ATBPlayer;
+class ATBCharacterBase;
 class APlayerState;
 
 // 위젯이 구독할 로컬 알림 (일반 멀티캐스트)
@@ -224,6 +225,9 @@ private:
 	void RetryMatchSpawn();
 	void RetryPendingSpawns();
 	void TryRespawnPlayer(TWeakObjectPtr<APlayerController> Controller);
+
+	// [서버] 매치 시작·부활 순간 처리: 시간제 무적 + 스폰 연출(GameplayCue.Player.Spawn, 모든 클라에서 1회 재생)
+	void HandlePlayerSpawned(ATBCharacterBase& Character, float InvulnerabilityDuration);
 
 	struct FPlayerRespawnRequest
 	{

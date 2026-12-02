@@ -66,6 +66,7 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Duration);
 	
 	// 공격·피격·강화 연출 ----------------------
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_Spawn);   // 매치 시작·부활 순간 1회 연출
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Attack);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Attack_Weapon_BloodTrail);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Blood_World);

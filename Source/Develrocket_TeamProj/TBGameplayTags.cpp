@@ -52,6 +52,7 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Data_MoveSpeedBonus, "Data.MoveSpeedBonus");
 	UE_DEFINE_GAMEPLAY_TAG(Data_Duration, "Data.Duration");
 	
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_Spawn, "GameplayCue.Player.Spawn");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Attack, "GameplayCue.Attack");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Attack_Weapon_BloodTrail, "GameplayCue.Attack.Weapon.BloodTrail");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Blood_World, "GameplayCue.Impact.Blood.World");
