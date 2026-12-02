@@ -94,7 +94,7 @@ public:
 	UTBHunterCombatComponent* GetHunterCombatComponent() const { return HunterCombatComponent.Get(); }
 
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastPlayBoomEffect(UNiagaraSystem* Effect, FVector_NetQuantize Location);
+	void MulticastPlayBoomEffect(UNiagaraSystem* Effect, FVector_NetQuantize Location, float Scale);
 
 	// 근접 공격의 임시 고정 피해량 조회
 	virtual bool GetAttackDamage(const FGameplayTag& AttackId, float& OutDamage) const override;

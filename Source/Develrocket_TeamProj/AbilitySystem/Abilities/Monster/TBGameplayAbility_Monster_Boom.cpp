@@ -246,8 +246,10 @@ void UTBGameplayAbility_Monster_Boom::Detonate(ATBMonster& SourceMonster, const 
 	{
 		if (ExplosionEffect)
 		{
+			// 피해 반경과 이펙트 범위를 맞추기 위한 배율
+			const float EffectScale = ExplosionRadius / FMath::Max(ExplosionEffectBaseRadius, 1.f);
 			Monster->FlushNetDormancy();
-			Monster->MulticastPlayBoomEffect(ExplosionEffect, Origin);
+			Monster->MulticastPlayBoomEffect(ExplosionEffect, Origin, EffectScale);
 		}
 		if (IsActive()) EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 		if (IsValid(Monster) && !UTBSpawnManagerComponent::ReturnActorToPool(Monster))

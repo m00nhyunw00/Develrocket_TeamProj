@@ -57,6 +57,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Boom", meta = (ToolTip = "One-shot Niagara system played at the explosion location."))
 	TObjectPtr<UNiagaraSystem> ExplosionEffect;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Boom", meta = (ClampMin = "1.0", Units = "cm", ToolTip = "Radius the explosion effect covers at scale 1. Effect scale = ExplosionRadius / this value."))
+	float ExplosionEffectBaseRadius = 500.f;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Boom|Spawn", meta = (TitleProperty = "ActorClass", ToolTip = "Spawns the specified number of actors per class around the impact. An empty list uses Spawn Actor Classes."))
 	TArray<FTBMonsterBoomSpawnEntry> SpawnEntries;
 
