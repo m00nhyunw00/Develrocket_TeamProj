@@ -246,6 +246,26 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_EndingState)
 	FTBEndingState EndingState;
 
+	// 재생 소유 시퀀스 액터 (Replicate Playback) ----------------------
+	// [서버] 엔딩 시퀀스 액터를 하나 만들어 Replicate Playback으로 재생, 클라는 이 액터의 재생 위치를 따라감
+	// 바인딩(LoreNPC)과 원점(인스턴스 데이터)은 복제되지 않아 각 화면에서 따로 설정
+	UPROPERTY(Replicated)
+	TObjectPtr<ALevelSequenceActor> ReplicatedSequenceActor;
+
+	void CreateServerSequenceActor();
+	void ServerPlaySequence();
+	UFUNCTION()
+	void HandleServerSequenceFinished();
+	void DestroyServerSequenceActor();
+	void ConfigureSequenceActorLocally(ALevelSequenceActor& InSequenceActor) const;
+
+	FTimerHandle ServerPlayHandle;
+	FTimerHandle ServerCleanupHandle;
+	FTimerHandle LocalFinishHandle;
+
+	// 복제 액터를 끝내 받지 못해 이 화면에서 직접 만든 시퀀스로 재생 중인지 (예전 방식, 비상용)
+	bool bUsingLocalFallback = false;
+
 	// 서버 전용
 	int32 ExpectedPlayers = 0;
 	bool bForceStart = false;

@@ -72,6 +72,9 @@ public:
 	// 피격 목소리 (GC_Player_DamageTaken이 각 화면에서 호출), 쿨다운 중이거나 사망·미지정이면 nullptr
 	USoundBase* ConsumeHurtVoice();
 
+	// 이 캐릭터의 공격이 맞았을 때 피드백 소리(명중 지점 Impact 소리, 히트마커 소리)를 낼지
+	bool ShouldPlayHitFeedbackSounds() const { return bPlayHitFeedbackSounds; }
+
 	// 명중 피드백용: 몬스터·적 플레이어에게 피해가 들어갔을 때 때린 본인에게만 알림 (연출이므로 Unreliable)
 	UFUNCTION(Client, Unreliable)
 	void ClientNotifyHitConfirmed(bool bKilled, uint8 HitIndex);   // HitIndex: 근접 몇 번째 타 (0 = 구분 없음)
@@ -278,6 +281,10 @@ protected:
 	float HurtVoiceCooldown = 0.6f;
 
 	double LastHurtVoiceTime = -1.0;
+
+	// 끄면 이 캐릭터가 때렸을 때 명중 소리·히트마커 소리를 내지 않음 (이펙트·히트마커 표시는 유지)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	bool bPlayHitFeedbackSounds = true;
 
 	// 로컬 어빌리티 입력 전달 ----------------------
 
