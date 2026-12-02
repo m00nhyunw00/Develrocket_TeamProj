@@ -59,6 +59,9 @@ private:
 	
 	// Subsystem 방송을 받는 함수 -> 일반 델리게이트라 UFUCNTION 불필요
 	void HandleSessionsFound(const TArray<FTBSessionInfo>& Sessions, bool bWasSuccessful);
+
+	// Join 실패 → 상태 문구로 알림 (누른 줄은 비활성 그대로, 새로고침하면 목록이 다시 만들어짐)
+	void HandleJoinSessionFailed();
 	
 	UTBSessionSubsystem* GetSessionSubsystem() const;
 	

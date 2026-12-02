@@ -46,6 +46,7 @@ void UTBSessionListWidget::NativeConstruct()
 	{
 		// 일반(non-dynamic) 델리게이트 구독
 		Session->OnSessionsFound.AddUObject(this, &UTBSessionListWidget::HandleSessionsFound);
+		Session->OnTBJoinSessionFailed.AddUObject(this, &UTBSessionListWidget::HandleJoinSessionFailed);
 	}
 }
 
@@ -55,6 +56,7 @@ void UTBSessionListWidget::NativeDestruct()
 	{
 		// 이 객체가 걸어둔 구독을 전부 해제
 		Session->OnSessionsFound.RemoveAll(this);
+		Session->OnTBJoinSessionFailed.RemoveAll(this);
 	}
 	
 	Super::NativeDestruct();
@@ -110,6 +112,17 @@ void UTBSessionListWidget::HandleSessionsFound(const TArray<FTBSessionInfo>& Ses
 		Row->Setup(Info);                 // 텍스트 채우고 SearchIndex 저장
 		SessionScrollBox->AddChild(Row);  // 목록에 한 줄 추가
 	}
+}
+
+void UTBSessionListWidget::HandleJoinSessionFailed()
+{
+	if (!StatusText)
+	{
+		return;
+	}
+
+	StatusText->SetText(FText::FromString(TEXT("JOIN FAILED")));
+	StatusText->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
 UTBSessionSubsystem* UTBSessionListWidget::GetSessionSubsystem() const
