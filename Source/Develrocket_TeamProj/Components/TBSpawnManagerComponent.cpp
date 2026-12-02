@@ -3,6 +3,7 @@
 #include "Character/Monster/TBMonster.h"
 
 #include "Framework/TBLevelManager.h"
+#include "Framework/TBPlayerState.h"
 #include "Interface/TBPoolInterface.h"
 #include "Framework/TBSpawnPoolData.h"
 #include "Components/CapsuleComponent.h"
@@ -12,7 +13,10 @@
 #include "NavigationSystem.h"
 #include "NavigationData.h"
 #include "PCG/CityLayoutCoordinator.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogTBSpawnPool, Log, All);
 
@@ -52,6 +56,14 @@ namespace
 UTBSpawnManagerComponent::UTBSpawnManagerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	SetIsReplicatedByDefault(true);
+	static const ConstructorHelpers::FClassFinder<ATBMonster> HunterClass(
+		TEXT("/Game/_Game/Blueprints/Characters/Monster/VampireHunter/BP_Hunter"));
+	DayHunterClass = HunterClass.Class;
+	static const ConstructorHelpers::FObjectFinder<UNiagaraSystem> DefaultEffect(
+		TEXT("/Game/_Assets/_Original/Cursed_Magic/VFX_Niagara/NS_Cursed_Magic_Blink1.NS_Cursed_Magic_Blink1"));
+	DayHunterSpawnEffect = DefaultEffect.Object;
+	DayHunterDespawnEffect = DefaultEffect.Object;
 }
 
 void UTBSpawnManagerComponent::StartSpawning()
@@ -73,18 +85,57 @@ void UTBSpawnManagerComponent::UpdatePools()
 	if (!World) return;
 	bool bIsNight = false;
 	const bool bHasCityTime = City->TryGetBattlefieldNight(bIsNight);
+	int32 PlayerCount = 0;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* Controller = It->Get();
+		const ATBPlayerState* State = Controller ? Controller->GetPlayerState<ATBPlayerState>() : nullptr;
+		if (IsValid(State) && !State->IsInactive() && !State->IsOnlyASpectator()) ++PlayerCount;
+	}
+	if (bHasCityTime && PoolOwner->IsMatchStarted() && !PoolOwner->IsMatchEnded())
+	{
+		UpdateDayHunters(bIsNight, PlayerCount, World->GetTimeSeconds());
+	}
+	int32 ActivePoolHunters = 0;
+	for (const FTBSpawnPoolRuntime& Entry : PoolOwner->RuntimeSpawnPools)
+	{
+		const ATBMonster* Defaults = Entry.Config.ActorClass ? Cast<ATBMonster>(Entry.Config.ActorClass->GetDefaultObject()) : nullptr;
+		if (!Entry.Config.bSpawnOnInterval || !Defaults || Defaults->GetMonsterBehavior() != ETBMonsterBehavior::Hunter) continue;
+		for (const TObjectPtr<AActor>& Actor : Entry.ActiveActors) if (IsValid(Actor)) ++ActivePoolHunters;
+	}
+	const int32 NightHunterCount = PlayerCount / 2;
+	if (bHasCityTime && bIsNight && ActivePoolHunters > NightHunterCount)
+	{
+		for (FTBSpawnPoolRuntime& Entry : PoolOwner->RuntimeSpawnPools)
+		{
+			const ATBMonster* Defaults = Entry.Config.ActorClass ? Cast<ATBMonster>(Entry.Config.ActorClass->GetDefaultObject()) : nullptr;
+			if (!Entry.Config.bSpawnOnInterval || !Defaults || Defaults->GetMonsterBehavior() != ETBMonsterBehavior::Hunter) continue;
+			for (int32 Index = Entry.ActiveActors.Num() - 1; Index >= 0 && ActivePoolHunters > NightHunterCount; --Index)
+			{
+				AActor* Hunter = Entry.ActiveActors[Index];
+				if (IsValid(Hunter) && ReturnToPool(Hunter)) --ActivePoolHunters;
+			}
+		}
+	}
 	NextSpawnTimes.SetNum(PoolOwner->RuntimeSpawnPools.Num());
 	for (int32 Index = 0; Index < PoolOwner->RuntimeSpawnPools.Num(); ++Index)
 	{
 		FTBSpawnPoolRuntime& Entry = PoolOwner->RuntimeSpawnPools[Index];
-		const FTBSpawnPoolConfig& Config = Entry.Config;
+		FTBSpawnPoolConfig& Config = Entry.Config;
 		// 외부에서 파괴된 액터는 풀 목록에서 제거합니다.
 		Entry.ActiveActors.RemoveAll([](const TObjectPtr<AActor>& Actor) { return !IsValid(Actor); });
 		Entry.AvailableActors.RemoveAll([](const TObjectPtr<AActor>& Actor) { return !IsValid(Actor); });
-		if (!Config.bSpawnOnInterval || !Config.ActorClass || Config.PoolSize <= 0 || Config.MaxActiveCount <= 0) continue;
+		if (!Config.bSpawnOnInterval || !Config.ActorClass) continue;
 		const ATBMonster* MonsterDefaults = Cast<ATBMonster>(Config.ActorClass->GetDefaultObject());
-		if (MonsterDefaults && MonsterDefaults->GetMonsterBehavior() != ETBMonsterBehavior::Hunter
-			&& bHasCityTime && !bIsNight) continue;
+		const bool bPoolHunter = MonsterDefaults && MonsterDefaults->GetMonsterBehavior() == ETBMonsterBehavior::Hunter;
+		if (MonsterDefaults && bHasCityTime && !bIsNight) continue;
+		if (bPoolHunter && bHasCityTime)
+		{
+			Config.PoolSize = NightHunterCount;
+			Config.MaxActiveCount = NightHunterCount;
+			if (ActivePoolHunters >= NightHunterCount) continue;
+		}
+		if (Config.PoolSize <= 0 || Config.MaxActiveCount <= 0) continue;
 		if (!Config.ActorClass->ImplementsInterface(UTBPoolInterface::StaticClass()))
 		{
 			if (NextSpawnTimes[Index] <= World->GetTimeSeconds())
@@ -99,7 +150,90 @@ void UTBSpawnManagerComponent::UpdatePools()
 		NextSpawnTimes[Index] = World->GetTimeSeconds() + FMath::Max(0.1f, Config.SpawnInterval);
 		FTransform Transform;
 		if (!FindSpawnTransform(Config, Transform)) continue;
-		ActivateFromPool(Index, Transform);
+		if (ActivateFromPool(Index, Transform) && bPoolHunter) ++ActivePoolHunters;
+	}
+}
+
+void UTBSpawnManagerComponent::UpdateDayHunters(bool bIsNight, int32 PlayerCount, double Now)
+{
+	for (int32 Index = DayHunters.Num() - 1; Index >= 0; --Index)
+	{
+		ATBMonster* Hunter = DayHunters[Index].Get();
+		if (!IsValid(Hunter) || Hunter->IsDead())
+		{
+			if (IsValid(Hunter)) Hunter->SetLifeSpan(5.0f);
+			DayHunterDespawnTimes.Remove(DayHunters[Index]);
+			DayHunters.RemoveAtSwap(Index);
+		}
+	}
+
+	const int32 DesiredCount = bIsNight ? 0 : FMath::Max(0, PlayerCount);
+	for (int32 Index = 0; Index < DayHunters.Num(); ++Index)
+	{
+		const TWeakObjectPtr<ATBMonster> WeakHunter = DayHunters[Index];
+		ATBMonster* Hunter = WeakHunter.Get();
+		if (Index < DesiredCount)
+		{
+			DayHunterDespawnTimes.Remove(WeakHunter);
+		}
+		else if (!DayHunterDespawnTimes.Contains(WeakHunter))
+		{
+			MulticastDayHunterEffect(DayHunterDespawnEffect, Hunter->GetActorLocation(), Hunter);
+			DayHunterDespawnTimes.Add(WeakHunter, Now + FMath::Max(0.0f, DayHunterDespawnDelay));
+		}
+	}
+	for (auto It = DayHunterDespawnTimes.CreateIterator(); It; ++It)
+	{
+		if (Now >= It.Value())
+		{
+			if (ATBMonster* Hunter = It.Key().Get()) Hunter->Destroy();
+			It.RemoveCurrent();
+		}
+	}
+	if (bIsNight) PendingDayHunterSpawn.Reset();
+	if (DayHunters.Num() >= DesiredCount || !DayHunterClass)
+	{
+		PendingDayHunterSpawn.Reset();
+		return;
+	}
+	if (PendingDayHunterSpawn.IsSet())
+	{
+		if (Now < DayHunterSpawnTime) return;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
+		if (ATBMonster* Hunter = GetWorld()->SpawnActor<ATBMonster>(DayHunterClass, PendingDayHunterSpawn.GetValue(), Params))
+		{
+			DayHunters.Add(Hunter);
+		}
+		PendingDayHunterSpawn.Reset();
+		return;
+	}
+	if (Now < NextDayHunterAttemptTime) return;
+	NextDayHunterAttemptTime = Now + 1.0;
+	FTBSpawnPoolConfig Config;
+	Config.ActorClass = DayHunterClass;
+	FTransform SpawnTransform;
+	if (FindSpawnTransform(Config, SpawnTransform))
+	{
+		PendingDayHunterSpawn = SpawnTransform;
+		DayHunterSpawnTime = Now + FMath::Max(0.0f, DayHunterSpawnDelay);
+		const ATBMonster* Defaults = DayHunterClass.GetDefaultObject();
+		const float HalfHeight = Defaults->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		MulticastDayHunterEffect(DayHunterSpawnEffect, SpawnTransform.GetLocation() - FVector(0, 0, HalfHeight), nullptr);
+	}
+}
+
+void UTBSpawnManagerComponent::MulticastDayHunterEffect_Implementation(UNiagaraSystem* Effect, FVector Location, AActor* AttachActor)
+{
+	if (!Effect || GetNetMode() == NM_DedicatedServer) return;
+	if (IsValid(AttachActor) && AttachActor->GetRootComponent())
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAttached(Effect, AttachActor->GetRootComponent(), NAME_None,
+			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+	}
+	else
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Location);
 	}
 }
 

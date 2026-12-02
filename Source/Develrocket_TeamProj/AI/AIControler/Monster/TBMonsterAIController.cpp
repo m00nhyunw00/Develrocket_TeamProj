@@ -61,8 +61,10 @@ ETeamAttitude::Type ATBMonsterAIController::GetTeamAttitudeTowards(const AActor&
 bool ATBMonsterAIController::CanTargetActor(const AActor& Actor) const
 {
 	const ATBMonster* Monster = Cast<ATBMonster>(&Actor);
+	const ATBMonster* Self = Cast<ATBMonster>(GetPawn());
 	return Actor.IsA<ATBPlayer>() || Actor.IsA<ATBCitizen>()
-		|| (Monster && Monster != GetPawn() && Monster->GetMonsterBehavior() == ETBMonsterBehavior::Hunter);
+		|| (Monster && Monster != Self && Monster->GetMonsterBehavior() == ETBMonsterBehavior::Hunter
+			&& (!Self || Self->GetMonsterBehavior() != ETBMonsterBehavior::Hunter));
 }
 
 bool ATBMonsterAIController::RunBehaviorTree(UBehaviorTree* BTAsset)

@@ -5,7 +5,9 @@
 #include "TBSpawnManagerComponent.generated.h"
 
 class ATBLevelManager;
+class ATBMonster;
 class ACityLayoutCoordinator;
+class UNiagaraSystem;
 struct FTBSpawnPoolConfig;
 
 UCLASS(ClassGroup=(Spawn))
@@ -34,6 +36,31 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UPROPERTY(EditAnywhere, Category="Spawn|Day Hunter")
+	TSubclassOf<ATBMonster> DayHunterClass;
+
+	UPROPERTY(EditAnywhere, Category="Spawn|Day Hunter")
+	TObjectPtr<UNiagaraSystem> DayHunterSpawnEffect;
+
+	UPROPERTY(EditAnywhere, Category="Spawn|Day Hunter")
+	TObjectPtr<UNiagaraSystem> DayHunterDespawnEffect;
+
+	UPROPERTY(EditAnywhere, Category="Spawn|Day Hunter", meta=(ClampMin="0.0", Units="s"))
+	float DayHunterSpawnDelay = 1.0f;
+
+	UPROPERTY(EditAnywhere, Category="Spawn|Day Hunter", meta=(ClampMin="0.0", Units="s"))
+	float DayHunterDespawnDelay = 1.0f;
+
+	void UpdateDayHunters(bool bIsNight, int32 PlayerCount, double Now);
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastDayHunterEffect(UNiagaraSystem* Effect, FVector Location, AActor* AttachActor);
+
+	TArray<TWeakObjectPtr<ATBMonster>> DayHunters;
+	TMap<TWeakObjectPtr<ATBMonster>, double> DayHunterDespawnTimes;
+	TOptional<FTransform> PendingDayHunterSpawn;
+	double DayHunterSpawnTime = 0.0;
+	double NextDayHunterAttemptTime = 0.0;
+
 	AActor* ActivateFromPool(int32 PoolIndex, const FTransform& Transform, TOptional<float> SummonScale = {},
 		float SummonWalkSpeedMultiplier = 1.0f);
 

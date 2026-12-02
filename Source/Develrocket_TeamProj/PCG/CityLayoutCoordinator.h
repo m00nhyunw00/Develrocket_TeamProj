@@ -11,6 +11,7 @@ class ATBLevelManager;
 class UCityNavMeshComponent;
 class ULocalFogVolumeComponent;
 class UStaticMeshComponent;
+class UDecalComponent;
 
 USTRUCT(BlueprintType)
 // 도시 배치 재현에 필요한 시드와 세대 번호
@@ -67,6 +68,12 @@ public:
     UPROPERTY(EditInstanceOnly, Category="City|Fog", meta=(ClampMin="0", UIMax="2"))
     float RoadFogDensity = 0.65f;
 
+    UPROPERTY(EditInstanceOnly, Category="City|Blood", meta=(ClampMin="0", UIMax="600"))
+    int32 MaxFloorBloodDecals = 320;
+
+    UPROPERTY(EditInstanceOnly, Category="City|Blood", meta=(ClampMin="0", UIMax="400"))
+    int32 MaxWallBloodDecals = 180;
+
     UPROPERTY(ReplicatedUsing=OnRep_Layout, VisibleInstanceOnly, BlueprintReadOnly, Category="City")
     FReplicatedCityLayout Layout;
 
@@ -88,6 +95,7 @@ protected:
 private:
     UPROPERTY(Transient) TObjectPtr<UPCGComponent> CityPCG;
     UPROPERTY(Transient) TArray<TObjectPtr<ULocalFogVolumeComponent>> CityFogVolumes;
+    UPROPERTY(Transient) TArray<TObjectPtr<UDecalComponent>> CityBloodDecals;
     UPROPERTY(ReplicatedUsing=OnRep_DestroyedProps) FDestroyedCityProps DestroyedProps;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> ChargePropComponents;
     int32 AppliedDestroyedPropCount = 0;
@@ -108,6 +116,8 @@ private:
     void SpawnBattlefieldCapturePoints(const ATBLevelManager& Level);
     void ClearBattlefieldCapturePoints();
     void BuildBoundaryFog();
+    void BuildCityBlood();
+    void ClearCityBlood();
     void ClearCityFog();
     void CacheChargePropComponents();
     bool BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FTransform& Transform, const FVector& Direction);
