@@ -5,6 +5,9 @@
 #include "TBPauseMenuWidget.generated.h"
 
 class UButton;
+class UWidget;
+class UTBCharacterClassData;
+class UTBGuideWidget;
 
 UCLASS()
 class DEVELROCKET_TEAMPROJ_API UTBPauseMenuWidget : public UUserWidget
@@ -27,6 +30,12 @@ protected:
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UButton> QuitButton;
 	
+	UPROPERTY(meta=(BindWidget))
+	TObjectPtr<UWidget> MenuPanel;
+	
+	UPROPERTY(meta=(BindWidget))
+	TObjectPtr<UTBGuideWidget> GuideWidget;
+	
 private:
 	bool bCloseOnEscapeKeyUp = false;
 
@@ -36,4 +45,11 @@ private:
 	void OnGuideButtonClicked();
 	UFUNCTION()
 	void OnQuitButtonClicked();
+	
+	void ShowMenuPanel();
+	void ShowGuide(const UTBCharacterClassData* ClassData);
+	bool IsGuideOpen() const;
+	
+	// GuideWidget의 뒤로가기 요청
+	void HandleGuideBackRequested();
 };
