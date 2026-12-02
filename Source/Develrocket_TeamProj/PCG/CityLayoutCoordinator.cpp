@@ -4,6 +4,7 @@
 #include "Framework/TBCapturePoint.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 #include "PCGComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -25,6 +26,21 @@ ACityLayoutCoordinator::ACityLayoutCoordinator()
     CityNavMesh = CreateDefaultSubobject<UCityNavMeshComponent>(TEXT("CityNavMesh"));
     static const ConstructorHelpers::FClassFinder<AActor> PointClass(BattlefieldCapturePointPath);
     BattlefieldCapturePointClass = PointClass.Class.Get();
+    static const ConstructorHelpers::FObjectFinder<UMaterialInterface> BloodMaterial(
+        TEXT("/Game/_Game/Effects/City/M_CityBloodDecal.M_CityBloodDecal"));
+    CityBloodMaterial = BloodMaterial.Object;
+    const auto AddBloodSources = [](TArray<TSoftObjectPtr<UMaterialInterface>>& Sources,
+        const TCHAR* Folder, const TCHAR* Prefix, int32 Count)
+    {
+        for (int32 Index = 1; Index <= Count; ++Index)
+        {
+            const FString Name = FString::Printf(TEXT("%s_%02d"), Prefix, Index);
+            Sources.Emplace(FSoftObjectPath(FString::Printf(TEXT("%s/%s.%s"), Folder, *Name, *Name)));
+        }
+    };
+    AddBloodSources(FloorBloodSources, TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals"), TEXT("MI_BloodDecal"), 11);
+    AddBloodSources(FloorBloodSources, TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals/Puddles"), TEXT("MI_BloodPuddle"), 4);
+    AddBloodSources(WallBloodSources, TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals/Splatter"), TEXT("MI_BloodSplatterDecal"), 6);
 }
 
 void ACityLayoutCoordinator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

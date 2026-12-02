@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "Framework/TBLevelManager.h"
 #include "GameFramework/Pawn.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCityBlood, Log, All);
@@ -13,14 +14,29 @@ namespace
 {
     const FName BuildingTag(TEXT("PCG_BlockPackedBuilding"));
 
-    TArray<UMaterialInterface*> LoadBloodMaterials(const TCHAR* Folder, const TCHAR* Prefix, int32 Count)
+    TArray<UMaterialInterface*> LoadBloodMaterials(const TArray<TSoftObjectPtr<UMaterialInterface>>& Sources)
     {
         TArray<UMaterialInterface*> Materials;
-        for (int32 Index = 1; Index <= Count; ++Index)
+        for (const TSoftObjectPtr<UMaterialInterface>& Source : Sources)
         {
-            const FString Name = FString::Printf(TEXT("%s_%02d"), Prefix, Index);
-            const FString Path = FString::Printf(TEXT("%s/%s.%s"), Folder, *Name, *Name);
-            if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, *Path)) Materials.Add(Material);
+            if (UMaterialInterface* Material = Source.LoadSynchronous()) Materials.Add(Material);
+        }
+        return Materials;
+    }
+
+    TArray<UMaterialInterface*> CreateBloodMaterials(UObject* Owner, UMaterialInterface* Base,
+        const TArray<UMaterialInterface*>& Sources)
+    {
+        TArray<UMaterialInterface*> Materials;
+        if (!Base) return Materials;
+        for (UMaterialInterface* Source : Sources)
+        {
+            UTexture* Mask = nullptr;
+            if (!Source || !Source->GetTextureParameterValue(FMaterialParameterInfo(TEXT("MainTex")), Mask) || !Mask) continue;
+            UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Base, Owner);
+            if (!Instance) continue;
+            Instance->SetTextureParameterValue(TEXT("BloodMask"), Mask);
+            Materials.Add(Instance);
         }
         return Materials;
     }
@@ -45,12 +61,12 @@ void ACityLayoutCoordinator::BuildCityBlood()
     const int32 WallLimit = FMath::Clamp(MaxWallBloodDecals, 0, 1000);
     if (FloorLimit == 0 && WallLimit == 0) return;
 
-    TArray<UMaterialInterface*> FloorMaterials = LoadBloodMaterials(
-        TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals"), TEXT("MI_BloodDecal"), 11);
-    FloorMaterials.Append(LoadBloodMaterials(
-        TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals/Puddles"), TEXT("MI_BloodPuddle"), 4));
-    const TArray<UMaterialInterface*> WallMaterials = LoadBloodMaterials(
-        TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals/Splatter"), TEXT("MI_BloodSplatterDecal"), 6);
+    const TArray<UMaterialInterface*> FloorMaterials = CreateBloodMaterials(this, CityBloodMaterial, LoadBloodMaterials(FloorBloodSources));
+    const TArray<UMaterialInterface*> WallMaterials = CreateBloodMaterials(this, CityBloodMaterial, LoadBloodMaterials(WallBloodSources));
+    if (FloorMaterials.IsEmpty() || WallMaterials.IsEmpty())
+    {
+        UE_LOG(LogCityBlood, Warning, TEXT("Could not prepare blood decal materials (floor=%d wall=%d)."), FloorMaterials.Num(), WallMaterials.Num());
+    }
 
     TActorIterator<ATBLevelManager> Manager(World);
     AActor* Floor = nullptr;

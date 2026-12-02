@@ -12,6 +12,7 @@ class UCityNavMeshComponent;
 class ULocalFogVolumeComponent;
 class UStaticMeshComponent;
 class UDecalComponent;
+class UMaterialInterface;
 
 USTRUCT(BlueprintType)
 // 도시 배치 재현에 필요한 시드와 세대 번호
@@ -96,6 +97,9 @@ private:
     UPROPERTY(Transient) TObjectPtr<UPCGComponent> CityPCG;
     UPROPERTY(Transient) TArray<TObjectPtr<ULocalFogVolumeComponent>> CityFogVolumes;
     UPROPERTY(Transient) TArray<TObjectPtr<UDecalComponent>> CityBloodDecals;
+    UPROPERTY() TObjectPtr<UMaterialInterface> CityBloodMaterial;
+    UPROPERTY() TArray<TSoftObjectPtr<UMaterialInterface>> FloorBloodSources;
+    UPROPERTY() TArray<TSoftObjectPtr<UMaterialInterface>> WallBloodSources;
     UPROPERTY(ReplicatedUsing=OnRep_DestroyedProps) FDestroyedCityProps DestroyedProps;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> ChargePropComponents;
     int32 AppliedDestroyedPropCount = 0;
