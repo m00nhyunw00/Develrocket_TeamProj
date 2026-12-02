@@ -10,7 +10,7 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stunned);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_MovementBlocked);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable);
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable_Timed);   // 시간제 무적(매치 시작·부활). 부모 태그 검사에도 걸림
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable_Timed);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Bleeding);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Combat);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Draining);
@@ -21,7 +21,7 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stealthed);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprinting);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Empowered);
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Lobby);       // 로비 규칙 적용 중 (혈액 비용 면제 등)
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Lobby);
 	
 	// 쿨다운 ----------------------
 	
@@ -66,7 +66,8 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Duration);
 	
 	// 공격·피격·강화 연출 ----------------------
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_Spawn);   // 매치 시작·부활 순간 1회 연출
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_Spawn);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Player_Invulnerable);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Attack);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Attack_Weapon_BloodTrail);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Impact_Blood_World);
