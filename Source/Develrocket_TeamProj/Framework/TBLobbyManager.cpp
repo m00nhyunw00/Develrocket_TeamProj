@@ -9,6 +9,7 @@
 #include "Data/TBCharacterClassData.h"
 #include "Engine/GameInstance.h"
 #include "Framework/TBClassSelectionSubsystem.h"
+#include "Framework/TBLobbyStartCutscene.h"
 #include "Framework/TBStartBoomCameraShake.h"
 #include "Animation/AnimMontage.h"
 #include "Camera/CameraActor.h"
@@ -227,7 +228,11 @@ void ATBLobbyManager::StartGame()
 	// 시작 컷신을 모두에게 재생하고, 끝나는 시점(쾅 → 검은 화면)에 이동
 	Multicast_PlayStartCutscene();
 
-	const float TravelDelay = GetBoomTime() + FadeOutDelay + FadeOutTime + 0.1f;
+	// 쾅 이후: 문 연출이 있으면 그 길이, 없으면 짧은 페이드
+	const float AfterBoomTime = (ExitCutscene && StartCutsceneCamera)
+		? ExitCutscene->GetDuration()
+		: FadeOutDelay + FadeOutTime;
+	const float TravelDelay = GetBoomTime() + AfterBoomTime + 0.1f;
 	UE_LOG(LogTemp, Log, TEXT("[TBLobby] 시작 컷신 재생, %.2f초 뒤 이동"), TravelDelay);
 	GetWorldTimerManager().SetTimer(StartCutsceneTravelTimer, this, &ThisClass::TravelToBattlefield, TravelDelay, false);
 }
@@ -275,9 +280,12 @@ void ATBLobbyManager::Multicast_PlayStartCutscene_Implementation()
 		}
 	}
 
-	// 2) 준비 NPC + 시작 NPC가 같은 몽타주 재생 (LoreNPC 등 다른 NPC는 제외)
+	// 2) 모든 NPC 이름표 숨김 (맵 이동으로 끝나므로 다시 켜지 않음)
+	//    준비 NPC + 시작 NPC는 같은 몽타주 재생 (LoreNPC 등 다른 NPC는 제외)
 	for (TActorIterator<ATBNPCBase> It(GetWorld()); It; ++It)
 	{
+		It->SetNameplateVisible(false);
+
 		if (It->IsA<ATBReadyNPC>() || It->IsA<ATBStartGameNPC>())
 		{
 			It->PlayCinematicMontage(StartCutsceneMontage);
@@ -316,6 +324,13 @@ void ATBLobbyManager::PlayLocalBoom()
 	if (BoomSound)
 	{
 		UGameplayStatics::PlaySound2D(this, BoomSound);
+	}
+
+	// 쾅 이후 연출: 문 쪽으로 돌아서 나감 (끝에 검은 화면까지 담당)
+	if (ExitCutscene && StartCutsceneCamera)
+	{
+		ExitCutscene->PlayLocal(StartCutsceneCamera);
+		return;
 	}
 
 	GetWorldTimerManager().SetTimer(StartCutsceneFadeTimer, this, &ThisClass::PlayLocalFadeOut,

@@ -9,6 +9,11 @@
 ATBReadyNPC::ATBReadyNPC()
 {
 	InteractPrompt = FText::FromString(TEXT("준비 / 준비 취소"));
+
+	// 이름표 기본값 (레벨 인스턴스·BP에서 바꿀 수 있음)
+	NameplateRole = FText::FromString(TEXT("<게임 준비/취소>"));
+	NameplateName = FText::FromString(TEXT("로그"));
+	NameplateTitle = FText::FromString(TEXT("레이디 오필리아의 하수인"));
 }
 
 void ATBReadyNPC::BeginPlay()

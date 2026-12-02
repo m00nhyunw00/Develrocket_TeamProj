@@ -7,6 +7,7 @@
 
 class AGameModeBase;
 class ACameraActor;
+class ATBLobbyStartCutscene;
 class AController;
 class UAnimMontage;
 class UCameraShakeBase;
@@ -85,11 +86,16 @@ protected:
 	float ClassChangeCooldown = 0.5f;
 
 	// 시작 컷신 ----------------------
-	// 흐름: 시작 → 카메라 전환 + 두 NPC(준비/시작) 몽타주 → 쾅(흔들림·섬광·소리) → 검은 화면 → 전장 이동
+	// 흐름: 시작 → 카메라 전환 + 두 NPC(준비/시작) 몽타주 → 쾅(흔들림·섬광·소리)
+	//       → (ExitCutscene) 카메라 180도 회전 → 문 열림 → 문 밖으로 전진 → 검은 화면 → 전장 이동
 
 	// 컷신 카메라 (비우면 각자 현재 시점 유지)
 	UPROPERTY(EditInstanceOnly, Category = "Lobby|StartCutscene")
 	TObjectPtr<ACameraActor> StartCutsceneCamera;
+
+	// 쾅 이후 연출 (비우면 쾅 뒤 바로 검은 화면)
+	UPROPERTY(EditInstanceOnly, Category = "Lobby|StartCutscene")
+	TObjectPtr<ATBLobbyStartCutscene> ExitCutscene;
 
 	UPROPERTY(EditInstanceOnly, Category = "Lobby|StartCutscene", meta = (ClampMin = "0.0", Units = "s"))
 	float CameraBlendTime = 0.6f;

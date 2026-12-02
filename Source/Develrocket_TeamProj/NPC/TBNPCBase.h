@@ -9,6 +9,7 @@ class UCapsuleComponent;
 class USkeletalMeshComponent;
 class UAnimMontage;
 class UNiagaraComponent;
+class UWidgetComponent;
 
 UCLASS(Abstract)
 class DEVELROCKET_TEAMPROJ_API ATBNPCBase : public AActor, public ITBInteractInterface
@@ -35,7 +36,12 @@ public:
 	// [로컬] 상태 이펙트(불타오름) 켜기/끄기. 이미 같은 상태면 무시 (재시작 방지)
 	void SetStateEffectActive(bool bActive);
 
+	// [로컬] 이름표 보이기/숨기기 (이름이 비어 있으면 항상 숨김)
+	void SetNameplateVisible(bool bVisible);
+
 protected:
+	virtual void BeginPlay() override;
+
 	// 컴포넌트 ----------------------
 
 	// 탐지·충돌 전담 (루트)
@@ -49,6 +55,29 @@ protected:
 	// 상태 연출용 이펙트 (자동 재생 꺼짐, 에셋·소켓은 BP에서 지정, 비우면 연출 없음)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UNiagaraComponent> StateEffect;
+
+	// 머리 위 이름표 (Screen 공간: 각자 화면에만, 거리와 상관없이 같은 크기로 머리 위를 따라다님)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UWidgetComponent> Nameplate;
+
+	// 이름표 ----------------------
+	// 이름이 비어 있으면 이름표를 숨김. 역할·칭호는 비우면 그 줄만 접힘
+
+	// 1줄: 역할 (예: <게임 시작>)
+	UPROPERTY(EditAnywhere, Category = "Nameplate")
+	FText NameplateRole;
+
+	// 2줄: 이름 (예: 세바)
+	UPROPERTY(EditAnywhere, Category = "Nameplate")
+	FText NameplateName;
+
+	// 3줄: 칭호 (예: 레이디 오필리아의 하수인)
+	UPROPERTY(EditAnywhere, Category = "Nameplate")
+	FText NameplateTitle;
+
+	// 메시 꼭대기에서 이름표 아래끝까지의 높이
+	UPROPERTY(EditAnywhere, Category = "Nameplate", meta = (Units = "cm"))
+	float NameplateHeadOffset = 25.0f;
 
 	// 상호작용 데이터 ----------------------
 

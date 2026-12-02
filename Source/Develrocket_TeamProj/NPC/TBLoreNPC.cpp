@@ -7,6 +7,11 @@
 ATBLoreNPC::ATBLoreNPC()
 {
 	InteractPrompt = FText::FromString(TEXT("대화하기"));
+
+	// 이름표 기본값 (레벨 인스턴스·BP에서 바꿀 수 있음)
+	NameplateRole = FText::FromString(TEXT("<게임마스터>"));
+	NameplateName = FText::FromString(TEXT("레이디 오필리아"));
+	NameplateTitle = FText::FromString(TEXT("???"));
 }
 
 void ATBLoreNPC::InteractLocal_Implementation(AActor* InteractInstigator)

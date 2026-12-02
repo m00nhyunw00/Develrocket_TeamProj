@@ -9,6 +9,11 @@ ATBStartGameNPC::ATBStartGameNPC()
 {
 	InteractPrompt = FText::FromString(TEXT("게임 시작"));
 
+	// 이름표 기본값 (레벨 인스턴스·BP에서 바꿀 수 있음)
+	NameplateRole = FText::FromString(TEXT("<게임 시작>"));
+	NameplateName = FText::FromString(TEXT("세바"));
+	NameplateTitle = FText::FromString(TEXT("레이디 오필리아의 하수인"));
+
 	// 반응 몽타주를 Multicast로 모든 클라에 보내려면 복제 액터여야 함
 	bReplicates = true;
 }
