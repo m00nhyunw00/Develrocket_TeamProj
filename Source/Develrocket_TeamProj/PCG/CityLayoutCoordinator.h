@@ -87,6 +87,9 @@ public:
     bool BreakChargePropsAlongPath(const FVector& Start, const FVector& End, const FVector& CapsuleExtent,
         const FVector& ChargeForward);
     bool TryGetBattlefieldNight(bool& bOutIsNight);
+    bool TryGetBattlefieldHour(double& OutHour);
+    static constexpr double DawnHour = 6.0;
+    static constexpr double DuskHour = 20.0;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:

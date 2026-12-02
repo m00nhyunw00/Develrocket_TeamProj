@@ -53,6 +53,14 @@ void ACityLayoutCoordinator::UpdateBattlefieldCapturePoints()
 
 bool ACityLayoutCoordinator::TryGetBattlefieldNight(bool& bOutIsNight)
 {
+    double Hour;
+    if (!TryGetBattlefieldHour(Hour)) return false;
+    bOutIsNight = Hour >= DuskHour || Hour <= DawnHour;
+    return true;
+}
+
+bool ACityLayoutCoordinator::TryGetBattlefieldHour(double& OutHour)
+{
     if (!BattlefieldSky.IsValid())
     {
         static const FSoftClassPath SkyClassPath(
@@ -69,7 +77,7 @@ bool ACityLayoutCoordinator::TryGetBattlefieldNight(bool& bOutIsNight)
     if (!Time || !Time->IsFloatingPoint()) return false;
     const double Hour = Time->GetFloatingPointPropertyValue(Time->ContainerPtrToValuePtr<void>(Sky));
     if (!FMath::IsFinite(Hour)) return false;
-    bOutIsNight = Hour >= 20.0 || Hour <= 6.0;
+    OutHour = Hour;
     return true;
 }
 

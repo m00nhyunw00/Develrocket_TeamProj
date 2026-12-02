@@ -6,6 +6,9 @@
 
 class UTextBlock;
 class UFont;
+class UCanvasPanel;
+class UImage;
+class UTexture2D;
 class ATBLevelManager;
 
 /**
@@ -61,7 +64,17 @@ protected:
 
 private:
 	void BuildDefaultLayout();
+	void BuildDayNightDial(UCanvasPanel* Root);
 	ATBLevelManager* ResolveLevelManager();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> DayNightDialTexture;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> DayNightFrameTexture;
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanel> DayNightClip;
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> DayNightDial;
 
 	TWeakObjectPtr<ATBLevelManager> CachedLevelManager;
 	float NextLevelManagerSearchTime = 0.0f;

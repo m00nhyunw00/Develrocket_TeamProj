@@ -7,6 +7,7 @@
 #include "DaySystemComponent.generated.h"
 
 class ADirectionalLight;
+class ACityLayoutCoordinator;
 class ATBPlayer;
 class UDirectionalLightComponent;
 class UGameplayEffect;
@@ -32,6 +33,7 @@ class DEVELROCKET_TEAMPROJ_API ADayCycleController : public AActor
 public:
 	ADayCycleController();
 	void InitializeCycle(ADirectionalLight* Light, float CycleSeconds);
+	bool TryGetSunRotation(FRotator& OutRotation) const;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -50,6 +52,7 @@ class DEVELROCKET_TEAMPROJ_API UDaySystemComponent : public UActorComponent
 
 public:
 	UDaySystemComponent();
+	bool TryGetDayNightDialAngle(float& OutAngle);
 
 	// 서버에서 태양 액터를 지정하며, 소유 액터 자신은 충돌 검사에서 제외
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Day System")
@@ -103,6 +106,9 @@ protected:
 
 private:
 	void TraceSunlight();
+	TWeakObjectPtr<ACityLayoutCoordinator> DialCity;
+	TWeakObjectPtr<ADayCycleController> DialCycleController;
+	double NextDialSourceSearchTime = 0.0;
 	void EnsureDayCycleController();
 	UDirectionalLightComponent* ResolveSunLight(double Now);
 	bool TracePlayer(const ATBPlayer& Player, const UDirectionalLightComponent& Sun, const FVector& Start, const FVector& Ray);
