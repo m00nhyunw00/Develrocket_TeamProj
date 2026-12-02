@@ -25,6 +25,7 @@ protected:
 	virtual void SetPlayerDefaults(APawn* PlayerPawn) override;
 
 	// true면 이 GameMode의 플레이어에게 로비(State.Lobby) 태그를 부여 → 피격 무시 + 혈액 비용 면제
+	// 또한 보관된 직업을 복원하지 않음 (로비는 매번 새로 선택)
 	// 로비 BP(BP_LobbyGameMode)에서만 켬
 	UPROPERTY(EditDefaultsOnly, Category = "Rules")
 	bool bApplyLobbyRules = false;

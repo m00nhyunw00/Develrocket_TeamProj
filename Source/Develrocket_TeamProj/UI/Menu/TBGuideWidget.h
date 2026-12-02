@@ -5,6 +5,7 @@
 #include "TBGuideWidget.generated.h"
 
 class UButton;
+class UImage;
 class UPanelWidget;
 class UTextBlock;
 class UTBCharacterClassData;
@@ -37,6 +38,10 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> SummaryText;
+
+	// 직업 그림 (DA의 Portrait). 없어도 동작
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UImage> PortraitImage;
 
 	// ScrollBox든 VerticalBox든 디자인에서 고를 수 있게 패널 공통 타입
 	UPROPERTY(meta = (BindWidget))

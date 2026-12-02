@@ -1,6 +1,7 @@
 ﻿#include "UI/Menu/TBGuideWidget.h"
 
 #include "Components/Button.h"
+#include "Components/Image.h"
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
 #include "Data/TBCharacterClassData.h"
@@ -27,6 +28,12 @@ void UTBGuideWidget::Setup(const UTBCharacterClassData* ClassData)
 
 	ClassNameText->SetText(ClassData->DisplayName);
 	SummaryText->SetText(ClassData->GuideSummary);
+
+	// 크기는 WBP에서 정한 값 유지 (bMatchSize 기본 false)
+	if (PortraitImage)
+	{
+		PortraitImage->SetBrushFromTexture(ClassData->Portrait);
+	}
 
 	if (!EntryWidgetClass)
 	{
