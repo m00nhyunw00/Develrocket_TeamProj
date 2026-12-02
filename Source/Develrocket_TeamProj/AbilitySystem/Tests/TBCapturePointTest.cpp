@@ -68,6 +68,10 @@ bool FTBCapturePointTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Point mesh and lightning visual exist"), Mesh && Bolt && Mesh != Bolt && Bolt->GetStaticMesh() && Bolt->GetMaterial(0))) return false;
 
 	Point->DispatchBeginPlay();
+	TestFalse(TEXT("Player outside capture radius is not protected"), Point->IsPlayerInRange(*First));
+	First->SetActorLocation(FVector(900.0, 0.0, 0.0));
+	TestTrue(TEXT("Player inside capture radius is protected"), Point->IsPlayerInRange(*First));
+	First->SetActorLocation(Outside);
 	const FVector BaseScale = Mesh->GetRelativeScale3D();
 	const auto Advance = [&](int32 Steps = 1)
 	{
