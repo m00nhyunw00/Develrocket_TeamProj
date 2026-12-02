@@ -9,6 +9,11 @@ ATBStartGameNPC::ATBStartGameNPC()
 {
 	InteractPrompt = FText::FromString(TEXT("게임 시작"));
 
+	// 이름표 기본값 (레벨 인스턴스·BP에서 바꿀 수 있음)
+	NameplateRole = FText::FromString(TEXT("<게임 시작>"));
+	NameplateName = FText::FromString(TEXT("세바"));
+	NameplateTitle = FText::FromString(TEXT("레이디 오필리아의 하수인"));
+
 	// 반응 몽타주를 Multicast로 모든 클라에 보내려면 복제 액터여야 함
 	bReplicates = true;
 }
@@ -22,6 +27,29 @@ void ATBStartGameNPC::BeginPlay()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[StartGameNPC] LobbyManager not found"));
 	}
+	else
+	{
+		CachedLobbyManager->OnLobbyChangedEvent.AddUObject(this, &ThisClass::HandleLobbyChanged);
+	}
+
+	// 구독 전에 이미 전원 준비였을 수 있으니 시작 시 한 번 맞춤
+	HandleLobbyChanged();
+}
+
+void ATBStartGameNPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (ATBLobbyManager* Manager = CachedLobbyManager.Get())
+	{
+		Manager->OnLobbyChangedEvent.RemoveAll(this);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void ATBStartGameNPC::HandleLobbyChanged()
+{
+	const ATBLobbyManager* Manager = CachedLobbyManager.Get();
+	SetStateEffectActive(Manager && Manager->CanStartGame());
 }
 
 bool ATBStartGameNPC::CanInteract_Implementation(AActor* InteractInstigator) const
