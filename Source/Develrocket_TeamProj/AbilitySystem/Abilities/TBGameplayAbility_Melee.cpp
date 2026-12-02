@@ -7,6 +7,7 @@
 #include "Character/TBCharacterBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TBMeleeTraceComponent.h"
+#include "Interface/TBHitInterface.h"
 #include "TBGameplayTags.h"
 
 UTBGameplayAbility_Melee::UTBGameplayAbility_Melee()
@@ -116,14 +117,25 @@ void UTBGameplayAbility_Melee::ActivateAbility(
 void UTBGameplayAbility_Melee::HandleMeleeHit(const FTBMeleeHitData& Impact)
 {
     const FHitResult& HitResult = Impact.HitResult;
+    ATBCharacterBase* Attacker = Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
+    AActor* HitActor = HitResult.GetActor();
+
+    // 배경 검흔은 피해 대상·피해량 검사와 분리하고 기존 타격 구간의 중복 제한 사용
+    if (IsValid(HitActor) && !HitActor->Implements<UTBHitInterface>())
+    {
+        if (bUseSlashImpact && IsActive() && IsValid(Attacker)
+            && GetAbilitySystemComponentFromActorInfo() == Attacker->GetAbilitySystemComponent())
+        {
+            TBImpact::ExecuteWorldSlash(Attacker, HitResult, Impact.SlashDirection);
+        }
+        return;
+    }
+
     // 서버 권한·공격자 상태·허용 대상·피해량 검증
     if (!IsAllowedAttackHit(HitResult))
     {
         return;
     }
-
-    ATBCharacterBase* Attacker =
-        Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
 
     // 피해 처리 중 대상 소멸이나 ASC 연결 변경을 확인하기 위한 참조
     const TWeakObjectPtr<AActor> Target = HitResult.GetActor();

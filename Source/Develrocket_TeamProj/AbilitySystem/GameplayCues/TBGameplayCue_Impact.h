@@ -41,6 +41,10 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal")
     FVector DecalSize = FVector(4.0f, 12.0f, 12.0f);
 
+    // 화면 크기 기준 페이드 임계값, 작을수록 먼 거리까지 표시하며 0이면 비활성화
+    UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "0.01", ToolTip = "화면에서 데칼이 작아질 때 사라지는 기준. 낮을수록 멀리 표시하며 0이면 화면 크기 페이드를 끕니다. 유지 시간과는 별개입니다."))
+    float DecalFadeScreenSize = 0.001f;
+
     // 생명체의 충돌한 본에 데칼을 부착할지 여부
     UPROPERTY(EditDefaultsOnly, Category = "Impact|Decal")
     bool bAttachDecalToHitBone = false;
