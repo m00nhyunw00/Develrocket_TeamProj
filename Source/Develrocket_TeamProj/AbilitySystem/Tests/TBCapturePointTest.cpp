@@ -1,7 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Character/Player/TBPlayer.h"
-#include "Components/InstancedStaticMeshComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -12,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Materials/MaterialInterface.h"
 #include "PCG/CityChargePropBreakVisual.h"
 #include "TimerManager.h"
 
@@ -64,10 +66,25 @@ bool FTBCapturePointTest::RunTest(const FString& Parameters)
 		FirstController->GetPawn() == First && SecondController->GetPawn() == Second && !First->IsDead() && !Second->IsDead())) return false;
 
 	UStaticMeshComponent* Mesh = Point->FindComponentByClass<UStaticMeshComponent>();
-	UInstancedStaticMeshComponent* Bolt = Point->FindComponentByClass<UInstancedStaticMeshComponent>();
-	if (!TestTrue(TEXT("Point mesh and lightning visual exist"), Mesh && Bolt && Mesh != Bolt && Bolt->GetStaticMesh() && Bolt->GetMaterial(0))) return false;
+	UNiagaraComponent* Bolt = Point->FindComponentByClass<UNiagaraComponent>();
+	if (!TestTrue(TEXT("Point mesh and laser visual exist"), Mesh && Bolt && Bolt->GetAsset()
+		&& Bolt->GetAsset()->GetFName() == TEXT("NS_Laser_evel_2"))) return false;
+	TArray<FNiagaraVariable> ExposedParameters;
+	Bolt->GetAsset()->GetExposedParameters().GetParameters(ExposedParameters);
+	if (!TestTrue(TEXT("Laser exposes a vector beam endpoint"), ExposedParameters.ContainsByPredicate([](const FNiagaraVariable& Variable)
+	{
+		return Variable.GetName() == TEXT("User.Beam End") && Variable.GetType() == FNiagaraTypeDefinition::GetVec3Def();
+	}))) return false;
 
+	Point->EnableCityBeacon();
 	Point->DispatchBeginPlay();
+	TInlineComponentArray<UStaticMeshComponent*> PointComponents;
+	Point->GetComponents(PointComponents);
+	UStaticMeshComponent* const* Beacon = PointComponents.FindByPredicate([](const UStaticMeshComponent* Component)
+	{
+		return Component->GetFName() == TEXT("CityBeacon");
+	});
+	if (!TestTrue(TEXT("Beacon is visible before capture"), Beacon && (*Beacon)->IsVisible())) return false;
 	TestFalse(TEXT("Player outside capture radius is not protected"), Point->IsPlayerInRange(*First));
 	First->SetActorLocation(FVector(900.0, 0.0, 0.0));
 	TestTrue(TEXT("Player inside capture radius is protected"), Point->IsPlayerInRange(*First));
@@ -91,16 +108,15 @@ bool FTBCapturePointTest::RunTest(const FString& Parameters)
 	First->SetActorLocation(FVector(190.0, 0.0, 0.0));
 	Advance();
 	TestTrue(TEXT("One player produces lightning without resizing the point"), Bolt->IsVisible() && Mesh->GetRelativeScale3D() == BaseScale);
-	const int32 SegmentCount = Bolt->GetInstanceCount();
-	TestTrue(TEXT("Lightning has multiple segments"), SegmentCount > 1);
-	FTransform LastSegment;
-	Bolt->GetInstanceTransform(SegmentCount - 1, LastSegment, true);
+	bool bHasBeamEnd = false;
+	const FVector FirstEnd = Bolt->GetVariableVec3(TEXT("User.Beam End"), bHasBeamEnd);
+	TestTrue(TEXT("Laser targets the occupying player"), bHasBeamEnd
+		&& FirstEnd.Equals(First->GetActorLocation() + FVector(0, 0, 35), 0.1));
 
 	First->SetActorLocation(FVector(280.0, 0.0, 0.0));
 	Advance();
-	FTransform MovedSegment;
-	Bolt->GetInstanceTransform(SegmentCount - 1, MovedSegment, true);
-	TestTrue(TEXT("Lightning follows the moving player"), MovedSegment.GetLocation().X > LastSegment.GetLocation().X + 45.0);
+	const FVector MovedEnd = Bolt->GetVariableVec3(TEXT("User.Beam End"), bHasBeamEnd);
+	TestTrue(TEXT("Laser follows the moving player"), bHasBeamEnd && MovedEnd.X > FirstEnd.X + 45.0);
 	Advance(38);
 
 	Second->SetActorLocation(FVector(-190.0, 0.0, 0.0));
@@ -121,7 +137,20 @@ bool FTBCapturePointTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("The previous capture time was cleared"), IsValid(Point) && Mesh->IsVisible() && Bolt->IsVisible())) return false;
 	TestEqual(TEXT("No score while capturing"), FirstState->GetMatchStats().MatchScore, 0);
 	const FTransform OriginalTransform = Mesh->GetComponentTransform();
-	for (int32 Step = 0; Step < 40 && IsValid(Point) && Mesh->IsVisible(); ++Step) Advance();
+	for (int32 Step = 0; Step < 40 && IsValid(Point) && !Point->IsConsumed(); ++Step) Advance();
+	if (!TestTrue(TEXT("Capture completes while the point remains visible"), IsValid(Point) && Point->IsConsumed() && Mesh->IsVisible())) return false;
+	const double BeaconHeight = (*Beacon)->GetRelativeScale3D().Z;
+	TestFalse(TEXT("Debris does not appear during beacon retraction"), bool(TActorIterator<ACityChargePropBreakVisual>(World)));
+	Advance(5);
+	TestTrue(TEXT("The point remains visible while the beacon retracts"), Mesh->IsVisible());
+	TestTrue(TEXT("The beacon shrinks before the glow"), (*Beacon)->IsVisible() && (*Beacon)->GetRelativeScale3D().Z < BeaconHeight);
+	Advance(5);
+	TestFalse(TEXT("The beacon is hidden before the glow"), (*Beacon)->IsVisible());
+	float GlowStrength = 0.0f;
+	TestTrue(TEXT("The point emissive increases after the beacon retracts"), Mesh->GetMaterial(5)
+		&& Mesh->GetMaterial(5)->GetScalarParameterValue(FMaterialParameterInfo(TEXT("EmissiveStrength")), GlowStrength)
+		&& GlowStrength > 2.4f);
+	for (int32 Step = 0; Step < 12 && IsValid(Point) && Mesh->IsVisible(); ++Step) Advance();
 	if (!TestTrue(TEXT("Capture breaks the point and stops lightning"), IsValid(Point) && !Mesh->IsVisible() && !Bolt->IsVisible())) return false;
 	TActorIterator<ACityChargePropBreakVisual> Debris(World);
 	if (!TestTrue(TEXT("The point spawns a break visual"), bool(Debris))) return false;

@@ -73,6 +73,7 @@ void ACityLayoutCoordinator::EndPlay(const EEndPlayReason::Type EndPlayReason)
     bInitialized = false;
     GetWorldTimerManager().ClearTimer(BattlefieldCaptureTimer);
     ClearCityFog();
+    ClearCityBlood();
     if (CityPCG)
     {
         CityPCG->OnPCGGraphGeneratedExternal.RemoveDynamic(this, &ACityLayoutCoordinator::OnGenerated);
@@ -107,6 +108,7 @@ void ACityLayoutCoordinator::ApplyLatestLayout()
     // 진행 중인 이전 생성이 끝나면 완료 콜백에서 최신 세대 재적용
     if (CityPCG->IsGenerating() || CityPCG->IsCleaningUp()) return;
     ClearCityFog();
+    ClearCityBlood();
     CityPCG->CleanupLocalImmediate(true);
     CityPCG->Seed = Layout.Seed;
     GeneratingRevision = Layout.Revision;
@@ -129,6 +131,7 @@ void ACityLayoutCoordinator::OnGenerated(UPCGComponent* Component)
     BuildBoundaryFog();
     AppliedDestroyedPropCount = 0;
     CacheChargePropComponents();
+    BuildCityBlood();
     const AGameStateBase* GameState = GetWorld()->GetGameState();
     LocalCityReadyServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
     bLocalCityReady = true;
@@ -142,7 +145,11 @@ void ACityLayoutCoordinator::OnGenerated(UPCGComponent* Component)
 
 void ACityLayoutCoordinator::OnCleaned(UPCGComponent* Component)
 {
-    if (Component == CityPCG) ClearCityFog();
+    if (Component == CityPCG)
+    {
+        ClearCityFog();
+        ClearCityBlood();
+    }
 }
 
 void ACityLayoutCoordinator::OnCancelled(UPCGComponent* Component)

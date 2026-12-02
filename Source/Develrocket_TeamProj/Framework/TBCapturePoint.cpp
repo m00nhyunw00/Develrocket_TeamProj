@@ -1,8 +1,10 @@
 #include "Framework/TBCapturePoint.h"
 
 #include "Character/Player/TBPlayer.h"
-#include "Components/InstancedStaticMeshComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -26,10 +28,12 @@ namespace
 	constexpr float OccupancyInterval = 0.1f;
 	constexpr float BreakBeforeRewardSeconds = 1.25f;
 	constexpr double BeaconRetractionSeconds = 1.0;
+	constexpr double CaptureGlowSeconds = 0.8;
+	constexpr float CaptureGlowStrength = 6.0f;
 	static_assert(BeaconRetractionSeconds < BreakBeforeRewardSeconds);
-	constexpr float LightningFlickerRate = 23.0f;
-	constexpr int32 BoltSegments = 10;
 	const FName LightningColorParameter(TEXT("Color"));
+	const FName BeamEndParameter(TEXT("User.Beam End"));
+	const FName EmissiveStrengthParameter(TEXT("EmissiveStrength"));
 
 	double GetCaptureServerTime(const UWorld& World)
 	{
@@ -66,27 +70,25 @@ ATBCapturePoint::ATBCapturePoint()
 	LightningOrigin->SetupAttachment(PointMesh);
 	LightningOrigin->SetRelativeLocation(FVector(0.0, 0.0, 45.0));
 
-	LightningSegments = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("LightningSegments"));
-	LightningSegments->SetupAttachment(CaptureSphere);
-	LightningSegments->SetMobility(EComponentMobility::Movable);
-	LightningSegments->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	LightningSegments->SetCanEverAffectNavigation(false);
-	LightningSegments->SetCastShadow(false);
-	LightningSegments->SetVisibility(false);
+	CaptureLaser = CreateDefaultSubobject<UNiagaraComponent>(TEXT("CaptureLaser"));
+	CaptureLaser->SetupAttachment(LightningOrigin);
+	CaptureLaser->SetAutoActivate(false);
+	CaptureLaser->SetVisibility(false);
+	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> LaserAsset(
+		TEXT("/Game/_Assets/_Original/LaserFX_BP/Niagara/NormalType/NS_Laser_evel_2.NS_Laser_evel_2"));
+	CaptureLaser->SetAsset(LaserAsset.Object);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SegmentAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BoltMaterial(
 		TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-	LightningSegments->SetStaticMesh(SegmentAsset.Object);
-	LightningSegments->SetMaterial(0, BoltMaterial.Object);
 
-	RangeRing = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RangeRing"));
-	RangeRing->SetupAttachment(CaptureSphere);
-	RangeRing->SetMobility(EComponentMobility::Movable);
-	RangeRing->SetStaticMesh(SegmentAsset.Object);
-	RangeRing->SetMaterial(0, BoltMaterial.Object);
-	RangeRing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	RangeRing->SetCanEverAffectNavigation(false);
-	RangeRing->SetCastShadow(false);
+	RangeDecal = CreateDefaultSubobject<UDecalComponent>(TEXT("RangeDecal"));
+	RangeDecal->SetupAttachment(CaptureSphere);
+	RangeDecal->SetRelativeRotation(FRotator(-90.0, 0.0, 0.0));
+	RangeDecal->SetMobility(EComponentMobility::Movable);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RangeMaterial(
+		TEXT("/Game/_Game/Effects/CapturePoint/M_CaptureRangeRing.M_CaptureRangeRing"));
+	RangeDecal->SetDecalMaterial(RangeMaterial.Object);
+	RangeDecal->SetFadeScreenSize(0.0f);
 
 	CityBeacon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CityBeacon"));
 	CityBeacon->SetupAttachment(CaptureSphere);
@@ -109,30 +111,9 @@ void ATBCapturePoint::BeginPlay()
 
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		if (UStaticMesh* RingMesh = RangeRing->GetStaticMesh())
-		{
-			constexpr int32 SegmentCount = 128;
-			const double Radius = CaptureSphere->GetUnscaledSphereRadius();
-			const FVector Extent = RingMesh->GetBounds().BoxExtent;
-			for (int32 Index = 0; Index < SegmentCount; ++Index)
-			{
-				const double Angle = 2.0 * PI * Index / SegmentCount;
-				const double NextAngle = 2.0 * PI * (Index + 1) / SegmentCount;
-				const FVector Start(Radius * FMath::Cos(Angle), Radius * FMath::Sin(Angle), 5.0);
-				const FVector End(Radius * FMath::Cos(NextAngle), Radius * FMath::Sin(NextAngle), 5.0);
-				const FVector Direction = End - Start;
-				RangeRing->AddInstance(FTransform(FQuat::FindBetweenNormals(FVector::UpVector, Direction.GetSafeNormal()),
-					(Start + End) * 0.5, FVector(5.0 / Extent.X, 5.0 / Extent.Y, Direction.Size() * 0.5 / Extent.Z)));
-			}
-		}
-		if (UMaterialInstanceDynamic* Material = RangeRing->CreateDynamicMaterialInstance(0))
-		{
-			Material->SetVectorParameterValue(LightningColorParameter, LightningColor * LightningIntensity);
-		}
-		if (UMaterialInstanceDynamic* Material = LightningSegments->CreateDynamicMaterialInstance(0))
-		{
-			Material->SetVectorParameterValue(LightningColorParameter, LightningColor * LightningIntensity);
-		}
+		const float Radius = CaptureSphere->GetUnscaledSphereRadius() / 0.975f;
+		RangeDecal->DecalSize = FVector(400.0, Radius, Radius);
+		RangeDecal->MarkRenderStateDirty();
 		OnRep_CityBeacon();
 	}
 
@@ -164,7 +145,7 @@ void ATBCapturePoint::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATBCapturePoint, LightningTarget);
-	DOREPLIFETIME(ATBCapturePoint, ConsumedServerTime);
+	DOREPLIFETIME(ATBCapturePoint, CompletionState);
 	DOREPLIFETIME(ATBCapturePoint, bCityBeaconEnabled);
 }
 
@@ -184,7 +165,7 @@ void ATBCapturePoint::SetCityNight(bool bIsNight)
 void ATBCapturePoint::OnRep_CityBeacon()
 {
 	if (!bCityBeaconEnabled || GetNetMode() == NM_DedicatedServer) return;
-	if (IsConsumed() && GetCaptureServerTime(*GetWorld()) - ConsumedServerTime >= BeaconRetractionSeconds) return;
+	if (IsConsumed() && GetCaptureServerTime(*GetWorld()) - CompletionState.ServerTime >= BeaconRetractionSeconds) return;
 	if (!CityBeacon->IsVisible())
 	{
 		if (UMaterialInstanceDynamic* Material = CityBeacon->CreateDynamicMaterialInstance(0))
@@ -251,32 +232,88 @@ void ATBCapturePoint::Consume(ATBPlayerState* PlayerState)
 {
 	CapturingPlayerState = PlayerState;
 	LightningTarget = nullptr;
-	ConsumedServerTime = GetCaptureServerTime(*GetWorld());
+	CompletionState.ServerTime = GetCaptureServerTime(*GetWorld());
+	CompletionState.bCaptured = IsValid(PlayerState);
+	CompletionState.bHadBeacon = bCityBeaconEnabled;
 	GetWorldTimerManager().ClearTimer(OccupancyTimer);
 	OnRep_Consumed();
 	ForceNetUpdate();
-	GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::AwardCaptureScore, BreakBeforeRewardSeconds, false);
+	const float CaptureLeadTime = CompletionState.bCaptured
+		? (bCityBeaconEnabled ? BeaconRetractionSeconds : 0.0) + CaptureGlowSeconds : 0.0;
+	GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::AwardCaptureScore,
+		CaptureLeadTime + BreakBeforeRewardSeconds, false);
 }
 
 void ATBCapturePoint::OnRep_Consumed()
 {
+	if (!IsConsumed() || GetNetMode() == NM_DedicatedServer) return;
+	RangeDecal->SetVisibility(false);
+	CaptureLaser->DeactivateImmediate();
+	CaptureLaser->SetVisibility(false);
+	if (CompletionState.bHadBeacon) OnRep_CityBeacon();
+	SetActorTickEnabled(true);
+	UpdateCompletionVisual();
+}
+
+void ATBCapturePoint::StartBreakVisual(double BreakAge)
+{
+	if (bBreakVisualStarted) return;
+	bBreakVisualStarted = true;
 	UStaticMesh* FullMesh = PointMesh->GetStaticMesh();
 	PointMesh->SetVisibility(false);
-	RangeRing->SetVisibility(false);
-	LightningSegments->SetVisibility(false);
-	const double BreakAge = GetCaptureServerTime(*GetWorld()) - ConsumedServerTime;
-	const bool bRetractBeacon = bCityBeaconEnabled && GetNetMode() != NM_DedicatedServer && BreakAge < BeaconRetractionSeconds;
-	if (bRetractBeacon) OnRep_CityBeacon();
-	else CityBeacon->SetVisibility(false);
-	SetActorTickEnabled(bRetractBeacon);
-	if (GetNetMode() == NM_DedicatedServer || !FullMesh
-		|| BreakAge > BreakBeforeRewardSeconds) return;
+	if (!FullMesh || BreakAge > BreakBeforeRewardSeconds) return;
 
 	if (ACityChargePropBreakVisual* Visual = GetWorld()->SpawnActor<ACityChargePropBreakVisual>(
 		ACityChargePropBreakVisual::StaticClass(), PointMesh->GetComponentTransform()))
 	{
 		Visual->PlayCapturePoint(*FullMesh, BreakFragments, RemainingBaseMesh);
 	}
+}
+
+void ATBCapturePoint::UpdateCompletionVisual()
+{
+	const double Age = FMath::Max(0.0, GetCaptureServerTime(*GetWorld()) - CompletionState.ServerTime);
+	if (CompletionState.bHadBeacon && Age < BeaconRetractionSeconds && CityBeacon->GetStaticMesh())
+	{
+		const UStaticMeshComponent* BeaconTemplate = CastChecked<UStaticMeshComponent>(CityBeacon->GetArchetype());
+		const FTransform& RestPose = BeaconTemplate->GetRelativeTransform();
+		FVector Scale = RestPose.GetScale3D();
+		Scale.Z *= FMath::InterpEaseInOut(1.0, 0.0, Age / BeaconRetractionSeconds, 2.0);
+		const double Bottom = CityBeacon->GetStaticMesh()->GetBoundingBox().Min.Z;
+		const FVector Offset = RestPose.GetRotation().RotateVector(FVector(0.0, 0.0, Bottom * (RestPose.GetScale3D().Z - Scale.Z)));
+		CityBeacon->SetRelativeTransform(FTransform(RestPose.GetRotation(), RestPose.GetLocation() + Offset, Scale));
+	}
+	else CityBeacon->SetVisibility(false);
+
+	const double GlowStart = CompletionState.bCaptured && CompletionState.bHadBeacon ? BeaconRetractionSeconds : 0.0;
+	const double BreakStart = CompletionState.bCaptured ? GlowStart + CaptureGlowSeconds : 0.0;
+	if (CompletionState.bCaptured && Age >= GlowStart && Age < BreakStart)
+	{
+		if (GlowMaterials.IsEmpty())
+		{
+			for (int32 Index = 0; Index < PointMesh->GetNumMaterials(); ++Index)
+			{
+				UMaterialInterface* Material = PointMesh->GetMaterial(Index);
+				float BaseStrength = 0.0f;
+				if (Material && Material->GetScalarParameterValue(FMaterialParameterInfo(EmissiveStrengthParameter), BaseStrength))
+				{
+					if (UMaterialInstanceDynamic* Instance = PointMesh->CreateDynamicMaterialInstance(Index))
+					{
+						GlowMaterials.Add(Instance);
+						BaseEmissiveStrengths.Add(BaseStrength);
+					}
+				}
+			}
+		}
+		const float Alpha = FMath::Clamp((Age - GlowStart) / CaptureGlowSeconds, 0.0, 1.0);
+		for (int32 Index = 0; Index < GlowMaterials.Num(); ++Index)
+		{
+			GlowMaterials[Index]->SetScalarParameterValue(EmissiveStrengthParameter,
+				BaseEmissiveStrengths[Index] + CaptureGlowStrength * Alpha);
+		}
+	}
+	if (Age >= BreakStart) StartBreakVisual(Age - BreakStart);
+	if (bBreakVisualStarted && (!CompletionState.bHadBeacon || Age >= BeaconRetractionSeconds)) SetActorTickEnabled(false);
 }
 
 void ATBCapturePoint::AwardCaptureScore()
@@ -298,22 +335,7 @@ void ATBCapturePoint::Tick(float DeltaSeconds)
 
 	if (IsConsumed())
 	{
-		const double BreakAge = GetCaptureServerTime(*GetWorld()) - ConsumedServerTime;
-		if (BreakAge >= BeaconRetractionSeconds || !CityBeacon->GetStaticMesh())
-		{
-			CityBeacon->SetVisibility(false);
-			SetActorTickEnabled(false);
-			return;
-		}
-
-		const UStaticMeshComponent* BeaconTemplate = CastChecked<UStaticMeshComponent>(CityBeacon->GetArchetype());
-		const FTransform& RestPose = BeaconTemplate->GetRelativeTransform();
-		const double Alpha = FMath::Clamp(BreakAge / BeaconRetractionSeconds, 0.0, 1.0);
-		FVector Scale = RestPose.GetScale3D();
-		Scale.Z *= FMath::InterpEaseInOut(1.0, 0.0, Alpha, 2.0);
-		const double Bottom = CityBeacon->GetStaticMesh()->GetBoundingBox().Min.Z;
-		const FVector Offset = RestPose.GetRotation().RotateVector(FVector(0.0, 0.0, Bottom * (RestPose.GetScale3D().Z - Scale.Z)));
-		CityBeacon->SetRelativeTransform(FTransform(RestPose.GetRotation(), RestPose.GetLocation() + Offset, Scale));
+		UpdateCompletionVisual();
 		return;
 	}
 
@@ -321,69 +343,23 @@ void ATBCapturePoint::Tick(float DeltaSeconds)
 	{
 		UpdateLightning(LightningOrigin->GetComponentLocation(), LightningTarget->GetActorLocation() + FVector(0.0, 0.0, 35.0));
 	}
-	else if (LightningSegments->IsVisible())
+	else if (CaptureLaser->IsVisible() || CaptureLaser->IsActive())
 	{
-		LightningSegments->SetVisibility(false);
+		CaptureLaser->DeactivateImmediate();
+		CaptureLaser->SetVisibility(false);
 	}
 }
 
 void ATBCapturePoint::UpdateLightning(const FVector& Start, const FVector& End)
 {
-	const FVector Direction = End - Start;
-	const double Distance = Direction.Size();
-	if (Distance < 1.0 || !LightningSegments->GetStaticMesh())
+	if (!CaptureLaser->GetAsset() || FVector::DistSquared(Start, End) < 1.0)
 	{
-		LightningSegments->SetVisibility(false);
+		CaptureLaser->DeactivateImmediate();
+		CaptureLaser->SetVisibility(false);
 		return;
 	}
 
-	const FVector Axis = Direction / Distance;
-	FVector Side;
-	FVector Up;
-	Axis.FindBestAxisVectors(Side, Up);
-	const double Spread = FMath::Clamp(Distance * 0.07, 4.0, 36.0);
-	const int32 FlickerFrame = FMath::FloorToInt(GetWorld()->GetTimeSeconds() * LightningFlickerRate);
-	FRandomStream Random(FlickerFrame ^ GetTypeHash(GetActorLocation()));
-
-	TArray<FTransform> Segments;
-	Segments.Reserve(BoltSegments + 4);
-	const FVector CylinderExtent = LightningSegments->GetStaticMesh()->GetBounds().BoxExtent;
-	auto AddSegment = [&Segments, &CylinderExtent](const FVector& From, const FVector& To, double Radius)
-	{
-		const FVector Segment = To - From;
-		const double HalfLength = Segment.Size() * 0.5 + Radius * 0.4;
-		Segments.Emplace(FQuat::FindBetweenNormals(FVector::UpVector, Segment.GetSafeNormal()),
-			(From + To) * 0.5, FVector(Radius / CylinderExtent.X, Radius / CylinderExtent.Y, HalfLength / CylinderExtent.Z));
-	};
-
-	FVector Previous = Start;
-	const double CoreRadius = Random.FRandRange(1.2f, 2.1f);
-	for (int32 Index = 1; Index <= BoltSegments; ++Index)
-	{
-		const double Alpha = static_cast<double>(Index) / BoltSegments;
-		const double Envelope = FMath::Sin(Alpha * UE_PI);
-		const FVector Offset = Side * Random.FRandRange(-1.0f, 1.0f) + Up * Random.FRandRange(-1.0f, 1.0f);
-		const FVector Point = Index == BoltSegments ? End : FMath::Lerp(Start, End, Alpha) + Offset * (Spread * Envelope);
-		AddSegment(Previous, Point, CoreRadius);
-		Previous = Point;
-
-		if (Index == 3 || Index == 6)
-		{
-			const FVector Fork = Point + Axis * (Spread * 0.5) + Offset * Spread;
-			const FVector Tip = Fork + Axis * Spread + Up * (Index == 3 ? Spread * 0.4 : -Spread * 0.4);
-			AddSegment(Point, Fork, CoreRadius * 0.55);
-			AddSegment(Fork, Tip, CoreRadius * 0.3);
-		}
-	}
-
-	if (LightningSegments->GetInstanceCount() == Segments.Num())
-	{
-		LightningSegments->BatchUpdateInstancesTransforms(0, Segments, true, true, true);
-	}
-	else
-	{
-		LightningSegments->ClearInstances();
-		LightningSegments->AddInstances(Segments, false, true, false);
-	}
-	LightningSegments->SetVisibility(true);
+	CaptureLaser->SetVariableVec3(BeamEndParameter, End);
+	CaptureLaser->SetVisibility(true);
+	if (!CaptureLaser->IsActive()) CaptureLaser->Activate(true);
 }

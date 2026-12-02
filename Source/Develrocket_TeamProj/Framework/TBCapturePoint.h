@@ -6,11 +6,22 @@
 
 class ATBPlayer;
 class ATBPlayerState;
-class UInstancedStaticMeshComponent;
+class UDecalComponent;
+class UNiagaraComponent;
 class USceneComponent;
 class USphereComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+
+USTRUCT()
+struct FTBCaptureCompletionState
+{
+	GENERATED_BODY()
+	UPROPERTY() double ServerTime = -1.0;
+	UPROPERTY() bool bCaptured = false;
+	UPROPERTY() bool bHadBeacon = false;
+};
 
 UCLASS()
 class DEVELROCKET_TEAMPROJ_API ATBCapturePoint : public AActor
@@ -23,7 +34,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void EnableCityBeacon();
 	void SetCityNight(bool bIsNight);
-	bool IsConsumed() const { return ConsumedServerTime >= 0.0; }
+	bool IsConsumed() const { return CompletionState.ServerTime >= 0.0; }
 	bool IsPlayerInRange(const ATBPlayer& Player) const;
 
 protected:
@@ -41,10 +52,10 @@ private:
 	TObjectPtr<USceneComponent> LightningOrigin;
 
 	UPROPERTY(VisibleAnywhere, Category = "Lightning")
-	TObjectPtr<UInstancedStaticMeshComponent> LightningSegments;
+	TObjectPtr<UNiagaraComponent> CaptureLaser;
 
 	UPROPERTY(VisibleAnywhere, Category = "Capture Point")
-	TObjectPtr<UInstancedStaticMeshComponent> RangeRing;
+	TObjectPtr<UDecalComponent> RangeDecal;
 
 	UPROPERTY(VisibleAnywhere, Category = "Capture Point")
 	TObjectPtr<UStaticMeshComponent> CityBeacon;
@@ -62,17 +73,11 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Break")
 	TObjectPtr<UStaticMesh> RemainingBaseMesh;
 
-	UPROPERTY(EditAnywhere, Category = "Lightning")
-	FLinearColor LightningColor = FLinearColor(1.0f, 0.035f, 0.065f);
-
-	UPROPERTY(EditAnywhere, Category = "Lightning", meta = (ClampMin = "0.0"))
-	float LightningIntensity = 12.0f;
-
 	UPROPERTY(Replicated)
 	TObjectPtr<ATBPlayer> LightningTarget;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Consumed)
-	double ConsumedServerTime = -1.0;
+	FTBCaptureCompletionState CompletionState;
 
 	UPROPERTY(ReplicatedUsing = OnRep_CityBeacon)
 	bool bCityBeaconEnabled = false;
@@ -88,6 +93,13 @@ private:
 	void Consume(ATBPlayerState* PlayerState);
 	void AwardCaptureScore();
 	void UpdateLightning(const FVector& Start, const FVector& End);
+	void StartBreakVisual(double BreakAge);
+	void UpdateCompletionVisual();
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> GlowMaterials;
+	TArray<float> BaseEmissiveStrengths;
+	bool bBreakVisualStarted = false;
 
 	FTimerHandle OccupancyTimer;
 	FTimerHandle RewardTimer;
