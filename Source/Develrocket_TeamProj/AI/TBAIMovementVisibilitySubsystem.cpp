@@ -1,4 +1,5 @@
 #include "AI/TBAIMovementVisibilitySubsystem.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Character/Monster/TBMonster.h"
 #include "Character/Human/TBCitizen.h"
 #include "Components/TBMonsterMovementComponent.h"
@@ -67,6 +68,7 @@ void UTBAIMovementVisibilitySubsystem::RestoreMovementTick(ACharacter& Character
 
 void UTBAIMovementVisibilitySubsystem::UpdateMovementIntervals()
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(AI_ApplyVisibility);
 	UWorld* World = GetWorld();
 	if (!World || World->GetNetMode() == NM_Client) return;
 	TArray<const FViewerReport*> Viewers;
@@ -80,10 +82,27 @@ void UTBAIMovementVisibilitySubsystem::UpdateMovementIntervals()
 		Viewers.Add(Report);
 	}
 	if (Viewers.IsEmpty()) bAllReportsValid = false;
-	for (TActorIterator<ACharacter> It(World); It; ++It)
+	if (!bAllReportsValid)
 	{
-		ACharacter* Character = *It;
-		if (!Character->IsA<ATBMonster>() && !Character->IsA<ATBCitizen>()) continue;
+		// 보고가 없을 때는 이미 조정된 이동 컴포넌트만 복구한다.
+		for (auto It = ThrottledCharacters.CreateIterator(); It; ++It)
+		{
+			if (ACharacter* Character = It.Key().Get())
+			{
+				if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+				{
+					Movement->SetComponentTickIntervalAndCooldown(It.Value());
+				}
+			}
+			It.RemoveCurrent();
+		}
+		for (auto It = Reports.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+		return;
+	}
+	for (const TWeakObjectPtr<ACharacter>& Entry : Characters)
+	{
+		ACharacter* Character = Entry.Get();
+		if (!Character) continue;
 		UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
 		if (!Movement) continue;
 		const auto* MonsterMovement = Cast<UTBMonsterMovementComponent>(Movement);
@@ -92,7 +111,7 @@ void UTBAIMovementVisibilitySubsystem::UpdateMovementIntervals()
 			RestoreMovementTick(*Character);
 			continue;
 		}
-		bool bVisible = !bAllReportsValid || Character->IsHidden();
+		bool bVisible = Character->IsHidden();
 		if (!bVisible) for (const FViewerReport* Report : Viewers) if (Report->VisibleActors.Contains(Character)) { bVisible = true; break; }
 		const bool bThrottled = ThrottledCharacters.Contains(Character);
 		if (!bVisible && !bThrottled && Movement->GetComponentTickInterval() < OffscreenMovementInterval)

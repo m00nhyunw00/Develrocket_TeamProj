@@ -20,6 +20,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "PCG/CityChargePropBreakVisual.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -107,6 +108,7 @@ ATBCapturePoint::ATBCapturePoint()
 
 void ATBCapturePoint::BeginPlay()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(CapturePoint_BeginPlay);
 	Super::BeginPlay();
 
 	if (GetNetMode() != NM_DedicatedServer)
@@ -128,10 +130,13 @@ bool ATBCapturePoint::IsPlayerInRange(const ATBPlayer& Player) const
 {
 	const UCapsuleComponent* Capsule = Player.GetCapsuleComponent();
 	if (IsConsumed() || !IsValid(Capsule) || !Capsule->IsQueryCollisionEnabled()) return false;
+	const FVector Center = CaptureSphere->GetComponentLocation();
+	const double Radius = CaptureSphere->GetScaledSphereRadius();
+	if (Capsule->Bounds.GetBox().ComputeSquaredDistanceToPoint(Center) > FMath::Square(Radius)) return false;
 	FVector Closest;
 	float DistanceSquared = 0.0f;
-	return Capsule->GetSquaredDistanceToCollision(CaptureSphere->GetComponentLocation(), DistanceSquared, Closest)
-		&& DistanceSquared <= FMath::Square(CaptureSphere->GetScaledSphereRadius());
+	return Capsule->GetSquaredDistanceToCollision(Center, DistanceSquared, Closest)
+		&& DistanceSquared <= FMath::Square(Radius);
 }
 
 void ATBCapturePoint::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -164,6 +169,7 @@ void ATBCapturePoint::SetCityNight(bool bIsNight)
 
 void ATBCapturePoint::OnRep_CityBeacon()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(CapturePoint_InitBeacon);
 	if (!bCityBeaconEnabled || GetNetMode() == NM_DedicatedServer) return;
 	if (IsConsumed() && GetCaptureServerTime(*GetWorld()) - CompletionState.ServerTime >= BeaconRetractionSeconds) return;
 	if (!CityBeacon->IsVisible())

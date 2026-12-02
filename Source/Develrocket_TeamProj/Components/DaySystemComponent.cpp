@@ -1,4 +1,5 @@
 #include "Components/DaySystemComponent.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "AbilitySystemComponent.h"
@@ -270,6 +271,7 @@ UDirectionalLightComponent* UDaySystemComponent::ResolveSunLight(double Now)
 
 void UDaySystemComponent::TraceSunlight()
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(Day_TraceSunlight);
 	const ATBLevelManager* Manager = Cast<ATBLevelManager>(GetOwner());
 	UWorld* World = GetWorld();
 	if (!Manager || !Manager->HasAuthority() || !World) return;
@@ -282,6 +284,14 @@ void UDaySystemComponent::TraceSunlight()
 	const bool bSunIsUp = TowardSun.Z > 0.0 && Sun->Intensity > 0.0f && Sun->IsVisible();
 	const bool bMatchReady = Manager->IsLocalCityReady() && Manager->IsMatchStarted();
 	const FVector Ray = TowardSun * FMath::Max(1.0f, TraceDistance);
+	TArray<TWeakObjectPtr<ATBCapturePoint>, TInlineAllocator<8>> CapturePoints;
+	if (bMatchReady && bSunIsUp)
+	{
+		for (TActorIterator<ATBCapturePoint> Point(World); Point; ++Point)
+		{
+			if (!Point->IsConsumed()) CapturePoints.Add(*Point);
+		}
+	}
 
 	for (auto It = NextSunlightDamageTimes.CreateIterator(); It; ++It)
 	{
@@ -295,13 +305,13 @@ void UDaySystemComponent::TraceSunlight()
 		const bool bValidPlayerTrace = bHasValidSunTrace && bMatchReady && !Player.IsDead()
 			&& Player.TryGetFirstPersonCameraLocation(CameraLocation);
 		bool bProtectedByCapturePoint = false;
-		for (TActorIterator<ATBCapturePoint> Point(World); Point; ++Point)
+		if (bValidPlayerTrace)
 		{
-			if (Point->IsPlayerInRange(Player))
+			bProtectedByCapturePoint = CapturePoints.ContainsByPredicate([&Player](const auto& Entry)
 			{
-				bProtectedByCapturePoint = true;
-				break;
-			}
+				const ATBCapturePoint* Point = Entry.Get();
+				return Point && Point->IsPlayerInRange(Player);
+			});
 		}
 		const bool bExposed = bValidPlayerTrace && bSunIsUp && !bProtectedByCapturePoint
 			&& TracePlayer(Player, *Sun, CameraLocation, Ray);

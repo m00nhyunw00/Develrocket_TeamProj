@@ -1,4 +1,5 @@
 #include "Character/Human/TBCitizen.h"
+#include "AI/TBAIMovementVisibilitySubsystem.h"
 
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -60,6 +61,7 @@ void ATBCitizen::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 
 void ATBCitizen::BeginPlay()
 {
+	if (auto* Visibility = GetWorld()->GetSubsystem<UTBAIMovementVisibilitySubsystem>()) Visibility->RegisterCharacter(*this);
 	Super::BeginPlay();
 	SetCharacterOutlineColor(0.0f, 0.0f, 1.0f);
 
@@ -99,6 +101,7 @@ void ATBCitizen::BeginPlay()
 
 void ATBCitizen::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* Visibility = GetWorld()->GetSubsystem<UTBAIMovementVisibilitySubsystem>()) Visibility->UnregisterCharacter(*this);
 	if (CitizenAttributes && OutOfBloodHandle.IsValid())
 	{
 		CitizenAttributes->OnOutOfBlood.Remove(OutOfBloodHandle);

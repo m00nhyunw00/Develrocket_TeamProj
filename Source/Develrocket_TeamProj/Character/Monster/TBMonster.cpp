@@ -1,4 +1,5 @@
 #include "TBMonster.h"
+#include "AI/TBAIMovementVisibilitySubsystem.h"
 
 #include "AIController.h"
 #include "AI/AIControler/Monster/TBHunterAIController.h"
@@ -73,6 +74,7 @@ ATBMonster::ATBMonster(const FObjectInitializer& ObjectInitializer)
 
 void ATBMonster::BeginPlay()
 {
+	if (auto* Visibility = GetWorld()->GetSubsystem<UTBAIMovementVisibilitySubsystem>()) Visibility->RegisterCharacter(*this);
 	Super::BeginPlay();
 
 	if (GetNetMode() == NM_Client)
@@ -667,6 +669,7 @@ void ATBMonster::OnPoolDeactivated_Implementation()
 
 void ATBMonster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* Visibility = GetWorld()->GetSubsystem<UTBAIMovementVisibilitySubsystem>()) Visibility->UnregisterCharacter(*this);
 	if (MonsterAttributes && OutOfBloodHandle.IsValid())
 	{
 		MonsterAttributes->OnOutOfBlood.Remove(OutOfBloodHandle);

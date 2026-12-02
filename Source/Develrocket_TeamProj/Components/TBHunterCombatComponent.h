@@ -69,6 +69,9 @@ UCLASS()
 class DEVELROCKET_TEAMPROJ_API UTBHunterCombatComponent : public UActorComponent
 {
 	GENERATED_BODY()
+public:
+	static void GatherPhaseAssetPaths(const UTBHunterAnimationData* RifleData, const UTBHunterAnimationData* SwordData,
+		TArray<FSoftObjectPath>& Paths);
 
 public:
 	UTBHunterCombatComponent();
