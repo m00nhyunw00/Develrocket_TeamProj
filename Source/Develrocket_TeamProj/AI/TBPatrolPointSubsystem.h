@@ -6,6 +6,7 @@
 #include "TBPatrolPointSubsystem.generated.h"
 
 class ATBPatrolPoint;
+class ANavigationData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTBPatrolGraphReady);
 
@@ -36,6 +37,10 @@ private:
 	int32 AgentIndex = 0;
 	int32 CandidateIndex = 0;
 	bool bBuilding = false;
+	bool bPathQueryPending = false;
+	uint32 BuildGeneration = 0;
+	using FProjectedLocations = TMap<TWeakObjectPtr<ATBPatrolPoint>, TOptional<FVector>>;
+	TMap<TWeakObjectPtr<const ANavigationData>, TMap<int32, FProjectedLocations>> ProjectedLocations;
 	TArray<TWeakObjectPtr<ATBPatrolPoint>> BuildCandidates;
 	TArray<TWeakObjectPtr<ATBPatrolPoint>> PatrolPoints;
 };

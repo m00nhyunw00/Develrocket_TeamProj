@@ -16,6 +16,9 @@ public:
 	virtual void Deinitialize() override;
 	void UpdateReport(APlayerController* Viewer, const TArray<AActor*>& VisibleActors, bool bComplete);
 	void RestoreMovementTick(ACharacter& Character);
+	void RegisterCharacter(ACharacter& Character) { Characters.Add(&Character); }
+	void UnregisterCharacter(ACharacter& Character) { Characters.Remove(&Character); }
+	const TSet<TWeakObjectPtr<ACharacter>>& GetCharacters() const { return Characters; }
 
 private:
 	struct FViewerReport
@@ -28,4 +31,5 @@ private:
 	TMap<TWeakObjectPtr<APlayerController>, FViewerReport> Reports;
 	TMap<TWeakObjectPtr<ACharacter>, float> ThrottledCharacters;
 	FTimerHandle UpdateTimer;
+	TSet<TWeakObjectPtr<ACharacter>> Characters;
 };

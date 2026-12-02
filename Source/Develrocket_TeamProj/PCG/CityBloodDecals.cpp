@@ -1,7 +1,11 @@
 #include "PCG/CityLayoutCoordinator.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
+#include "TimerManager.h"
 #include "EngineUtils.h"
 #include "Framework/TBLevelManager.h"
 #include "GameFramework/Pawn.h"
@@ -19,7 +23,7 @@ namespace
         TArray<UMaterialInterface*> Materials;
         for (const TSoftObjectPtr<UMaterialInterface>& Source : Sources)
         {
-            if (UMaterialInterface* Material = Source.LoadSynchronous()) Materials.Add(Material);
+            if (UMaterialInterface* Material = Source.Get()) Materials.Add(Material);
         }
         return Materials;
     }
@@ -51,8 +55,24 @@ namespace
     }
 }
 
+void ACityLayoutCoordinator::PreloadCityBloodMaterials()
+{
+    if (GetNetMode() == NM_DedicatedServer || (MaxFloorBloodDecals <= 0 && MaxWallBloodDecals <= 0)) return;
+    TArray<FSoftObjectPath> Paths;
+    for (const auto& Source : FloorBloodSources) if (!Source.IsNull()) Paths.AddUnique(Source.ToSoftObjectPath());
+    for (const auto& Source : WallBloodSources) if (!Source.IsNull()) Paths.AddUnique(Source.ToSoftObjectPath());
+    if (Paths.IsEmpty()) return;
+    CityBloodMaterialLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
+        FStreamableDelegate::CreateWeakLambda(this, [this]
+        {
+            if (bInitialized && bLocalCityReady && CompletedRevision == Layout.Revision
+                && CityBloodDecals.IsEmpty()) BuildCityBlood();
+        }));
+}
+
 void ACityLayoutCoordinator::BuildCityBlood()
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(City_BuildBlood);
     ClearCityBlood();
     UWorld* World = GetWorld();
     if (!World || World->GetNetMode() == NM_DedicatedServer || !CityPCG) return;
@@ -96,7 +116,6 @@ void ACityLayoutCoordinator::BuildCityBlood()
         const float Angle = FMath::DegreesToRadians(Random.FRandRange(bWall ? -15.0f : -180.0f, bWall ? 15.0f : 180.0f));
         Decal->SetWorldLocationAndRotation(Hit.ImpactPoint, FQuat(Projection, Angle) * SurfaceRotation);
         Decal->SetFadeScreenSize(0.005f);
-        Decal->RegisterComponent();
         CityBloodDecals.Add(Decal);
     };
 
@@ -175,10 +194,32 @@ void ACityLayoutCoordinator::BuildCityBlood()
 
     UE_LOG(LogCityBlood, Display, TEXT("Revision %d: %d floor and %d wall blood decals from %d buildings and %d road sites."),
         Layout.Revision, FloorCount, WallCount, Buildings.Num(), Roads.Num());
+    if (!CityBloodDecals.IsEmpty())
+    {
+        CityBloodRegistrationTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::RegisterCityBloodDecals);
+    }
+}
+
+void ACityLayoutCoordinator::RegisterCityBloodDecals()
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(City_RegisterBloodDecals);
+    if (!bInitialized || !bLocalCityReady || CompletedRevision != Layout.Revision) return;
+    constexpr int32 DecalsPerFrame = 24;
+    const int32 End = FMath::Min(NextCityBloodDecal + DecalsPerFrame, CityBloodDecals.Num());
+    for (; NextCityBloodDecal < End; ++NextCityBloodDecal)
+    {
+        if (UDecalComponent* Decal = CityBloodDecals[NextCityBloodDecal]) Decal->RegisterComponent();
+    }
+    if (NextCityBloodDecal < CityBloodDecals.Num())
+    {
+        CityBloodRegistrationTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::RegisterCityBloodDecals);
+    }
 }
 
 void ACityLayoutCoordinator::ClearCityBlood()
 {
+    GetWorldTimerManager().ClearTimer(CityBloodRegistrationTimer);
+    NextCityBloodDecal = 0;
     for (UDecalComponent* Decal : CityBloodDecals)
     {
         if (IsValid(Decal)) Decal->DestroyComponent();

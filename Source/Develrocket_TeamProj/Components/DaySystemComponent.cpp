@@ -1,4 +1,5 @@
 #include "Components/DaySystemComponent.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "AbilitySystemComponent.h"
@@ -15,6 +16,7 @@
 #include "GameplayEffect.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "PCG/CityLayoutCoordinator.h"
 #include "TBGameplayTags.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -69,13 +71,23 @@ void ADayCycleController::UpdateSunRotation()
 		}
 	}
 	if (!IsValid(LocalLight)) return;
+	FRotator Rotation;
+	if (TryGetSunRotation(Rotation))
+	{
+		LocalLight->SetActorRotation(Rotation);
+	}
+}
+
+bool ADayCycleController::TryGetSunRotation(FRotator& OutRotation) const
+{
+	if (!CycleState.bInitialized || !GetWorld()) return false;
 	const AGameStateBase* GameState = GetWorld()->GetGameState();
-	if (!GameState && GetNetMode() == NM_Client) return;
+	if (!GameState && GetNetMode() == NM_Client) return false;
 	const float ServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 	const float Elapsed = FMath::Max(0.0f, ServerTime - CycleState.StartServerTime);
-	FRotator Rotation = CycleState.InitialRotation;
-	Rotation.Pitch += FMath::Fmod(Elapsed / CycleState.CycleSeconds, 1.0f) * 360.0f;
-	LocalLight->SetActorRotation(Rotation);
+	OutRotation = CycleState.InitialRotation;
+	OutRotation.Pitch += FMath::Fmod(Elapsed / CycleState.CycleSeconds, 1.0f) * 360.0f;
+	return true;
 }
 
 void ADayCycleController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -92,6 +104,52 @@ UDaySystemComponent::UDaySystemComponent()
 	static const ConstructorHelpers::FClassFinder<UGameplayEffect> DefaultSunlightDamageEffect(
 		TEXT("/Game/_Game/Blueprints/AbilitySystem/GE_SunlightDamage"));
 	SunlightDamageEffect = DefaultSunlightDamageEffect.Class;
+}
+
+bool UDaySystemComponent::TryGetDayNightDialAngle(float& OutAngle)
+{
+	UWorld* World = GetWorld();
+	if (!World) return false;
+
+	const double Now = World->GetTimeSeconds();
+	if (Now >= NextDialSourceSearchTime)
+	{
+		NextDialSourceSearchTime = Now + 1.0;
+		if (!DialCity.IsValid())
+		{
+			DialCity = Cast<ACityLayoutCoordinator>(UGameplayStatics::GetActorOfClass(this, ACityLayoutCoordinator::StaticClass()));
+		}
+		if (!DialCycleController.IsValid())
+		{
+			DialCycleController = Cast<ADayCycleController>(UGameplayStatics::GetActorOfClass(this, ADayCycleController::StaticClass()));
+		}
+	}
+
+	if (ACityLayoutCoordinator* City = DialCity.Get())
+	{
+		double Hour;
+		if (!City->TryGetBattlefieldHour(Hour)) return false;
+
+		// 낮과 밤의 길이가 달라도 전환 시각에 각각 반 바퀴 완료
+		constexpr double Dawn = ACityLayoutCoordinator::DawnHour;
+		constexpr double Dusk = ACityLayoutCoordinator::DuskHour;
+		if (Hour > Dawn && Hour < Dusk)
+		{
+			OutAngle = -180.0 + 180.0 * (Hour - Dawn) / (Dusk - Dawn);
+		}
+		else
+		{
+			const double NightHour = Hour < Dusk ? Hour + 24.0 : Hour;
+			OutAngle = 180.0 * (NightHour - Dusk) / (24.0 + Dawn - Dusk);
+		}
+		return true;
+	}
+
+	const ADayCycleController* Controller = DialCycleController.Get();
+	FRotator SunRotation;
+	if (!Controller || !Controller->TryGetSunRotation(SunRotation)) return false;
+	OutAngle = FRotator::NormalizeAxis(SunRotation.Pitch);
+	return true;
 }
 
 void UDaySystemComponent::BeginPlay()
@@ -213,6 +271,7 @@ UDirectionalLightComponent* UDaySystemComponent::ResolveSunLight(double Now)
 
 void UDaySystemComponent::TraceSunlight()
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(Day_TraceSunlight);
 	const ATBLevelManager* Manager = Cast<ATBLevelManager>(GetOwner());
 	UWorld* World = GetWorld();
 	if (!Manager || !Manager->HasAuthority() || !World) return;
@@ -225,6 +284,14 @@ void UDaySystemComponent::TraceSunlight()
 	const bool bSunIsUp = TowardSun.Z > 0.0 && Sun->Intensity > 0.0f && Sun->IsVisible();
 	const bool bMatchReady = Manager->IsLocalCityReady() && Manager->IsMatchStarted();
 	const FVector Ray = TowardSun * FMath::Max(1.0f, TraceDistance);
+	TArray<TWeakObjectPtr<ATBCapturePoint>, TInlineAllocator<8>> CapturePoints;
+	if (bMatchReady && bSunIsUp)
+	{
+		for (TActorIterator<ATBCapturePoint> Point(World); Point; ++Point)
+		{
+			if (!Point->IsConsumed()) CapturePoints.Add(*Point);
+		}
+	}
 
 	for (auto It = NextSunlightDamageTimes.CreateIterator(); It; ++It)
 	{
@@ -238,13 +305,13 @@ void UDaySystemComponent::TraceSunlight()
 		const bool bValidPlayerTrace = bHasValidSunTrace && bMatchReady && !Player.IsDead()
 			&& Player.TryGetFirstPersonCameraLocation(CameraLocation);
 		bool bProtectedByCapturePoint = false;
-		for (TActorIterator<ATBCapturePoint> Point(World); Point; ++Point)
+		if (bValidPlayerTrace)
 		{
-			if (Point->IsPlayerInRange(Player))
+			bProtectedByCapturePoint = CapturePoints.ContainsByPredicate([&Player](const auto& Entry)
 			{
-				bProtectedByCapturePoint = true;
-				break;
-			}
+				const ATBCapturePoint* Point = Entry.Get();
+				return Point && Point->IsPlayerInRange(Player);
+			});
 		}
 		const bool bExposed = bValidPlayerTrace && bSunIsUp && !bProtectedByCapturePoint
 			&& TracePlayer(Player, *Sun, CameraLocation, Ray);
