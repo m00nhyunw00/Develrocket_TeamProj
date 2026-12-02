@@ -22,6 +22,29 @@ void ATBStartGameNPC::BeginPlay()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[StartGameNPC] LobbyManager not found"));
 	}
+	else
+	{
+		CachedLobbyManager->OnLobbyChangedEvent.AddUObject(this, &ThisClass::HandleLobbyChanged);
+	}
+
+	// 구독 전에 이미 전원 준비였을 수 있으니 시작 시 한 번 맞춤
+	HandleLobbyChanged();
+}
+
+void ATBStartGameNPC::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (ATBLobbyManager* Manager = CachedLobbyManager.Get())
+	{
+		Manager->OnLobbyChangedEvent.RemoveAll(this);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void ATBStartGameNPC::HandleLobbyChanged()
+{
+	const ATBLobbyManager* Manager = CachedLobbyManager.Get();
+	SetStateEffectActive(Manager && Manager->CanStartGame());
 }
 
 bool ATBStartGameNPC::CanInteract_Implementation(AActor* InteractInstigator) const

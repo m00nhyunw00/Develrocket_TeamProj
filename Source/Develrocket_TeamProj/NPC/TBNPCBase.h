@@ -8,6 +8,7 @@
 class UCapsuleComponent;
 class USkeletalMeshComponent;
 class UAnimMontage;
+class UNiagaraComponent;
 
 UCLASS(Abstract)
 class DEVELROCKET_TEAMPROJ_API ATBNPCBase : public AActor, public ITBInteractInterface
@@ -31,6 +32,9 @@ public:
 	// 반환값: 재생 길이(초). 재생하지 못하면 0
 	float PlayCinematicMontage(UAnimMontage* Montage);
 
+	// [로컬] 상태 이펙트(불타오름) 켜기/끄기. 이미 같은 상태면 무시 (재시작 방지)
+	void SetStateEffectActive(bool bActive);
+
 protected:
 	// 컴포넌트 ----------------------
 
@@ -41,6 +45,10 @@ protected:
 	// 외형 전담 (충돌 없음)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USkeletalMeshComponent> Mesh;
+
+	// 상태 연출용 이펙트 (자동 재생 꺼짐, 에셋·소켓은 BP에서 지정, 비우면 연출 없음)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UNiagaraComponent> StateEffect;
 
 	// 상호작용 데이터 ----------------------
 
@@ -69,4 +77,7 @@ protected:
 
 	// [로컬] 이 머신에서 NPC 메시에 반응 몽타주 재생
 	void PlayReactMontage();
+
+private:
+	bool bStateEffectActive = false;
 };

@@ -53,6 +53,9 @@ public:
 	int32 GetReadyCount() const;
 	int32 GetMinPlayersToStart() const { return MinPlayersToStart; }
 
+	// [모든 머신] 이 플레이어가 준비완료인지 (복제된 Entries 기준, 목록에 없으면 false)
+	bool IsPlayerReady(const APlayerState* PlayerState) const;
+
 	FOnTBLobbyChanged OnLobbyChangedEvent;
 	
 	// [서버] 직업 변경 결재: 규칙 확인 + 장부 기록(직업, 준비 해제)

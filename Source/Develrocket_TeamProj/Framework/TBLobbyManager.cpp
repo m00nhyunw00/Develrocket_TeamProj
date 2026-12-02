@@ -187,6 +187,16 @@ int32 ATBLobbyManager::GetReadyCount() const
 	return Count;
 }
 
+bool ATBLobbyManager::IsPlayerReady(const APlayerState* PlayerState) const
+{
+	// FindEntry는 수정용(non-const)이라 조회 전용으로 따로 찾음
+	const FTBLobbyReadyEntry* Entry = Entries.FindByPredicate([PlayerState](const FTBLobbyReadyEntry& Candidate)
+	{
+		return Candidate.PlayerState == PlayerState;
+	});
+	return Entry && Entry->bReady;
+}
+
 bool ATBLobbyManager::CanStartGame() const
 {
 	// 최소 인원 충족 + 전원 준비 (호스트 포함)

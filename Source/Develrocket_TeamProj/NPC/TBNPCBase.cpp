@@ -3,6 +3,7 @@
 #include "Animation/AnimMontage.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "NiagaraComponent.h"
 #include "TBGameplayTags.h"
 
 ATBNPCBase::ATBNPCBase()
@@ -20,6 +21,11 @@ ATBNPCBase::ATBNPCBase()
 	Mesh->SetupAttachment(Capsule);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetRelativeLocation(FVector(0.0f, 0.0f, -88.0f));
+
+	// 상태 이펙트: 메시에 붙이고 꺼둔 채 시작 (켜는 판단은 자식 NPC가 함)
+	StateEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("StateEffect"));
+	StateEffect->SetupAttachment(Mesh);
+	StateEffect->SetAutoActivate(false);
 
 	InteractPrompt = FText::FromString(TEXT("상호작용"));
 }
@@ -94,4 +100,24 @@ float ATBNPCBase::PlayCinematicMontage(UAnimMontage* Montage)
 
 	// 반응 몽타주(AM_Ready 등)가 재생 중이어도 연출이 우선
 	return AnimInstance->Montage_Play(Montage);
+}
+
+void ATBNPCBase::SetStateEffectActive(bool bActive)
+{
+	// 같은 상태로 다시 Activate하면 이펙트가 처음부터 재시작되므로 바뀔 때만 처리
+	if (!StateEffect || bStateEffectActive == bActive)
+	{
+		return;
+	}
+	bStateEffectActive = bActive;
+
+	if (bActive)
+	{
+		StateEffect->Activate(true);
+	}
+	else
+	{
+		// 새 입자만 멈추고 남은 불길은 자연스럽게 사그라짐
+		StateEffect->Deactivate();
+	}
 }
