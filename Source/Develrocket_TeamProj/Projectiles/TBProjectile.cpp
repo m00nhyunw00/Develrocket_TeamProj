@@ -165,7 +165,11 @@ void ATBProjectile::ConfigureCollisionLayout()
         USceneComponent* PreviousParent = ProjectileMesh->GetAttachParent();
         const FName PreviousSocket = ProjectileMesh->GetAttachSocketName();
         const float Scale = FMath::IsFinite(CoreCollisionScale) ? FMath::Clamp(CoreCollisionScale, 0.01f, 1.0f) : 0.7f;
-        CoreCollision->SetStaticMesh(ProjectileMesh->GetStaticMesh());
+        // BP에서 지정한 중심 충돌 메시 우선, 미지정 시 기존 외형 메시 사용
+        if (!CoreCollision->GetStaticMesh())
+        {
+            CoreCollision->SetStaticMesh(ProjectileMesh->GetStaticMesh());
+        }
         CoreCollision->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
         SetRootComponent(CoreCollision);
         FTransform CoreTransform = VisualTransform;
@@ -483,7 +487,7 @@ bool ATBProjectile::ResolveSeparatedSweep(const FVector& Delta, const FQuat& New
     Params.bTraceComplex = false;
     Params.bFindInitialOverlaps = true;
 
-    // 동일한 단순 충돌 메시의 작은 중심으로 가장 이른 소멸 지점 계산
+    // 중심 충돌 메시의 단순 형상으로 가장 이른 소멸 지점 계산
     TArray<FHitResult> CoreHits;
     GetWorld()->ComponentSweepMulti(CoreHits, CoreCollision, Start, End, NewRotation, Params);
     FHitResult FirstCoreHit;
