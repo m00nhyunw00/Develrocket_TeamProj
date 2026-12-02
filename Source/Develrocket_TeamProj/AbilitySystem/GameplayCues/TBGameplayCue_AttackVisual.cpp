@@ -3,6 +3,7 @@
 #include "Character/Player/TBPlayer.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TBAttackAfterimageComponent.h"
+#include "Components/TBAttackMovementTrailComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraComponent.h"
@@ -34,6 +35,10 @@ FTBAttackAttachedVisualSettings* FTBAttackVisualSettings::GetAttachmentSettings(
 	{
 		return &Firearm.WeaponEffect;
 	}
+	if (VisualType == ETBAttackVisualType::MovementTrail)
+	{
+		return &MovementTrail.Attachment;
+	}
 	return VisualType == ETBAttackVisualType::BladeTrail ? &BladeTrail.Attachment : nullptr;
 }
 
@@ -42,6 +47,10 @@ const FTBAttackAttachedVisualSettings* FTBAttackVisualSettings::GetAttachmentSet
 	if (VisualType == ETBAttackVisualType::Firearm)
 	{
 		return &Firearm.WeaponEffect;
+	}
+	if (VisualType == ETBAttackVisualType::MovementTrail)
+	{
+		return &MovementTrail.Attachment;
 	}
 	return VisualType == ETBAttackVisualType::BladeTrail ? &BladeTrail.Attachment : nullptr;
 }
@@ -144,6 +153,11 @@ bool UTBGameplayCue_AttackVisual::OnExecute_Implementation(AActor* MyTarget, con
 	{
 		return SpawnBodyAfterimage(Player, Settings);
 	}
+	// 지속 이동 효과는 GE의 시작·제거 이벤트로만 수명 관리
+	if (Settings.VisualType == ETBAttackVisualType::MovementTrail)
+	{
+		return false;
+	}
 	if (!IsValid(Mesh))
 	{
 		return false;
@@ -173,6 +187,10 @@ bool UTBGameplayCue_AttackVisual::OnActive_Implementation(AActor* MyTarget, cons
 
 	// Static Cue의 공유 CDO 대신 대상 캐릭터의 컴포넌트에 실행 식별자 보관
 	const FName ActiveCueTag = Parameters.OriginalTag.GetTagName();
+	if (Settings.VisualType == ETBAttackVisualType::MovementTrail)
+	{
+		return SpawnMovementTrail(Player, Settings, ActiveCueTag);
+	}
 	TInlineComponentArray<UTBAttackAfterimageComponent*> Afterimages(Player);
 	for (UTBAttackAfterimageComponent* Component : Afterimages)
 	{
@@ -206,6 +224,18 @@ bool UTBGameplayCue_AttackVisual::OnActive_Implementation(AActor* MyTarget, cons
 	return SpawnAttachedVisual(Player->GetWorld(), AttachComponent, Settings, ActiveCueTag);
 }
 
+bool UTBGameplayCue_AttackVisual::WhileActive_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
+{
+	FTBAttackVisualSettings Settings;
+	if (!ResolveSettings(Parameters, Settings) || Settings.VisualType != ETBAttackVisualType::MovementTrail)
+	{
+		return false;
+	}
+
+	// OnActive와 함께 수신돼도 이미 방출 중인 컴포넌트 재사용
+	return OnActive_Implementation(MyTarget, Parameters);
+}
+
 bool UTBGameplayCue_AttackVisual::OnRemove_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
 	ATBPlayer* Player = ResolveVisualPlayer(MyTarget, Parameters);
@@ -216,6 +246,18 @@ bool UTBGameplayCue_AttackVisual::OnRemove_Implementation(AActor* MyTarget, cons
 	}
 
 	const FName ActiveCueTag = Parameters.OriginalTag.GetTagName();
+	if (Settings.VisualType == ETBAttackVisualType::MovementTrail)
+	{
+		TInlineComponentArray<UTBAttackMovementTrailComponent*> Trails(Player);
+		for (UTBAttackMovementTrailComponent* Trail : Trails)
+		{
+			if (IsValid(Trail) && Trail->ComponentHasTag(ActiveCueTag))
+			{
+				Trail->StopEmission();
+			}
+		}
+		return true;
+	}
 	TInlineComponentArray<UTBAttackAfterimageComponent*> Afterimages(Player);
 	for (UTBAttackAfterimageComponent* Component : Afterimages)
 	{
@@ -259,6 +301,37 @@ bool UTBGameplayCue_AttackVisual::ResolveSettings(const FGameplayCueParameters& 
 	}
 
 	OutSettings = *Settings;
+	return true;
+}
+
+bool UTBGameplayCue_AttackVisual::SpawnMovementTrail(ATBPlayer* Player, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const
+{
+	if (!IsValid(Player) || !Player->GetWorld() || ActiveCueTag.IsNone())
+	{
+		return false;
+	}
+
+	TInlineComponentArray<UTBAttackMovementTrailComponent*> Trails(Player);
+	for (UTBAttackMovementTrailComponent* Trail : Trails)
+	{
+		if (IsValid(Trail) && Trail->ComponentHasTag(ActiveCueTag) && Trail->IsEmitting())
+		{
+			return true;
+		}
+	}
+
+	UTBAttackMovementTrailComponent* Trail = NewObject<UTBAttackMovementTrailComponent>(Player, NAME_None, RF_Transient);
+	if (!IsValid(Trail))
+	{
+		return false;
+	}
+	Trail->ComponentTags.Add(ActiveCueTag);
+	Trail->RegisterComponent();
+	if (!Trail->Start(Player, Settings.MovementTrail))
+	{
+		Trail->DestroyComponent();
+		return false;
+	}
 	return true;
 }
 

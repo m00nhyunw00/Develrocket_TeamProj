@@ -72,6 +72,9 @@ bool UTBGameplayCue_Impact::OnExecute_Implementation(AActor* MyTarget, const FGa
 
     if (IsValid(Decal))
     {
+        // 월드 자국과 본 부착 상처에 Cue BP별 화면 크기 페이드 설정 적용
+        Decal->SetFadeScreenSize(FMath::Max(0.0f, DecalFadeScreenSize));
+
         // 풀 재사용 시 피격 데칼만 식별할 수 있도록 표시
         Decal->ComponentTags.AddUnique(FName(TEXT("TB.HitImpactDecal")));
         if (UMaterialInstanceDynamic* Material = Decal->CreateDynamicMaterialInstance())

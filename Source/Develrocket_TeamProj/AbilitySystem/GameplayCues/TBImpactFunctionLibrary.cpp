@@ -3,11 +3,34 @@
 #include "AbilitySystem/GameplayCues/TBImpactEffectContext.h"
 #include "AbilitySystemComponent.h"
 #include "Character/TBCharacterBase.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/HitResult.h"
+#include "GameFramework/Volume.h"
+#include "TBGameplayTags.h"
 
 namespace
 {
+    // 표면과 베기 방향을 전달하는 공통 순간 Cue, 배경은 컴포넌트 복제에 의존하지 않음
+    void ExecuteSlashCue(ATBCharacterBase* Attacker, UAbilitySystemComponent* ASC, const FGameplayTag& CueTag, const FHitResult& SurfaceHit, const FVector& SlashDirection, bool bIncludeHitResult)
+    {
+        FTBImpactEffectContext* Context = new FTBImpactEffectContext();
+        Context->AddInstigator(Attacker, Attacker);
+        if (bIncludeHitResult)
+        {
+            Context->AddHitResult(SurfaceHit, true);
+        }
+        Context->SlashDirection = SlashDirection.ContainsNaN() ? FVector::ZeroVector : SlashDirection.GetSafeNormal();
+        FGameplayCueParameters Parameters{FGameplayEffectContextHandle(Context)};
+        Parameters.Location = SurfaceHit.ImpactPoint;
+        Parameters.Normal = SurfaceHit.ImpactNormal;
+        Parameters.Instigator = Attacker;
+        Parameters.EffectCauser = Attacker;
+
+        FScopedPredictionWindow PredictionWindow(ASC, FPredictionKey(), false);
+        ASC->ExecuteGameplayCue(CueTag, Parameters);
+    }
+
     // 캡슐·초기 겹침 판정을 시각용 물리 에셋 표면과 본 정보로 보완
     FHitResult ResolveSlashSurface(ATBCharacterBase* Attacker, const FHitResult& Hit)
     {
@@ -46,6 +69,33 @@ namespace
         if (Result.ImpactNormal.IsNearlyZero()) Result.ImpactNormal = -Incoming;
         return Result;
     }
+
+    // 환경의 단순 충돌면·시작 겹침을 실제 메시 표면으로 보완
+    bool ResolveWorldSlashSurface(ATBCharacterBase* Attacker, const FHitResult& Hit, FHitResult& OutHit)
+    {
+        UPrimitiveComponent* Component = Hit.GetComponent();
+        const FVector Point = Hit.ImpactPoint;
+        if (!IsValid(Component) || Point.ContainsNaN()) return false;
+
+        FVector Normal = Hit.ImpactNormal.GetSafeNormal();
+        if (Normal.IsNearlyZero()) Normal = Hit.Normal.GetSafeNormal();
+        if (Normal.IsNearlyZero()) Normal = (Attacker->GetActorLocation() - Point).GetSafeNormal();
+        if (Normal.ContainsNaN() || Normal.IsNearlyZero()) return false;
+
+        const float Reach = FMath::Max(32.0f, Hit.PenetrationDepth + 16.0f);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(WorldSlashImpactSurface), true);
+        if (Component->LineTraceComponent(OutHit, Point + Normal * Reach, Point - Normal * Reach, Query)
+            && !OutHit.ImpactPoint.ContainsNaN() && !OutHit.ImpactNormal.ContainsNaN() && !OutHit.ImpactNormal.IsNearlyZero())
+        {
+            return true;
+        }
+
+        // 시작 겹침의 내부 지점을 그대로 사용하면 공중이나 벽 내부에 자국이 생김
+        if (Hit.bStartPenetrating || Hit.ImpactNormal.ContainsNaN() || Hit.ImpactNormal.IsNearlyZero()) return false;
+        OutHit = Hit;
+        OutHit.ImpactNormal = Hit.ImpactNormal.GetSafeNormal();
+        return true;
+    }
 }
 
 void TBImpact::ExecuteSlash(ATBCharacterBase* Attacker, const FHitResult& HitResult, const FVector& SlashDirection)
@@ -59,16 +109,27 @@ void TBImpact::ExecuteSlash(ATBCharacterBase* Attacker, const FHitResult& HitRes
     if (!CueTag.IsValid()) return;
 
     const FHitResult SurfaceHit = ResolveSlashSurface(Attacker, HitResult);
-    FTBImpactEffectContext* Context = new FTBImpactEffectContext();
-    Context->AddInstigator(Attacker, Attacker);
-    Context->AddHitResult(SurfaceHit, true);
-    Context->SlashDirection = SlashDirection.ContainsNaN() ? FVector::ZeroVector : SlashDirection.GetSafeNormal();
-    FGameplayCueParameters Parameters{FGameplayEffectContextHandle(Context)};
-    Parameters.Location = SurfaceHit.ImpactPoint;
-    Parameters.Normal = SurfaceHit.ImpactNormal;
-    Parameters.Instigator = Attacker;
-    Parameters.EffectCauser = Attacker;
+    ExecuteSlashCue(Attacker, ASC, CueTag, SurfaceHit, SlashDirection, true);
+}
 
-    FScopedPredictionWindow PredictionWindow(ASC, FPredictionKey(), false);
-    ASC->ExecuteGameplayCue(CueTag, Parameters);
+void TBImpact::ExecuteWorldSlash(ATBCharacterBase* Attacker, const FHitResult& HitResult, const FVector& SlashDirection)
+{
+    AActor* Target = HitResult.GetActor();
+    UPrimitiveComponent* Component = HitResult.GetComponent();
+    if (!IsValid(Attacker) || !Attacker->HasAuthority() || Attacker->IsActionBlocked()
+        || !IsValid(Target) || Target == Attacker || Target->IsA<APawn>() || Target->IsA<AVolume>()
+        || !IsValid(Component) || !HitResult.bBlockingHit)
+    {
+        return;
+    }
+
+    const ECollisionChannel ObjectType = Component->GetCollisionObjectType();
+    if (ObjectType != ECC_WorldStatic && ObjectType != ECC_WorldDynamic) return;
+
+    UAbilitySystemComponent* ASC = Attacker->GetAbilitySystemComponent();
+    if (!IsValid(ASC) || ASC->GetAvatarActor() != Attacker || ASC->HasMatchingGameplayTag(TBGameplayTags::State_Dead)) return;
+
+    FHitResult SurfaceHit;
+    if (!ResolveWorldSlashSurface(Attacker, HitResult, SurfaceHit)) return;
+    ExecuteSlashCue(Attacker, ASC, TBGameplayTags::GameplayCue_Impact_Slash_World, SurfaceHit, SlashDirection, false);
 }

@@ -61,6 +61,7 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack, "GameplayCue.Blackwood.Attack");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Fire, "GameplayCue.Blackwood.Attack.Fire");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Melee, "GameplayCue.Blackwood.Attack.Melee");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Sprint, "GameplayCue.Blackwood.Attack.Sprint");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Empowered, "GameplayCue.Blackwood.Empowered");
 	
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Amanai_Attack, "GameplayCue.Amanai.Attack");
