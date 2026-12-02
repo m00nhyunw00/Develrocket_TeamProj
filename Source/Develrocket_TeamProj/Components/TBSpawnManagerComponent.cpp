@@ -71,6 +71,8 @@ void UTBSpawnManagerComponent::UpdatePools()
 	if (!IsValid(PoolOwner) || !PoolOwner->HasAuthority() || !IsValid(City) || !City->bLocalCityReady) return;
 	UWorld* World = GetWorld();
 	if (!World) return;
+	bool bIsNight = false;
+	const bool bHasCityTime = City->TryGetBattlefieldNight(bIsNight);
 	NextSpawnTimes.SetNum(PoolOwner->RuntimeSpawnPools.Num());
 	for (int32 Index = 0; Index < PoolOwner->RuntimeSpawnPools.Num(); ++Index)
 	{
@@ -80,6 +82,9 @@ void UTBSpawnManagerComponent::UpdatePools()
 		Entry.ActiveActors.RemoveAll([](const TObjectPtr<AActor>& Actor) { return !IsValid(Actor); });
 		Entry.AvailableActors.RemoveAll([](const TObjectPtr<AActor>& Actor) { return !IsValid(Actor); });
 		if (!Config.bSpawnOnInterval || !Config.ActorClass || Config.PoolSize <= 0 || Config.MaxActiveCount <= 0) continue;
+		const ATBMonster* MonsterDefaults = Cast<ATBMonster>(Config.ActorClass->GetDefaultObject());
+		if (MonsterDefaults && MonsterDefaults->GetMonsterBehavior() != ETBMonsterBehavior::Hunter
+			&& bHasCityTime && !bIsNight) continue;
 		if (!Config.ActorClass->ImplementsInterface(UTBPoolInterface::StaticClass()))
 		{
 			if (NextSpawnTimes[Index] <= World->GetTimeSeconds())

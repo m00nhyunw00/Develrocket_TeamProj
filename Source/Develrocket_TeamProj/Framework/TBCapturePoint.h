@@ -24,6 +24,7 @@ public:
 	void EnableCityBeacon();
 	void SetCityNight(bool bIsNight);
 	bool IsConsumed() const { return ConsumedServerTime >= 0.0; }
+	bool IsPlayerInRange(const ATBPlayer& Player) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -41,6 +42,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Lightning")
 	TObjectPtr<UInstancedStaticMeshComponent> LightningSegments;
+
+	UPROPERTY(VisibleAnywhere, Category = "Capture Point")
+	TObjectPtr<UInstancedStaticMeshComponent> RangeRing;
 
 	UPROPERTY(VisibleAnywhere, Category = "Capture Point")
 	TObjectPtr<UStaticMeshComponent> CityBeacon;

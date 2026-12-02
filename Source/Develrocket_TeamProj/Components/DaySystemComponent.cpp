@@ -11,6 +11,7 @@
 #include "Components/SceneComponent.h"
 #include "EngineUtils.h"
 #include "Framework/TBLevelManager.h"
+#include "Framework/TBCapturePoint.h"
 #include "GameplayEffect.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -236,7 +237,17 @@ void UDaySystemComponent::TraceSunlight()
 		FVector CameraLocation;
 		const bool bValidPlayerTrace = bHasValidSunTrace && bMatchReady && !Player.IsDead()
 			&& Player.TryGetFirstPersonCameraLocation(CameraLocation);
-		const bool bExposed = bValidPlayerTrace && bSunIsUp && TracePlayer(Player, *Sun, CameraLocation, Ray);
+		bool bProtectedByCapturePoint = false;
+		for (TActorIterator<ATBCapturePoint> Point(World); Point; ++Point)
+		{
+			if (Point->IsPlayerInRange(Player))
+			{
+				bProtectedByCapturePoint = true;
+				break;
+			}
+		}
+		const bool bExposed = bValidPlayerTrace && bSunIsUp && !bProtectedByCapturePoint
+			&& TracePlayer(Player, *Sun, CameraLocation, Ray);
 		bSunTraceClear |= bExposed;
 
 		// Keep existing character Blueprints' sunlight queries working without a second timer.

@@ -29,23 +29,8 @@ void ACityLayoutCoordinator::UpdateBattlefieldCapturePoints()
         return;
     }
 
-    if (!BattlefieldSky.IsValid())
-    {
-        static const FSoftClassPath SkyClassPath(
-            TEXT("/Game/_Assets/_Original/DayNightCycle/Components/BP_DayNightCycle.BP_DayNightCycle_C"));
-        UClass* SkyClass = SkyClassPath.ResolveClass();
-        if (!SkyClass) return;
-        TActorIterator<AActor> Sky(GetWorld(), SkyClass);
-        if (!Sky) return;
-        BattlefieldSky = *Sky;
-    }
-
-    const AActor* Sky = BattlefieldSky.Get();
-    const FNumericProperty* Time = FindFProperty<FNumericProperty>(Sky->GetClass(), TEXT("Time"));
-    if (!Time || !Time->IsFloatingPoint()) return;
-    const double Hour = Time->GetFloatingPointPropertyValue(Time->ContainerPtrToValuePtr<void>(Sky));
-    // Use the same hours as the city sky's CheckLight event.
-    const bool bNight = Hour >= 20.0 || Hour <= 6.0;
+    bool bNight = false;
+    if (!TryGetBattlefieldNight(bNight)) return;
 
     BattlefieldCapturePoints.RemoveAllSwap([](const TWeakObjectPtr<ATBCapturePoint>& Point)
     {
@@ -64,6 +49,28 @@ void ACityLayoutCoordinator::UpdateBattlefieldCapturePoints()
     {
         SpawnBattlefieldCapturePoints(Level);
     }
+}
+
+bool ACityLayoutCoordinator::TryGetBattlefieldNight(bool& bOutIsNight)
+{
+    if (!BattlefieldSky.IsValid())
+    {
+        static const FSoftClassPath SkyClassPath(
+            TEXT("/Game/_Assets/_Original/DayNightCycle/Components/BP_DayNightCycle.BP_DayNightCycle_C"));
+        UClass* SkyClass = SkyClassPath.ResolveClass();
+        if (!SkyClass) return false;
+        TActorIterator<AActor> Sky(GetWorld(), SkyClass);
+        if (!Sky) return false;
+        BattlefieldSky = *Sky;
+    }
+
+    const AActor* Sky = BattlefieldSky.Get();
+    const FNumericProperty* Time = FindFProperty<FNumericProperty>(Sky->GetClass(), TEXT("Time"));
+    if (!Time || !Time->IsFloatingPoint()) return false;
+    const double Hour = Time->GetFloatingPointPropertyValue(Time->ContainerPtrToValuePtr<void>(Sky));
+    if (!FMath::IsFinite(Hour)) return false;
+    bOutIsNight = Hour >= 20.0 || Hour <= 6.0;
+    return true;
 }
 
 void ACityLayoutCoordinator::SpawnBattlefieldCapturePoints(const ATBLevelManager& Level)

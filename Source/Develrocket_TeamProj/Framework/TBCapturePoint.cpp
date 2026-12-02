@@ -2,6 +2,7 @@
 
 #include "Character/Player/TBPlayer.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -45,7 +46,7 @@ ATBCapturePoint::ATBCapturePoint()
 
 	CaptureSphere = CreateDefaultSubobject<USphereComponent>(TEXT("CaptureSphere"));
 	SetRootComponent(CaptureSphere);
-	CaptureSphere->InitSphereRadius(450.0f);
+	CaptureSphere->InitSphereRadius(1000.0f);
 	CaptureSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	CaptureSphere->SetGenerateOverlapEvents(false);
 	CaptureSphere->SetCanEverAffectNavigation(false);
@@ -78,13 +79,22 @@ ATBCapturePoint::ATBCapturePoint()
 	LightningSegments->SetStaticMesh(SegmentAsset.Object);
 	LightningSegments->SetMaterial(0, BoltMaterial.Object);
 
+	RangeRing = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RangeRing"));
+	RangeRing->SetupAttachment(CaptureSphere);
+	RangeRing->SetMobility(EComponentMobility::Movable);
+	RangeRing->SetStaticMesh(SegmentAsset.Object);
+	RangeRing->SetMaterial(0, BoltMaterial.Object);
+	RangeRing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RangeRing->SetCanEverAffectNavigation(false);
+	RangeRing->SetCastShadow(false);
+
 	CityBeacon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CityBeacon"));
 	CityBeacon->SetupAttachment(CaptureSphere);
 	CityBeacon->SetMobility(EComponentMobility::Movable);
 	CityBeacon->SetStaticMesh(SegmentAsset.Object);
 	CityBeacon->SetMaterial(0, BoltMaterial.Object);
 	CityBeacon->SetRelativeLocation(FVector(0.0, 0.0, 5300.0));
-	CityBeacon->SetRelativeScale3D(FVector(0.65, 0.65, 300.0));
+	CityBeacon->SetRelativeScale3D(FVector(0.25, 0.25, 300.0));
 	CityBeacon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	CityBeacon->SetCanEverAffectNavigation(false);
 	CityBeacon->SetCastShadow(false);
@@ -99,6 +109,26 @@ void ATBCapturePoint::BeginPlay()
 
 	if (GetNetMode() != NM_DedicatedServer)
 	{
+		if (UStaticMesh* RingMesh = RangeRing->GetStaticMesh())
+		{
+			constexpr int32 SegmentCount = 128;
+			const double Radius = CaptureSphere->GetUnscaledSphereRadius();
+			const FVector Extent = RingMesh->GetBounds().BoxExtent;
+			for (int32 Index = 0; Index < SegmentCount; ++Index)
+			{
+				const double Angle = 2.0 * PI * Index / SegmentCount;
+				const double NextAngle = 2.0 * PI * (Index + 1) / SegmentCount;
+				const FVector Start(Radius * FMath::Cos(Angle), Radius * FMath::Sin(Angle), 5.0);
+				const FVector End(Radius * FMath::Cos(NextAngle), Radius * FMath::Sin(NextAngle), 5.0);
+				const FVector Direction = End - Start;
+				RangeRing->AddInstance(FTransform(FQuat::FindBetweenNormals(FVector::UpVector, Direction.GetSafeNormal()),
+					(Start + End) * 0.5, FVector(5.0 / Extent.X, 5.0 / Extent.Y, Direction.Size() * 0.5 / Extent.Z)));
+			}
+		}
+		if (UMaterialInstanceDynamic* Material = RangeRing->CreateDynamicMaterialInstance(0))
+		{
+			Material->SetVectorParameterValue(LightningColorParameter, LightningColor * LightningIntensity);
+		}
 		if (UMaterialInstanceDynamic* Material = LightningSegments->CreateDynamicMaterialInstance(0))
 		{
 			Material->SetVectorParameterValue(LightningColorParameter, LightningColor * LightningIntensity);
@@ -111,6 +141,16 @@ void ATBCapturePoint::BeginPlay()
 		GetWorldTimerManager().SetTimer(OccupancyTimer, this, &ThisClass::RefreshOccupancy, OccupancyInterval, true);
 		RefreshOccupancy();
 	}
+}
+
+bool ATBCapturePoint::IsPlayerInRange(const ATBPlayer& Player) const
+{
+	const UCapsuleComponent* Capsule = Player.GetCapsuleComponent();
+	if (IsConsumed() || !IsValid(Capsule) || !Capsule->IsQueryCollisionEnabled()) return false;
+	FVector Closest;
+	float DistanceSquared = 0.0f;
+	return Capsule->GetSquaredDistanceToCollision(CaptureSphere->GetComponentLocation(), DistanceSquared, Closest)
+		&& DistanceSquared <= FMath::Square(CaptureSphere->GetScaledSphereRadius());
 }
 
 void ATBCapturePoint::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -222,6 +262,7 @@ void ATBCapturePoint::OnRep_Consumed()
 {
 	UStaticMesh* FullMesh = PointMesh->GetStaticMesh();
 	PointMesh->SetVisibility(false);
+	RangeRing->SetVisibility(false);
 	LightningSegments->SetVisibility(false);
 	const double BreakAge = GetCaptureServerTime(*GetWorld()) - ConsumedServerTime;
 	const bool bRetractBeacon = bCityBeaconEnabled && GetNetMode() != NM_DedicatedServer && BreakAge < BeaconRetractionSeconds;

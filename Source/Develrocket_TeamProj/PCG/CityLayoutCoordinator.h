@@ -78,6 +78,7 @@ public:
     static bool IsChargeBreakableProp(const UPrimitiveComponent* Component);
     bool BreakChargePropsAlongPath(const FVector& Start, const FVector& End, const FVector& CapsuleExtent,
         const FVector& ChargeForward);
+    bool TryGetBattlefieldNight(bool& bOutIsNight);
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
