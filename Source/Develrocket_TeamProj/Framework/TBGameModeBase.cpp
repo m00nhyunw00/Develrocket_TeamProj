@@ -31,6 +31,13 @@ FString ATBGameModeBase::InitNewPlayer(APlayerController* NewPlayerController, c
 {
 	const FString Result = Super::InitNewPlayer(NewPlayerController, UniqueId, Options, Portal);
 
+	// 로비는 매번 직업을 새로 고름 → 전장에서 돌아와도 이전 직업을 복원하지 않음
+	// (복원하면 직업 선택 창이 '다시 열기'로 판단해 닫기 버튼을 보여 주고, 로비 목록과 직업이 어긋남)
+	if (bApplyLobbyRules)
+	{
+		return Result;
+	}
+
 	// PlayerState는 생성됨, 폰은 아직 없음
 	// 여기서 직업을 넣으면 이후 RestartPlayer가 해당 직업 폰으로 스폰
 	const UTBClassSelectionSubsystem* Selection = GetGameInstance()->GetSubsystem<UTBClassSelectionSubsystem>();
