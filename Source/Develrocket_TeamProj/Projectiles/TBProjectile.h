@@ -65,7 +65,7 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Projectile")
     TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
 
-    // 분리 모드에서 원본 메시를 축소하여 사용하는 소멸 판정 루트
+    // 분리 모드의 소멸 판정 루트, 별도 메시 미지정 시 원본 메시 축소 사용
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Projectile|Collision")
     TObjectPtr<UStaticMeshComponent> CoreCollision;
 
