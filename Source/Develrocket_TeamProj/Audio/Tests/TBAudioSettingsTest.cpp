@@ -60,7 +60,8 @@ bool FTBAudioSettingsTest::RunTest(const FString& Parameters)
 		CueManager->InitializeRuntimeObjectLibrary();
 		const UGameplayCueSet* CueSet = CueManager->GetRuntimeCueSet();
 		const FGameplayTag CueTags[] = { TBGameplayTags::GameplayCue_Player_Stealth, TBGameplayTags::GameplayCue_Player_BloodPulse,
-			TBGameplayTags::GameplayCue_Player_SunBurn, TBGameplayTags::GameplayCue_Player_DamageTaken };
+			TBGameplayTags::GameplayCue_Player_SunBurn, TBGameplayTags::GameplayCue_Player_DamageTaken,
+			TBGameplayTags::GameplayCue_Monster_Boom };
 		for (const FGameplayTag& Tag : CueTags)
 		{
 			TestTrue(FString::Printf(TEXT("%s has a cue notify"), *Tag.ToString()),

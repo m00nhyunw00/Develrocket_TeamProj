@@ -75,6 +75,7 @@ void ADayCycleController::UpdateSunRotation()
 	if (TryGetSunRotation(Rotation))
 	{
 		LocalLight->SetActorRotation(Rotation);
+		UpdateSunState();
 	}
 }
 
@@ -85,10 +86,9 @@ bool ADayCycleController::TryGetSunRotation(FRotator& OutRotation) const
 	if (!GameState && GetNetMode() == NM_Client) return false;
 	const float ServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 	const float Elapsed = FMath::Max(0.0f, ServerTime - CycleState.StartServerTime);
-	FRotator Rotation = CycleState.InitialRotation;
-	Rotation.Pitch += FMath::Fmod(Elapsed / CycleState.CycleSeconds, 1.0f) * 360.0f;
-	LocalLight->SetActorRotation(Rotation);
-	UpdateSunState();
+	OutRotation = CycleState.InitialRotation;
+	OutRotation.Pitch += FMath::Fmod(Elapsed / CycleState.CycleSeconds, 1.0f) * 360.0f;
+	return true;
 }
 
 ADayCycleController::FTBSunStateChanged ADayCycleController::OnSunStateChanged;
@@ -107,9 +107,6 @@ void ADayCycleController::UpdateSunState()
 		OnSunStateChanged.Broadcast(GetWorld(), bSunUp);
 	}
 	bLastSunUp = bSunUp;
-	OutRotation = CycleState.InitialRotation;
-	OutRotation.Pitch += FMath::Fmod(Elapsed / CycleState.CycleSeconds, 1.0f) * 360.0f;
-	return true;
 }
 
 void ADayCycleController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

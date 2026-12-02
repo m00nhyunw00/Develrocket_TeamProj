@@ -1,4 +1,7 @@
 #include "TBMonster.h"
+#include "Audio/TBAudioTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "AI/TBAIMovementVisibilitySubsystem.h"
 
 #include "AIController.h"
@@ -6,6 +9,7 @@
 #include "AI/AIControler/Monster/TBMonsterAIController.h"
 #include "AI/TBMonsterSkillSet.h"
 #include "AbilitySystemGlobals.h"
+#include "GameplayCueManager.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/TBMonsterAttributeSet.h"
 #include "AbilitySystem/Abilities/Monster/TBGameplayAbility_Monster_Stagger.h"
@@ -43,6 +47,12 @@ void ATBMonster::MulticastPlayBoomEffect_Implementation(UNiagaraSystem* Effect, 
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Location, FRotator::ZeroRotator, FVector(Scale));
 	}
+
+	// 폭발 소리는 GC_Monster_Boom이 담당, 몬스터가 곧바로 풀로 돌아가므로 이 신뢰성 RPC 안에서 로컬 실행
+	FGameplayCueParameters CueParameters;
+	CueParameters.Location = Location;
+	UAbilitySystemGlobals::Get().GetGameplayCueManager()->ExecuteGameplayCue_NonReplicated(
+		this, TBGameplayTags::GameplayCue_Monster_Boom, CueParameters);
 }
 
 ATBMonster::ATBMonster(const FObjectInitializer& ObjectInitializer)
@@ -98,6 +108,32 @@ void ATBMonster::BeginPlay()
 
 	// 서버와 클라이언트에서 몬스터 자신을 ASC의 OwnerActor·AvatarActor로 연결
 	InitializeMonsterAbilitySystem();
+
+	// 평상시 울음은 연출 전용이라 복제 없이 각 화면에서 따로 무작위 재생
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		ScheduleIdleSound();
+	}
+}
+
+void ATBMonster::ScheduleIdleSound()
+{
+	if (IdleSounds.IsEmpty())
+	{
+		return;
+	}
+	const float Delay = static_cast<float>(FMath::FRandRange(FMath::Max(0.5, IdleSoundInterval.X), FMath::Max(IdleSoundInterval.X, IdleSoundInterval.Y)));
+	GetWorldTimerManager().SetTimer(IdleSoundTimer, this, &ThisClass::PlayIdleSound, Delay, false);
+}
+
+void ATBMonster::PlayIdleSound()
+{
+	// 풀에 들어가 숨겨진 몬스터와 죽은 몬스터는 건너뛰고 다음 차례만 예약
+	if (!IsHidden() && !IsDead())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, TBAudio::PickRandom(IdleSounds), GetActorLocation(), 1.0f, FMath::FRandRange(0.9f, 1.05f));
+	}
+	ScheduleIdleSound();
 }
 
 UTBMonsterMovementComponent* ATBMonster::GetMonsterMovement() const
