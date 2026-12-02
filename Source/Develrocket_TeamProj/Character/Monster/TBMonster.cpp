@@ -32,11 +32,11 @@
 #include "NiagaraFunctionLibrary.h"
 #include "Net/UnrealNetwork.h"
 
-void ATBMonster::MulticastPlayBoomEffect_Implementation(UNiagaraSystem* Effect, FVector_NetQuantize Location)
+void ATBMonster::MulticastPlayBoomEffect_Implementation(UNiagaraSystem* Effect, FVector_NetQuantize Location, float Scale)
 {
 	if (Effect && GetNetMode() != NM_DedicatedServer)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Location);
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Location, FRotator::ZeroRotator, FVector(Scale));
 	}
 }
 
