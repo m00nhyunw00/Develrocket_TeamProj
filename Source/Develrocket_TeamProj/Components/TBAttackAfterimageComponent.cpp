@@ -1,9 +1,12 @@
 #include "Components/TBAttackAfterimageComponent.h"
 
+#include "Camera/CameraComponent.h"
+#include "Character/Player/TBPlayer.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
@@ -12,6 +15,23 @@ namespace
 	constexpr int32 MaxAfterimageSnapshots = 8;
 	constexpr float MinAfterimageDistance = 30.0f;
 	const FName OpacityParameter(TEXT("Opacity"));
+
+	// 실제 자기 1인칭 화면에서만 사용할 카메라 전방 방향
+	bool TryGetFirstPersonViewDirection(AActor* Owner, FVector& OutDirection)
+	{
+		const ATBPlayer* Player = Cast<ATBPlayer>(Owner);
+		const APlayerController* Controller = Player ? Cast<APlayerController>(Player->GetController()) : nullptr;
+		const USkeletalMeshComponent* FirstPersonMesh = Player ? Player->GetFirstPersonMesh() : nullptr;
+		const UCameraComponent* Camera = FirstPersonMesh ? Cast<UCameraComponent>(FirstPersonMesh->GetAttachParent()) : nullptr;
+		if (!Player || !Player->IsLocallyControlled() || !Controller || !Controller->IsLocalController()
+			|| Controller->GetViewTarget() != Player || !IsValid(FirstPersonMesh) || FirstPersonMesh->bOwnerNoSee
+			|| FirstPersonMesh->bHiddenInGame || !FirstPersonMesh->IsVisible() || !IsValid(Camera) || !Camera->IsActive())
+		{
+			return false;
+		}
+		OutDirection = Camera->GetForwardVector();
+		return !OutDirection.ContainsNaN() && !OutDirection.IsNearlyZero();
+	}
 }
 
 UTBAttackAfterimageComponent::UTBAttackAfterimageComponent()
@@ -23,7 +43,7 @@ UTBAttackAfterimageComponent::UTBAttackAfterimageComponent()
 	SetIsReplicatedByDefault(false);
 }
 
-bool UTBAttackAfterimageComponent::Start(USkeletalMeshComponent* InSourceMesh, UMaterialInterface* InMaterial, float InEmissionDuration, float InSnapshotLifetime, float InSnapshotInterval, float InOpacity)
+bool UTBAttackAfterimageComponent::Start(USkeletalMeshComponent* InSourceMesh, UMaterialInterface* InMaterial, float InEmissionDuration, float InSnapshotLifetime, float InSnapshotInterval, float InOpacity, float InFirstPersonForwardOffset)
 {
 	AActor* Owner = GetOwner();
 	if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer
@@ -31,7 +51,8 @@ bool UTBAttackAfterimageComponent::Start(USkeletalMeshComponent* InSourceMesh, U
 		|| !FMath::IsFinite(InEmissionDuration) || InEmissionDuration <= 0.0f
 		|| !FMath::IsFinite(InSnapshotLifetime) || InSnapshotLifetime <= 0.0f
 		|| !FMath::IsFinite(InSnapshotInterval) || InSnapshotInterval <= 0.0f
-		|| !FMath::IsFinite(InOpacity) || InOpacity <= 0.0f)
+		|| !FMath::IsFinite(InOpacity) || InOpacity <= 0.0f
+		|| !FMath::IsFinite(InFirstPersonForwardOffset) || InFirstPersonForwardOffset < 0.0f)
 	{
 		return false;
 	}
@@ -54,6 +75,7 @@ bool UTBAttackAfterimageComponent::Start(USkeletalMeshComponent* InSourceMesh, U
 	SnapshotLifetime = InSnapshotLifetime;
 	SnapshotInterval = InSnapshotInterval;
 	InitialOpacity = FMath::Clamp(InOpacity, 0.0f, 1.0f);
+	FirstPersonForwardOffset = InFirstPersonForwardOffset;
 	TimeSinceSnapshot = 0.0f;
 	bHasSnapshotLocation = false;
 	bEmitting = true;
@@ -151,7 +173,14 @@ bool UTBAttackAfterimageComponent::SpawnSnapshot()
 	Afterimage->SetOwnerNoSee(false);
 	Afterimage->SetOnlyOwnerSee(false);
 	Afterimage->SetAbsolute(true, true, true);
-	Afterimage->SetWorldTransform(Mesh->GetComponentTransform());
+	FTransform SnapshotTransform = Mesh->GetComponentTransform();
+	FVector ViewDirection;
+	if (FirstPersonForwardOffset > 0.0f && TryGetFirstPersonViewDirection(Owner, ViewDirection))
+	{
+		// 생성 시 한 번만 전방 이동한 뒤 해당 월드 위치에 자세 고정
+		SnapshotTransform.AddToTranslation(ViewDirection * FirstPersonForwardOffset);
+	}
+	Afterimage->SetWorldTransform(SnapshotTransform);
 	Afterimage->RegisterComponent();
 	if (!Afterimage->IsRegistered())
 	{

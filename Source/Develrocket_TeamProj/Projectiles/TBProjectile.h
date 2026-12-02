@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Engine/HitResult.h"
+#include "Combat/TBHeadshotSettings.h"
 #include "TBProjectile.generated.h"
 
 class ATBCharacterBase;
@@ -31,7 +32,7 @@ public:
     FTBProjectileFinished OnFinished;
 
     // 발사 전 공격 정보 초기화
-    bool InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker, bool bInUseSlashImpact = false);
+    bool InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker, bool bInUseSlashImpact = false, const FTBHeadshotSettings& InHeadshotSettings = FTBHeadshotSettings());
 
     // 서버에서 투사체 발사
     virtual bool Launch();
@@ -154,6 +155,10 @@ private:
 
     // 발사 시 확정한 피해량
     float DamageAtLaunch = 0.0f;
+
+    // 어빌리티 종료 후에도 유지할 발사 당시 헤드샷 설정
+    UPROPERTY(Transient)
+    FTBHeadshotSettings HeadshotSettingsAtLaunch;
 
     // 명중 시 공격자의 행동 가능 상태 검사 여부
     bool bRequireUnblockedDamageSource = false;

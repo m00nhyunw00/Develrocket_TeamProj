@@ -173,6 +173,9 @@ public:
 	virtual bool ApplyMeleeDamage(const FHitResult& HitResult, float Damage) override;
 
 	virtual bool ApplyProjectileDamage(const FHitResult& HitResult, float Damage) override;
+
+	// 전신 메시의 피지컬 에셋 머리 바디 명중 여부
+	bool IsHeadshotHit(const FHitResult& HitResult) const;
 	
 	// 서버 피해 적용
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Player|Damage")
@@ -202,6 +205,9 @@ public:
 	bool IsDead() const;
 
 	void Die(ATBPlayerState* Killer = nullptr);
+
+	// 캐릭터별 사망 연출을 보장할 최소 부활 대기시간
+	virtual float GetMinimumRespawnDelay() const { return 0.0f; }
 
 	// 사망 태그 변화에 따른 캐릭터 상태 갱신
 	void HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCount);
@@ -245,12 +251,19 @@ protected:
 	// 부활로 죽은 폰이 제거될 때 데스 카메라 정리
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	// 공통 사망 상태와 카메라 적용 이후의 캐릭터별 연출 시작
+	virtual void OnDeathPresentationStarted() {}
+
 	virtual bool CanReceiveAttack(float Damage) const override;
 	virtual TSubclassOf<UGameplayEffect> GetAttackDamageEffect() const override;
 	virtual void OnAttackApplied(float Damage, AActor* DamageSource) override;
 
 	// 세 공격 방식에서 공유하는 플레이어 피해 전달
 	bool ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack = false);
+
+	// 헤드샷으로 인정할 피지컬 에셋 바디의 본 이름
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Headshot")
+	TArray<FName> HeadshotBoneNames = { FName(TEXT("head")) };
 
 	// 로컬 어빌리티 입력 전달 ----------------------
 

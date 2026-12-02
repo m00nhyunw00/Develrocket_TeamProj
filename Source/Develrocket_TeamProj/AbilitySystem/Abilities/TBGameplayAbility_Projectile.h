@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystem/Abilities/TBGameplayAbility_Attack.h"
+#include "Combat/TBHeadshotSettings.h"
 #include "TBGameplayAbility_Projectile.generated.h"
 
 class ATBProjectile;
@@ -24,6 +25,10 @@ public:
 	}
 
 protected:
+	// 발사할 투사체에 복사할 헤드샷 허용 여부와 피해 배율
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Headshot")
+	FTBHeadshotSettings HeadshotSettings;
+
 	// 일반 투사체의 즉시 발사와 차징 투사체의 지연 발사 구분
 	virtual bool ShouldLaunchProjectileOnActivate() const { return true; }
 	// 서버 생성·피해량 전달·발사·소유권 분리의 공통 처리

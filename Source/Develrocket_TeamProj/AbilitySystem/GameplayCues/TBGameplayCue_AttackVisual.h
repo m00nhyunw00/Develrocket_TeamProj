@@ -132,6 +132,10 @@ struct DEVELROCKET_TEAMPROJ_API FTBAttackBodyAfterimageSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BodyAfterimage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Opacity = 0.14f;
+
+	// 개별 Cue에서 전달하는 실행별 1인칭 전방 보정값
+	UPROPERTY(Transient)
+	float FirstPersonForwardOffset = 0.0f;
 };
 
 // 공격 Cue 태그별 연출 종류와 해당 종류의 설정

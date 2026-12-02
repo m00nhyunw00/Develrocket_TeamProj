@@ -136,7 +136,7 @@ bool UTBGameplayAbility_Projectile::LaunchAttackProjectile()
 
     // 충돌 활성화 전에 피해량·크기·부가 효과 확정
     if (!ConfigureProjectileBeforeLaunch(Projectile) || !IsActive()
-        || !Projectile->InitializeAttackDamage(Attacker, GetProjectileDamageAtLaunch(), AllowedTargetClasses, RequiresUnblockedAttackerOnHit(), bUseSlashImpact))
+        || !Projectile->InitializeAttackDamage(Attacker, GetProjectileDamageAtLaunch(), AllowedTargetClasses, RequiresUnblockedAttackerOnHit(), bUseSlashImpact, HeadshotSettings))
     {
         return false;
     }

@@ -113,7 +113,7 @@ void ATBProjectile::BeginPlay()
     SetLifeSpan(bChargePreview ? 0.0f : FMath::Max(LifeSeconds, 0.1f));
 }
 
-bool ATBProjectile::InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker, bool bInUseSlashImpact)
+bool ATBProjectile::InitializeAttackDamage(ATBCharacterBase* InAttacker, float InDamage, const TArray<TSubclassOf<AActor>>& InAllowedTargetClasses, bool bInRequireUnblockedAttacker, bool bInUseSlashImpact, const FTBHeadshotSettings& InHeadshotSettings)
 {
     if (!HasAuthority() || bLaunched || bResolved || !IsValid(InAttacker) || InAttacker != GetOwner() || !FMath::IsFinite(InDamage) || InDamage <= 0.0f || InAllowedTargetClasses.IsEmpty())
     {
@@ -131,6 +131,7 @@ bool ATBProjectile::InitializeAttackDamage(ATBCharacterBase* InAttacker, float I
     DamageSource = InAttacker;
     DamageSourceASC = SourceASC;
     DamageAtLaunch = InDamage;
+    HeadshotSettingsAtLaunch = InHeadshotSettings;
     DamageTargetClasses = InAllowedTargetClasses;
     bRequireUnblockedDamageSource = bInRequireUnblockedAttacker;
     bUseSlashImpact = bInUseSlashImpact;
@@ -392,7 +393,9 @@ bool ATBProjectile::ApplyHitDamage(const FHitResult& HitResult)
     // 진행 방향과 독립적으로 현재 참격 면의 축을 월드 방향으로 변환
     const FVector SlashDirection = GetActorTransform().TransformVectorNoScale(SlashLocalDirection.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
 
-    if (!Attacker->ApplyProjectileDamage(HitResult, DamageAtLaunch))
+    // 관통 시에도 발사 피해량을 유지하고 대상별 명중 피해만 계산
+    const float HitDamage = TBHeadshot::CalculateDamage(DamageAtLaunch, HitResult, HeadshotSettingsAtLaunch);
+    if (!Attacker->ApplyProjectileDamage(HitResult, HitDamage))
     {
         // 피해 적용에 실패한 대상의 기록 해제
         DamagedActors.Remove(TargetKey);

@@ -58,6 +58,9 @@ bool UTBGameplayCue_AmanaiAttackVisual::ResolveSettings(const FGameplayCueParame
 	OutSettings.VisualType = bDash ? ETBAttackVisualType::BodyAfterimage : ETBAttackVisualType::BladeTrail;
 	if (bDash)
 	{
+		// 저장된 연출 배열과 독립적인 질풍참 전용 1인칭 위치 보정
+		OutSettings.BodyAfterimage.FirstPersonForwardOffset = DashFirstPersonForwardOffset;
+
 		// 몸 잔상 방출 시간을 실제 돌진 구간에 맞춤
 		if (FMath::IsFinite(Parameters.RawMagnitude) && Parameters.RawMagnitude > 0.0f)
 		{

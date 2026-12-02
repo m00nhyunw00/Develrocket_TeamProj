@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/TBGameplayAbility_DashAttack.h"
+#include "Animation/AnimMontage.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Components/CapsuleComponent.h"
@@ -113,4 +114,19 @@ void ATBAmanai::Tick(float DeltaSeconds)
     {
         TryRestoreDashPawnCollision();
     }
+}
+
+float ATBAmanai::GetMinimumRespawnDelay() const
+{
+    if (!IsValid(DeathPresentationMontage.Get()) || !FMath::IsFinite(DeathPresentationMontage->RateScale)
+        || DeathPresentationMontage->RateScale <= 0.0f)
+    {
+        return Super::GetMinimumRespawnDelay();
+    }
+
+    const float MontageDuration = DeathPresentationMontage->GetPlayLength() / DeathPresentationMontage->RateScale;
+    const float PoseHoldDuration = FMath::IsFinite(DeathPoseHoldDuration) ? FMath::Max(0.0f, DeathPoseHoldDuration) : 0.0f;
+    const float MinimumDelay = MontageDuration + PoseHoldDuration;
+    return FMath::IsFinite(MontageDuration) && MontageDuration >= 0.0f && FMath::IsFinite(MinimumDelay)
+        ? MinimumDelay : Super::GetMinimumRespawnDelay();
 }
