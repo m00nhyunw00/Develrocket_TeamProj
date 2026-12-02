@@ -5,5 +5,7 @@
 
 bool ATBHunterAIController::CanTargetActor(const AActor& Actor) const
 {
-	return &Actor != GetPawn() && (Actor.IsA<ATBPlayer>() || Actor.IsA<ATBMonster>());
+	const ATBMonster* Monster = Cast<ATBMonster>(&Actor);
+	return &Actor != GetPawn() && (Actor.IsA<ATBPlayer>()
+		|| (Monster && Monster->GetMonsterBehavior() != ETBMonsterBehavior::Hunter));
 }

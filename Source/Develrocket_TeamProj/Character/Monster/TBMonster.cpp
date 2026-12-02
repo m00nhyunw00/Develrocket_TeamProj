@@ -123,6 +123,17 @@ bool ATBMonster::ApplyProjectileDamage(const FHitResult& HitResult, float Damage
 		&& ApplyAttackHit(HitResult, Damage);
 }
 
+bool ATBMonster::ReceiveAttackHit_Implementation(float Damage, AActor* DamageSource, const FHitResult& HitResult)
+{
+	const ATBMonster* Attacker = Cast<ATBMonster>(DamageSource);
+	if (Attacker && Attacker != this && GetMonsterBehavior() == ETBMonsterBehavior::Hunter
+		&& Attacker->GetMonsterBehavior() == ETBMonsterBehavior::Hunter)
+	{
+		return false;
+	}
+	return Super::ReceiveAttackHit_Implementation(Damage, DamageSource, HitResult);
+}
+
 bool ATBMonster::ApplyAttackHit(const FHitResult& HitResult, float Damage)
 {
 	// 서버 판정 및 공격자 상태 검증
