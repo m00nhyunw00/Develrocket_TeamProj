@@ -281,7 +281,9 @@ void ATBLevelManager::QueuePlayerRespawn(ATBPlayer& DeadPawn, FActiveGameplayEff
 	Request.PlayerState = PlayerState;
 	Request.DeathEffect = DeathEffect;
 	const FTimerDelegate Attempt = FTimerDelegate::CreateUObject(this, &ThisClass::TryRespawnPlayer, ControllerKey);
-	GetWorldTimerManager().SetTimer(Request.Timer, Attempt, FMath::Max(0.01f, PlayerRespawnDelay), false);
+	// 기본 부활 시간보다 긴 캐릭터별 사망 연출 구간 보장
+	const float RespawnDelay = FMath::Max(PlayerRespawnDelay, DeadPawn.GetMinimumRespawnDelay());
+	GetWorldTimerManager().SetTimer(Request.Timer, Attempt, FMath::Max(0.01f, RespawnDelay), false);
 }
 
 void ATBLevelManager::TryRespawnPlayer(TWeakObjectPtr<APlayerController> ControllerKey)

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystem/Abilities/TBGameplayAbility_Attack.h"
+#include "Combat/TBHeadshotSettings.h"
 #include "TBGameplayAbility_Hitscan.generated.h"
 
 UCLASS(Blueprintable)
@@ -20,6 +21,10 @@ public:
 		const FGameplayEventData* TriggerEventData) override;
 
 protected:
+	// 이번 히트스캔 공격의 헤드샷 허용 여부와 피해 배율
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Headshot")
+	FTBHeadshotSettings HeadshotSettings;
+
 	// 기본 공격 외의 히트스캔 기능에서 사용할 사거리
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Hitscan",
 		meta = (ClampMin = "1.0"))

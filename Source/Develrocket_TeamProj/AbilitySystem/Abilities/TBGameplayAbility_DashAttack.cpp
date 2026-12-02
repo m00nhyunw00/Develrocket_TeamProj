@@ -8,6 +8,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/RootMotionSource.h"
 #include "GameplayEffect.h"
 #include "TBGameplayTags.h"
@@ -31,6 +32,8 @@ void UTBGameplayAbility_DashAttack::ActivateAbility(FGameplayAbilitySpecHandle H
     // 부모의 CommitAbility에서 새 쿨타임을 적용하기 전에 추적 정보 초기화
     DashCooldownHandle.Invalidate();
     bCooldownResetThisActivation = false;
+    PendingDashDirection = FVector::ZeroVector;
+    ReleaseDashLookInput();
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 }
 
@@ -95,9 +98,36 @@ void UTBGameplayAbility_DashAttack::OnActionCommitted()
 {
     Super::OnActionCommitted();
 
-    const ATBAmanai* Character = Cast<ATBAmanai>(GetAvatarActorFromActorInfo());
-    PendingDashDirection = Character
-        ? Character->GetBaseAimRotation().Vector().GetSafeNormal() : FVector::ZeroVector;
+    ATBAmanai* Character = Cast<ATBAmanai>(GetAvatarActorFromActorInfo());
+    if (!IsActive() || !IsValid(Character))
+    {
+        return;
+    }
+
+    const FRotator DashViewRotation = Character->GetBaseAimRotation();
+    if (DashViewRotation.ContainsNaN())
+    {
+        EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+        return;
+    }
+
+    PendingDashDirection = DashViewRotation.Vector().GetSafeNormal();
+
+    // 예측 실행에서도 준비 동작부터 돌진 종료까지 시전 시선 유지
+    APlayerController* Controller = Cast<APlayerController>(Character->GetController());
+    if (IsValid(Controller) && Controller->IsLocalController())
+    {
+        if (!bOwnsDashLookInputLock)
+        {
+            DashLookController = Controller;
+            bOwnsDashLookInputLock = true;
+            Controller->SetIgnoreLookInput(true);
+        }
+
+        // 같은 프레임에 먼저 누적된 마우스 입력까지 제거
+        Controller->RotationInput = FRotator::ZeroRotator;
+        Controller->SetControlRotation(DashViewRotation);
+    }
 }
 
 void UTBGameplayAbility_DashAttack::StartDashFromMeleeTrace(ATBAmanai& Character)
@@ -116,7 +146,20 @@ void UTBGameplayAbility_DashAttack::StartDashFromMeleeTrace(ATBAmanai& Character
         || !FMath::IsFinite(DashDistance) || DashDistance <= 0.0f
         || !FMath::IsFinite(DashDuration) || DashDuration <= 0.0f)
     {
+        FinishDashTravel();
         return;
+    }
+
+    const float DashSpeed = DashDistance / DashDuration;
+    if (!FMath::IsFinite(DashSpeed))
+    {
+        FinishDashTravel();
+        return;
+    }
+
+    if (AController* Controller = Character.GetController())
+    {
+        Controller->SetControlRotation(Direction.Rotation());
     }
 
     DashingCharacter = &Character;
@@ -124,7 +167,6 @@ void UTBGameplayAbility_DashAttack::StartDashFromMeleeTrace(ATBAmanai& Character
     Movement->SetMovementMode(MOVE_Flying);
 
     // 충돌 여부와 관계없이 같은 시간 동안 입력 시선 방향의 속도를 적용
-    const float DashSpeed = DashDistance / DashDuration;
     UAbilityTask_ApplyRootMotionConstantForce* Task =
         UAbilityTask_ApplyRootMotionConstantForce::ApplyRootMotionConstantForce(
             this, TEXT("AmanaiDash"), Direction, DashSpeed, DashDuration,
@@ -182,6 +224,9 @@ void UTBGameplayAbility_DashAttack::StopDashVisual()
 
 void UTBGameplayAbility_DashAttack::FinishDashTravel()
 {
+    // 후속 몽타주 종료를 기다리지 않고 실제 돌진 종료 시 시선 입력 복구
+    ReleaseDashLookInput();
+
     // 캐릭터가 이미 소멸한 경우에도 남아 있는 돌진 Cue 제거
     StopDashVisual();
 
@@ -203,6 +248,21 @@ void UTBGameplayAbility_DashAttack::FinishDashTravel()
     }
 
     Character->SetDashPawnPassThrough(false);
+}
+
+void UTBGameplayAbility_DashAttack::ReleaseDashLookInput()
+{
+    APlayerController* Controller = DashLookController.Get();
+    const bool bHadLookInputLock = bOwnsDashLookInputLock;
+
+    // 취소·완료 콜백의 중복 호출과 컨트롤러 교체에 대한 해제 소유권 정리
+    DashLookController.Reset();
+    bOwnsDashLookInputLock = false;
+
+    if (bHadLookInputLock && IsValid(Controller))
+    {
+        Controller->SetIgnoreLookInput(false);
+    }
 }
 
 void UTBGameplayAbility_DashAttack::EndAbility(FGameplayAbilitySpecHandle Handle,

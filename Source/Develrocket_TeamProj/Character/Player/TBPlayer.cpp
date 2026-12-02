@@ -39,6 +39,7 @@
 #include "LevelSequencePlayer.h"
 #include "DefaultLevelSequenceInstanceData.h"
 #include "Rendering/TBOutlineSubsystem.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 
 // 컴포넌트 및 회전 설정 ----------------------
 
@@ -434,6 +435,8 @@ void ATBPlayer::OnRep_PawnDead()
 	{
 		PlayDeathCamera();
 	}
+
+	OnDeathPresentationStarted();
 }
 
 void ATBPlayer::StartCameraRecoil(
@@ -748,6 +751,21 @@ bool ATBPlayer::ApplyProjectileDamage(const FHitResult& HitResult, float Damage)
 	return ApplyAttackDamage(HitResult, Damage, true);
 }
 
+bool ATBPlayer::IsHeadshotHit(const FHitResult& HitResult) const
+{
+	const USkeletalMeshComponent* TargetMesh = GetMesh();
+	if (!IsValid(TargetMesh) || HitResult.GetActor() != this || HitResult.GetComponent() != TargetMesh
+		|| HitResult.BoneName.IsNone() || !HeadshotBoneNames.Contains(HitResult.BoneName)
+		|| TargetMesh->GetBoneIndex(HitResult.BoneName) == INDEX_NONE)
+	{
+		return false;
+	}
+
+	// 실제 피지컬 에셋 바디가 있는 본만 머리 판정 허용
+	const UPhysicsAsset* PhysicsAsset = TargetMesh->GetPhysicsAsset();
+	return IsValid(PhysicsAsset) && PhysicsAsset->FindBodyIndex(HitResult.BoneName) != INDEX_NONE;
+}
+
 bool ATBPlayer::ApplyAttackDamage(const FHitResult& HitResult, float Damage, bool bRangedAttack)
 {
 	if (!HasAuthority() || IsDead() || !FMath::IsFinite(Damage) || Damage <= 0.0f)
@@ -832,6 +850,12 @@ bool ATBPlayer::TryGetWeaponSocketLocation(FName SocketName, FVector& OutLocatio
 void ATBPlayer::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 히트스캔의 캡슐 차단 제외 및 전신 피지컬 에셋 피격 허용
+	constexpr ECollisionChannel HitscanTraceChannel = ECC_GameTraceChannel2;
+	GetCapsuleComponent()->SetCollisionResponseToChannel(HitscanTraceChannel, ECR_Ignore);
+	GetMesh()->SetCollisionResponseToChannel(HitscanTraceChannel, ECR_Block);
+
 	GetCharacterMovement()->ProcessRootMotionPostConvertToWorld.BindUObject(this, &ATBPlayer::AlignRollRootMotion);
 	SetCharacterOutlineColor(1.0f, 0.0f, 0.0f);
 

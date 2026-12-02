@@ -19,6 +19,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "AmanaiAttackVisuals", meta = (TitleProperty = "CueTag"))
 	TArray<FTBAttackVisualSettings> AmanaiAttackVisuals;
 
+	// 질풍참 잔상을 자기 1인칭 카메라 전방으로 이동할 거리
+	UPROPERTY(EditDefaultsOnly, Category = "AmanaiAttackVisuals|Dash", meta = (ClampMin = "0.0", Units = "cm"))
+	float DashFirstPersonForwardOffset = 100.0f;
+
 	// 양손 검 트레일과 실제 돌진 시간에 맞춘 몸 잔상 선택
 	virtual bool ResolveSettings(const FGameplayCueParameters& Parameters, FTBAttackVisualSettings& OutSettings) const override;
 };

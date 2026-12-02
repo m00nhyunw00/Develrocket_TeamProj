@@ -279,7 +279,7 @@ bool UTBGameplayCue_AttackVisual::SpawnBodyAfterimage(ATBPlayer* Player, const F
 		Afterimage->ComponentTags.Add(ActiveCueTag);
 	}
 	Afterimage->RegisterComponent();
-	if (!Afterimage->Start(Player->GetMesh(), Settings.BodyAfterimage.Material.Get(), Settings.EffectDuration, Settings.BodyAfterimage.SnapshotLifetime, Settings.BodyAfterimage.SnapshotInterval, Settings.BodyAfterimage.Opacity))
+	if (!Afterimage->Start(Player->GetMesh(), Settings.BodyAfterimage.Material.Get(), Settings.EffectDuration, Settings.BodyAfterimage.SnapshotLifetime, Settings.BodyAfterimage.SnapshotInterval, Settings.BodyAfterimage.Opacity, Settings.BodyAfterimage.FirstPersonForwardOffset))
 	{
 		Afterimage->DestroyComponent();
 		return false;

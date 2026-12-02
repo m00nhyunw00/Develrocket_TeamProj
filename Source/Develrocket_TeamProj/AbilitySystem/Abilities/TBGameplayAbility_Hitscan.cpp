@@ -2,9 +2,12 @@
 
 #include "AbilitySystem/TBAbilitySystemComponent.h"
 #include "Character/Player/TBPlayer.h"
+#include "Components/PrimitiveComponent.h"
 #include "Framework/TBPlayerState.h"
 #include "TBGameplayTags.h"
 #include "Perception/AISense_Hearing.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogTBHitscanHeadshot, Log, All);
 
 UTBGameplayAbility_Hitscan::UTBGameplayAbility_Hitscan()
 {
@@ -120,5 +123,13 @@ void UTBGameplayAbility_Hitscan::HandleHitscanHit(const FHitResult& HitResult)
     ATBCharacterBase* Attacker =
         Cast<ATBCharacterBase>(GetAvatarActorFromActorInfo());
 
-    Attacker->ApplyHitscanDamage(HitResult, CurrentAttackDamage);
+    // 서버가 확정한 명중 부위에 이번 공격의 헤드샷 설정 적용
+    const float HitDamage = TBHeadshot::CalculateDamage(CurrentAttackDamage, HitResult, HeadshotSettings);
+    // 상세 로그 활성화 시 실제 평타 설정·명중 본·피해 배율 확인
+    const ATBPlayer* TargetPlayer = Cast<ATBPlayer>(HitResult.GetActor());
+    UE_LOG(LogTBHitscanHeadshot, Verbose, TEXT("Ability=%s Enabled=%d Multiplier=%.3f Target=%s Component=%s Bone=%s Head=%d Damage=%.3f->%.3f"),
+        *GetPathNameSafe(GetClass()), HeadshotSettings.bCanHeadshot, HeadshotSettings.HeadshotMultiplier,
+        *GetNameSafe(HitResult.GetActor()), *GetNameSafe(HitResult.GetComponent()), *HitResult.BoneName.ToString(),
+        IsValid(TargetPlayer) && TargetPlayer->IsHeadshotHit(HitResult), CurrentAttackDamage, HitDamage);
+    Attacker->ApplyHitscanDamage(HitResult, HitDamage);
 }

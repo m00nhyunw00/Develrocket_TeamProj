@@ -6,6 +6,7 @@
 #include "TBGameplayAbility_DashAttack.generated.h"
 
 class ATBAmanai;
+class APlayerController;
 class UAbilitySystemComponent;
 
 // 시선 방향으로 돌진하며 기존 근접 트레이스로 피해를 주는 이동기
@@ -70,6 +71,10 @@ private:
 	// 발동 순간의 시선 방향. 이번 돌진을 시작하면 소비한다.
 	FVector PendingDashDirection = FVector::ZeroVector;
 
+	// 이번 실행에서 시선 입력 잠금을 추가한 원래 컨트롤러
+	TWeakObjectPtr<APlayerController> DashLookController;
+	bool bOwnsDashLookInputLock = false;
+
 	// 돌진 종료 또는 어빌리티 취소 시 복구할 캐릭터
 	TWeakObjectPtr<ATBAmanai> DashingCharacter;
 
@@ -81,6 +86,9 @@ private:
 
 	// 정상 완료·취소 경로에서 중복 호출 가능한 돌진 Cue 정리
 	void StopDashVisual();
+
+	// 다른 시스템의 잠금 횟수를 유지하며 이번 실행의 시선 잠금만 해제
+	void ReleaseDashLookInput();
 
 	UFUNCTION()
 	void FinishDashTravel();

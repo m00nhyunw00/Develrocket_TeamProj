@@ -35,7 +35,7 @@ public:
 
 	// 원본 메시의 크기·자세를 사용하는 잔상 방출 시작
 	UFUNCTION(BlueprintCallable, Category = "Effects|Afterimage")
-	bool Start(USkeletalMeshComponent* InSourceMesh, UMaterialInterface* InMaterial, float InEmissionDuration, float InSnapshotLifetime, float InSnapshotInterval, float InOpacity);
+	bool Start(USkeletalMeshComponent* InSourceMesh, UMaterialInterface* InMaterial, float InEmissionDuration, float InSnapshotLifetime, float InSnapshotInterval, float InOpacity, float InFirstPersonForwardOffset = 0.0f);
 
 	// 새 잔상 생성만 종료하고 이미 생성한 잔상은 자연 소멸
 	UFUNCTION(BlueprintCallable, Category = "Effects|Afterimage")
@@ -67,6 +67,7 @@ private:
 	float SnapshotInterval = 0.04f;
 	float TimeSinceSnapshot = 0.0f;
 	float InitialOpacity = 0.15f;
+	float FirstPersonForwardOffset = 0.0f;
 	FVector LastSnapshotLocation = FVector::ZeroVector;
 	bool bEmitting = false;
 	bool bHasSnapshotLocation = false;
