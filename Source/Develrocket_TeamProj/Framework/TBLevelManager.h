@@ -16,6 +16,7 @@ class AGameModeBase;
 class APlayerController;
 class ATBPlayerState;
 class ATBPlayer;
+class ATBCharacterBase;
 class APlayerState;
 
 // 위젯이 구독할 로컬 알림 (일반 멀티캐스트)
@@ -137,6 +138,14 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category="Match|Respawn", meta=(ClampMin="0.0", Units="s"))
 	float PlayerRespawnDelay = 3.0f;
 
+	// 매치 시작 순간 모든 플레이어에게 주는 무적 시간 (0이면 부여 안 함)
+	UPROPERTY(EditInstanceOnly, Category="Match|Invulnerability", meta=(ClampMin="0.0", Units="s"))
+	float MatchStartInvulnerabilityDuration = 5.0f;
+
+	// 부활 직후 주는 무적 시간 (0이면 부여 안 함)
+	UPROPERTY(EditInstanceOnly, Category="Match|Invulnerability", meta=(ClampMin="0.0", Units="s"))
+	float RespawnInvulnerabilityDuration = 5.0f;
+
 	UPROPERTY(EditInstanceOnly, Category="City|Player Spawn")
 	TObjectPtr<AActor> SpawnFloor;
 
@@ -216,6 +225,9 @@ private:
 	void RetryMatchSpawn();
 	void RetryPendingSpawns();
 	void TryRespawnPlayer(TWeakObjectPtr<APlayerController> Controller);
+
+	// [서버] 매치 시작·부활 순간 처리: 시간제 무적 + 스폰 연출(GameplayCue.Player.Spawn, 모든 클라에서 1회 재생)
+	void HandlePlayerSpawned(ATBCharacterBase& Character, float InvulnerabilityDuration);
 
 	struct FPlayerRespawnRequest
 	{

@@ -47,8 +47,10 @@ public:
 	// 무적 상태 처리 ----------------------
 	
 	// 자신에게 무적 GE를 적용하고 이번 효과의 핸들을 반환
+	// Duration <= 0: 해제할 때까지 무적 (몽타주 구간용, 핸들로 RemoveInvulnerability)
+	// Duration > 0 : 지정 시간 뒤 자동 해제 (매치 시작·부활)
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Combat|Invulnerability")
-	FActiveGameplayEffectHandle ApplyInvulnerability();
+	FActiveGameplayEffectHandle ApplyInvulnerability(float Duration = 0.0f);
 
 	// 전달받은 핸들에 해당하는 무적만 해제
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Combat|Invulnerability")
