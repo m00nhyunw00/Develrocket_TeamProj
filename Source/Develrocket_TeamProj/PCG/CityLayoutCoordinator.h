@@ -87,6 +87,9 @@ public:
     bool BreakChargePropsAlongPath(const FVector& Start, const FVector& End, const FVector& CapsuleExtent,
         const FVector& ChargeForward);
     bool TryGetBattlefieldNight(bool& bOutIsNight);
+    bool TryGetBattlefieldHour(double& OutHour);
+    static constexpr double DawnHour = 6.0;
+    static constexpr double DuskHour = 20.0;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
@@ -114,14 +117,32 @@ private:
     UFUNCTION() void OnCancelled(UPCGComponent* Component);
     UFUNCTION() void OnCleaned(UPCGComponent* Component);
     void ApplyLatestLayout();
+    struct FRoadSite
+    {
+        FVector Location;
+        bool bIntersection;
+        uint32 PositionHash;
+        uint32 Rank = 0;
+    };
+    void CacheRoadSites();
+    TArray<FRoadSite> GetRankedRoadSites(int32 Seed) const;
+    TArray<FRoadSite> CachedRoadSites;
+    int32 CachedSidewalkBlockCount = 0;
     void BuildRoadFog();
     TArray<FVector> GetCaptureRoadSites(int32 Seed) const;
     void UpdateBattlefieldCapturePoints();
     void SpawnBattlefieldCapturePoints(const ATBLevelManager& Level);
+    void ProcessBattlefieldCaptureSpawn();
+    void CancelBattlefieldCaptureSpawn();
     void ClearBattlefieldCapturePoints();
     void BuildBoundaryFog();
     void BuildCityBlood();
+    void PreloadCityBloodMaterials();
+    void RegisterCityBloodDecals();
     void ClearCityBlood();
+    TSharedPtr<struct FStreamableHandle> CityBloodMaterialLoad;
+    FTimerHandle CityBloodRegistrationTimer;
+    int32 NextCityBloodDecal = 0;
     void ClearCityFog();
     void CacheChargePropComponents();
     bool BreakChargeProp(UStaticMeshComponent& Component, int32 InstanceIndex, const FTransform& Transform, const FVector& Direction);
@@ -131,6 +152,12 @@ private:
     TWeakObjectPtr<AActor> BattlefieldSky;
     TWeakObjectPtr<ATBLevelManager> BattlefieldLevel;
     FTimerHandle BattlefieldCaptureTimer;
+    FTimerHandle BattlefieldCaptureSpawnTimer;
+    TArray<FVector> PendingCaptureSites;
+    TWeakObjectPtr<AActor> CaptureSpawnFloor;
+    FBox CaptureSpawnBounds = FBox(ForceInit);
+    int32 NextCaptureSite = 0;
+    int32 TargetCapturePointCount = 0;
     bool bPlacedCapturePointsThisDay = false;
     int32 CaptureDayIndex = 0;
 };

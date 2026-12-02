@@ -1,4 +1,5 @@
 #include "AI/TBPatrolPointSubsystem.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "AI/TBPatrolPoint.h"
 #include "NavigationSystem.h"
 #include "NavigationData.h"
@@ -8,6 +9,7 @@
 
 void UTBPatrolPointSubsystem::Deinitialize()
 {
+	++BuildGeneration;
 	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(BuildTimer);
 	Super::Deinitialize();
 }
@@ -18,6 +20,9 @@ void UTBPatrolPointSubsystem::RequestRebuild()
 	if (!World || World->GetNetMode() == NM_Client) return;
 	bPatrolGraphReady = false;
 	bBuilding = false;
+	++BuildGeneration;
+	bPathQueryPending = false;
+	ProjectedLocations.Reset();
 	BuildIndex = AgentIndex = CandidateIndex = 0;
 	BuildCandidates.Reset();
 	// Batch point registrations and removals during city generation.
@@ -30,6 +35,7 @@ void UTBPatrolPointSubsystem::RequestRebuild()
 
 void UTBPatrolPointSubsystem::BuildNextPoint()
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(AI_BuildPatrolLinks);
 	UWorld* World = GetWorld();
 	UNavigationSystemV1* Nav = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
 	if (!Nav) return;
@@ -43,10 +49,12 @@ void UTBPatrolPointSubsystem::BuildNextPoint()
 		for (const auto& Point : PatrolPoints) if (Point.IsValid()) Point->ClearPatrolLinks();
 		bBuilding = true;
 	}
+	if (bPathQueryPending) return;
 	if (BuildIndex >= PatrolPoints.Num())
 	{
 		World->GetTimerManager().ClearTimer(BuildTimer);
 		bBuilding = false;
+		ProjectedLocations.Reset();
 		bPatrolGraphReady = true;
 		OnPatrolGraphReady.Broadcast();
 		return;
@@ -76,22 +84,53 @@ void UTBPatrolPointSubsystem::BuildNextPoint()
 		++BuildIndex; AgentIndex = CandidateIndex = 0; BuildCandidates.Reset();
 		return;
 	}
-	const FNavDataConfig& Agent = Agents[AgentIndex];
+	const int32 CurrentAgentIndex = AgentIndex;
+	const FNavDataConfig& Agent = Agents[CurrentAgentIndex];
 	ATBPatrolPoint* Other = BuildCandidates[CandidateIndex].Get();
 	if (++CandidateIndex >= BuildCandidates.Num()) { CandidateIndex = 0; ++AgentIndex; }
 	const FVector Origin = StartPoint->GetActorLocation();
 	const ANavigationData* Data = Nav->GetNavDataForProps(Agent, Origin);
 	if (!Data || !IsValid(Other)) return;
-	FNavLocation Start, End;
-	if (!Nav->ProjectPointToNavigation(Origin, Start, Agent.DefaultQueryExtent, Data) ||
-		!Nav->ProjectPointToNavigation(Other->GetActorLocation(), End, Agent.DefaultQueryExtent, Data)) return;
-	// Reject large projections: Move To still receives the original point location.
-	constexpr float MaxProjectionDistance = 50.0f;
-	if (FVector::DistSquared2D(Origin, Start.Location) > FMath::Square(MaxProjectionDistance) ||
-		FVector::DistSquared2D(Other->GetActorLocation(), End.Location) > FMath::Square(MaxProjectionDistance)) return;
-	FPathFindingQuery Query(StartPoint, *Data, Start.Location, End.Location);
-	const FPathFindingResult Result = Nav->FindPathSync(Agent, Query);
-	if (Result.IsSuccessful() && Result.Path.IsValid() && !Result.Path->IsPartial()) StartPoint->AddPatrolLink(Data, Other);
+	auto& Locations = ProjectedLocations.FindOrAdd(Data).FindOrAdd(CurrentAgentIndex);
+	const auto Project = [&](ATBPatrolPoint* Point) -> TOptional<FVector>
+	{
+		if (const auto* Cached = Locations.Find(Point)) return *Cached;
+		const FVector Location = Point->GetActorLocation();
+		FNavLocation Projected;
+		TOptional<FVector> Result;
+		// 원래 좌표로 이동하므로 크게 벗어난 투영은 사용하지 않는다.
+		if (Nav->ProjectPointToNavigation(Location, Projected, Agent.DefaultQueryExtent, Data)
+			&& FVector::DistSquared2D(Location, Projected.Location) <= FMath::Square(50.0))
+		{
+			Result = Projected.Location;
+		}
+		Locations.Add(Point, Result);
+		return Result;
+	};
+	const TOptional<FVector> Start = Project(StartPoint);
+	const TOptional<FVector> End = Project(Other);
+	if (!Start || !End) return;
+
+	const uint32 Generation = BuildGeneration;
+	const FPathFindingQuery Query(StartPoint, *Data, *Start, *End);
+	const auto Callback = FNavPathQueryDelegate::CreateWeakLambda(this,
+		[this, Generation, From = MakeWeakObjectPtr(StartPoint), To = MakeWeakObjectPtr(Other),
+			NavData = MakeWeakObjectPtr(Data)](uint32, ENavigationQueryResult::Type Result, FNavPathSharedPtr Path)
+		{
+			if (Generation != BuildGeneration) return;
+			bPathQueryPending = false;
+			if (UNavigationSystemV1::IsNavigationBeingBuiltOrLocked(GetWorld()))
+			{
+				RequestRebuild();
+				return;
+			}
+			if (Result == ENavigationQueryResult::Success && Path.IsValid() && !Path->IsPartial()
+				&& From.IsValid() && To.IsValid() && NavData.IsValid())
+			{
+				From->AddPatrolLink(NavData.Get(), To.Get());
+			}
+		});
+	bPathQueryPending = Nav->FindPathAsync(Agent, Query, Callback, EPathFindingMode::Regular) != INVALID_NAVQUERYID;
 }
 void UTBPatrolPointSubsystem::RegisterPatrolPoint(ATBPatrolPoint* Point)
 {

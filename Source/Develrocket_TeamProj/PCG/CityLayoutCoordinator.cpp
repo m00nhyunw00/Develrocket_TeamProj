@@ -2,6 +2,7 @@
 #include "PCG/CityNavMeshComponent.h"
 
 #include "Framework/TBCapturePoint.h"
+#include "Engine/StreamableManager.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -66,6 +67,7 @@ void ACityLayoutCoordinator::BeginPlay()
     CityPCG->GenerationTrigger = EPCGComponentGenerationTrigger::GenerateOnDemand;
     CityPCG->CleanupLocalImmediate(true);
     bInitialized = true;
+    PreloadCityBloodMaterials();
     if (HasAuthority())
     {
         GenerateNewCity();
@@ -88,6 +90,8 @@ void ACityLayoutCoordinator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     bInitialized = false;
     GetWorldTimerManager().ClearTimer(BattlefieldCaptureTimer);
+    CancelBattlefieldCaptureSpawn();
+    CityBloodMaterialLoad.Reset();
     ClearCityFog();
     ClearCityBlood();
     if (CityPCG)
@@ -143,11 +147,12 @@ void ACityLayoutCoordinator::OnGenerated(UPCGComponent* Component)
         return;
     }
     CompletedRevision = GeneratingRevision;
+    CacheRoadSites();
     BuildRoadFog();
     BuildBoundaryFog();
     AppliedDestroyedPropCount = 0;
     CacheChargePropComponents();
-    BuildCityBlood();
+    if (!CityBloodMaterialLoad || CityBloodMaterialLoad->HasLoadCompleted()) BuildCityBlood();
     const AGameStateBase* GameState = GetWorld()->GetGameState();
     LocalCityReadyServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
     bLocalCityReady = true;
@@ -163,6 +168,8 @@ void ACityLayoutCoordinator::OnCleaned(UPCGComponent* Component)
 {
     if (Component == CityPCG)
     {
+        CachedRoadSites.Reset();
+        CachedSidewalkBlockCount = 0;
         ClearCityFog();
         ClearCityBlood();
     }

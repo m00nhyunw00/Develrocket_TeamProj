@@ -1,4 +1,5 @@
 #include "Components/TBHunterCombatComponent.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/Monster/VampireHunter/TBGameplayAbility_VampireHunter_Sword.h"
@@ -27,6 +28,18 @@ namespace
 constexpr TCHAR HunterAssets[] = TEXT("/Game/_Assets/Animations/Monster/VampireHunter/");
 constexpr TCHAR HunterMeshes[] = TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/Meshes/base_mesh/");
 constexpr TCHAR HunterSwordSequences[] = TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/animation/sword/");
+constexpr struct
+{
+	ETBHunterSwordAnimation Action;
+	const TCHAR* Asset;
+} DefaultSwordActions[] = {
+	{ETBHunterSwordAnimation::Draw, TEXT("anim_sword_rage")},
+	{ETBHunterSwordAnimation::ApproachSlash, TEXT("anim_sword_attack_3")},
+	{ETBHunterSwordAnimation::SlashOne, TEXT("anim_sword_attack_1")},
+	{ETBHunterSwordAnimation::SlashTwo, TEXT("anim_sword_attack_2")},
+	{ETBHunterSwordAnimation::Hit, TEXT("anim_sword_hit_1")},
+	{ETBHunterSwordAnimation::Death, TEXT("anim_sword_death")},
+};
 constexpr float ChargeBeamUpdateInterval = 1.f / 60.f;
 constexpr double ChargeBeamWarningDuration = 0.48;
 constexpr double ChargeBeamWarningPulses = 3.0;
@@ -74,9 +87,42 @@ UTBHunterCombatComponent::UTBHunterCombatComponent()
 	RifleTracerMaterial = TracerMaterial.Object;
 }
 
+void UTBHunterCombatComponent::GatherPhaseAssetPaths(const UTBHunterAnimationData* RifleData,
+	const UTBHunterAnimationData* SwordData, TArray<FSoftObjectPath>& Paths)
+{
+	const auto Add = [&Paths](const FSoftObjectPath& Path)
+	{
+		if (!Path.IsNull()) Paths.AddUnique(Path);
+	};
+	if (RifleData)
+	{
+		Add(RifleData->Mesh.ToSoftObjectPath());
+		Add(RifleData->AnimClass.ToSoftObjectPath());
+		Add(RifleData->RifleAttackMontage.ToSoftObjectPath());
+	}
+	else
+	{
+		Add(FSoftObjectPath(AssetPath(HunterMeshes, TEXT("SKM_base_mesh_rifle"))));
+	}
+
+	if (SwordData)
+	{
+		Add(SwordData->Mesh.ToSoftObjectPath());
+		Add(SwordData->AnimClass.ToSoftObjectPath());
+		for (const auto& [Action, Sequence] : SwordData->SwordActions) Add(Sequence.ToSoftObjectPath());
+	}
+	else
+	{
+		Add(FSoftObjectPath(AssetPath(HunterMeshes, TEXT("SKM_base_mesh_sword"))));
+		Add(FSoftObjectPath(FString::Printf(TEXT("%sABP_Hunter_Melee.ABP_Hunter_Melee_C"), HunterAssets)));
+		for (const auto& Entry : DefaultSwordActions) Add(FSoftObjectPath(AssetPath(HunterSwordSequences, Entry.Asset)));
+	}
+}
+
 void UTBHunterCombatComponent::LoadPhaseAnimations(const UTBHunterAnimationData* RifleData,
 	const UTBHunterAnimationData* SwordData)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(Hunt_LoadPhaseAssets);
 	if (RifleData)
 	{
 		LoadedRifleMesh = RifleData->Mesh.LoadSynchronous();
@@ -104,16 +150,10 @@ void UTBHunterCombatComponent::LoadPhaseAnimations(const UTBHunterAnimationData*
 	// Existing Hunter Blueprints can still run before assigning their phase data assets.
 	LoadedSwordMesh = LoadObject<USkeletalMesh>(nullptr, *AssetPath(HunterMeshes, TEXT("SKM_base_mesh_sword")));
 	SwordAnimClass = LoadClass<UAnimInstance>(nullptr, *FString::Printf(TEXT("%sABP_Hunter_Melee.ABP_Hunter_Melee_C"), HunterAssets));
-	const auto LoadSwordAction = [this](ETBHunterSwordAnimation Action, const TCHAR* Name)
+	for (const auto& Entry : DefaultSwordActions)
 	{
-		SwordActions.Add(Action, LoadObject<UAnimSequence>(nullptr, *AssetPath(HunterSwordSequences, Name)));
-	};
-	LoadSwordAction(ETBHunterSwordAnimation::Draw, TEXT("anim_sword_rage"));
-	LoadSwordAction(ETBHunterSwordAnimation::ApproachSlash, TEXT("anim_sword_attack_3"));
-	LoadSwordAction(ETBHunterSwordAnimation::SlashOne, TEXT("anim_sword_attack_1"));
-	LoadSwordAction(ETBHunterSwordAnimation::SlashTwo, TEXT("anim_sword_attack_2"));
-	LoadSwordAction(ETBHunterSwordAnimation::Hit, TEXT("anim_sword_hit_1"));
-	LoadSwordAction(ETBHunterSwordAnimation::Death, TEXT("anim_sword_death"));
+		SwordActions.Add(Entry.Action, LoadObject<UAnimSequence>(nullptr, *AssetPath(HunterSwordSequences, Entry.Asset)));
+	}
 }
 void UTBHunterCombatComponent::BeginPlay()
 {

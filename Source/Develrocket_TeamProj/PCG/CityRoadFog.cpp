@@ -6,6 +6,7 @@
 #include "Framework/TBLevelManager.h"
 #include "PCGComponent.h"
 #include "PCGManagedResource.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCityRoadFog, Log, All);
@@ -16,13 +17,6 @@ namespace
     {
         FBox2D Bounds;
         double Elevation;
-    };
-
-    struct FFogSite
-    {
-        FVector Location;
-        bool bIntersection;
-        uint32 Rank;
     };
 
     bool ReadSidewalkSpan(const AActor& Sidewalk, FName Name, double& Span)
@@ -66,60 +60,72 @@ namespace
         return Blocks;
     }
 
-    TArray<FFogSite> FindRoadSites(const TArray<FSidewalkBlock>& Blocks, int32 Seed)
+}
+
+void ACityLayoutCoordinator::CacheRoadSites()
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(City_CacheRoadSites);
+    CachedRoadSites.Reset();
+    const TArray<FSidewalkBlock> Blocks = CollectSidewalkBlocks(*CityPCG);
+    CachedSidewalkBlockCount = Blocks.Num();
+    constexpr double MinRoadGap = 200.0;
+    constexpr double MaxRoadGap = 3500.0;
+    constexpr double MinSharedFrontage = 2000.0;
+    for (int32 Index = 0; Index < Blocks.Num(); ++Index)
     {
-        constexpr double MinRoadGap = 200.0;
-        constexpr double MaxRoadGap = 3500.0;
-        constexpr double MinSharedFrontage = 2000.0;
-        TArray<FFogSite> Sites;
-        for (int32 Index = 0; Index < Blocks.Num(); ++Index)
+        const FSidewalkBlock& A = Blocks[Index];
+        for (int32 OtherIndex = Index + 1; OtherIndex < Blocks.Num(); ++OtherIndex)
         {
-            const FSidewalkBlock& A = Blocks[Index];
-            for (int32 OtherIndex = Index + 1; OtherIndex < Blocks.Num(); ++OtherIndex)
-            {
-                const FSidewalkBlock& B = Blocks[OtherIndex];
-                const FVector2D Min = A.Bounds.Min.ComponentMax(B.Bounds.Min);
-                const FVector2D Max = A.Bounds.Max.ComponentMin(B.Bounds.Max);
-                const FVector2D Gap = Min - Max;
-                const bool bRoadGapX = Gap.X >= MinRoadGap && Gap.X <= MaxRoadGap;
-                const bool bRoadGapY = Gap.Y >= MinRoadGap && Gap.Y <= MaxRoadGap;
-                const bool bIntersection = bRoadGapX && bRoadGapY;
-                const bool bStreet = (bRoadGapX && Gap.Y <= -MinSharedFrontage) ||
-                                     (bRoadGapY && Gap.X <= -MinSharedFrontage);
-                if (!bIntersection && !bStreet) continue;
+            const FSidewalkBlock& B = Blocks[OtherIndex];
+            const FVector2D Min = A.Bounds.Min.ComponentMax(B.Bounds.Min);
+            const FVector2D Max = A.Bounds.Max.ComponentMin(B.Bounds.Max);
+            const FVector2D Gap = Min - Max;
+            const bool bRoadGapX = Gap.X >= MinRoadGap && Gap.X <= MaxRoadGap;
+            const bool bRoadGapY = Gap.Y >= MinRoadGap && Gap.Y <= MaxRoadGap;
+            const bool bIntersection = bRoadGapX && bRoadGapY;
+            const bool bStreet = (bRoadGapX && Gap.Y <= -MinSharedFrontage) ||
+                                 (bRoadGapY && Gap.X <= -MinSharedFrontage);
+            if (!bIntersection && !bStreet) continue;
 
-                // Diagonal blocks locate a crossing. Facing blocks locate the center of a road segment.
-                const FVector2D Center = (Min + Max) * 0.5;
-                if (Blocks.ContainsByPredicate([&Center](const FSidewalkBlock& Block)
-                    { return Block.Bounds.IsInside(Center); })) continue;
+            // Diagonal blocks locate a crossing. Facing blocks locate the center of a road segment.
+            const FVector2D Center = (Min + Max) * 0.5;
+            if (Blocks.ContainsByPredicate([&Center](const FSidewalkBlock& Block)
+                { return Block.Bounds.IsInside(Center); })) continue;
 
-                const double Elevation = FMath::Min(A.Elevation, B.Elevation);
-                const uint32 PositionHash = HashCombine(GetTypeHash(FMath::RoundToInt64(Center.X)),
-                    GetTypeHash(FMath::RoundToInt64(Center.Y)));
-                Sites.Add({FVector(Center.X, Center.Y, Elevation), bIntersection,
-                    HashCombine(GetTypeHash(Seed), PositionHash)});
-            }
+            const double Elevation = FMath::Min(A.Elevation, B.Elevation);
+            const uint32 PositionHash = HashCombine(GetTypeHash(FMath::RoundToInt64(Center.X)),
+                GetTypeHash(FMath::RoundToInt64(Center.Y)));
+            CachedRoadSites.Add({FVector(Center.X, Center.Y, Elevation), bIntersection, PositionHash});
         }
-
-        Sites.Sort([](const FFogSite& A, const FFogSite& B)
-        {
-            if (A.bIntersection != B.bIntersection) return A.bIntersection;
-            if (A.Rank != B.Rank) return A.Rank < B.Rank;
-            if (A.Location.X != B.Location.X) return A.Location.X < B.Location.X;
-            if (A.Location.Y != B.Location.Y) return A.Location.Y < B.Location.Y;
-            return A.Location.Z < B.Location.Z;
-        });
-        return Sites;
     }
+
+}
+
+TArray<ACityLayoutCoordinator::FRoadSite> ACityLayoutCoordinator::GetRankedRoadSites(int32 Seed) const
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(City_RankRoadSites);
+    TArray<FRoadSite> Sites = CachedRoadSites;
+    for (FRoadSite& Site : Sites)
+    {
+        Site.Rank = HashCombine(GetTypeHash(Seed), Site.PositionHash);
+    }
+    Sites.Sort([](const FRoadSite& A, const FRoadSite& B)
+    {
+        if (A.bIntersection != B.bIntersection) return A.bIntersection;
+        if (A.Rank != B.Rank) return A.Rank < B.Rank;
+        if (A.Location.X != B.Location.X) return A.Location.X < B.Location.X;
+        if (A.Location.Y != B.Location.Y) return A.Location.Y < B.Location.Y;
+        return A.Location.Z < B.Location.Z;
+    });
+    return Sites;
 }
 
 TArray<FVector> ACityLayoutCoordinator::GetCaptureRoadSites(int32 Seed) const
 {
     TArray<FVector> Locations;
-    if (!CityPCG) return Locations;
-    const TArray<FFogSite> Sites = FindRoadSites(CollectSidewalkBlocks(*CityPCG), Seed);
+    const TArray<FRoadSite> Sites = GetRankedRoadSites(Seed);
     Locations.Reserve(Sites.Num());
-    for (const FFogSite& Site : Sites) Locations.Add(Site.Location);
+    for (const FRoadSite& Site : Sites) Locations.Add(Site.Location);
     return Locations;
 }
 
@@ -131,9 +137,8 @@ void ACityLayoutCoordinator::BuildRoadFog()
     if (!World || World->GetNetMode() == NM_DedicatedServer || !CityPCG ||
         VolumeLimit == 0 || RoadFogDensity <= 0.0f) return;
 
-    const TArray<FSidewalkBlock> Blocks = CollectSidewalkBlocks(*CityPCG);
-    const TArray<FFogSite> Sites = FindRoadSites(Blocks, Layout.Seed);
-    for (const FFogSite& Site : Sites)
+    const TArray<FRoadSite> Sites = GetRankedRoadSites(Layout.Seed);
+    for (const FRoadSite& Site : Sites)
     {
         if (CityFogVolumes.Num() >= VolumeLimit) break;
         const float Radius = FMath::Max(500.0f, RoadFogRadius) * (Site.bIntersection ? 1.15f : 1.0f);
@@ -156,7 +161,7 @@ void ACityLayoutCoordinator::BuildRoadFog()
         CityFogVolumes.Add(Fog);
     }
     UE_LOG(LogCityRoadFog, Display, TEXT("Revision %d: placed %d road fog volumes from %d sidewalk blocks (%d candidates)."),
-        Layout.Revision, CityFogVolumes.Num(), Blocks.Num(), Sites.Num());
+        Layout.Revision, CityFogVolumes.Num(), CachedSidewalkBlockCount, Sites.Num());
 }
 
 void ACityLayoutCoordinator::BuildBoundaryFog()

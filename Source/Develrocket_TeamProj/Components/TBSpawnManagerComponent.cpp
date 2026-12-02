@@ -1,6 +1,11 @@
 #include "Components/TBSpawnManagerComponent.h"
 #include "Components/TBPoolStateComponent.h"
 #include "Character/Monster/TBMonster.h"
+#include "Character/Monster/TBVampireHunter.h"
+#include "Components/TBHunterCombatComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
+#include "Framework/TBSpawnPoolDataAsset.h"
 
 #include "Framework/TBLevelManager.h"
 #include "Framework/TBPlayerState.h"
@@ -64,6 +69,31 @@ UTBSpawnManagerComponent::UTBSpawnManagerComponent()
 		TEXT("/Game/_Assets/_Original/Cursed_Magic/VFX_Niagara/NS_Cursed_Magic_Blink1.NS_Cursed_Magic_Blink1"));
 	DayHunterSpawnEffect = DefaultEffect.Object;
 	DayHunterDespawnEffect = DefaultEffect.Object;
+}
+
+void UTBSpawnManagerComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	const ATBLevelManager* Manager = Cast<ATBLevelManager>(GetOwner());
+	if (!Manager) return;
+
+	TArray<FSoftObjectPath> Paths;
+	const auto Gather = [&Paths](const UClass* Class)
+	{
+		const ATBMonster* Defaults = Class ? Cast<ATBMonster>(Class->GetDefaultObject()) : nullptr;
+		if (!Defaults || Defaults->GetMonsterBehavior() != ETBMonsterBehavior::Hunter) return;
+		const auto* Hunter = Cast<ATBVampireHunter>(Defaults);
+		UTBHunterCombatComponent::GatherPhaseAssetPaths(
+			Hunter ? Hunter->GetPhaseAnimationData(false) : nullptr,
+			Hunter ? Hunter->GetPhaseAnimationData(true) : nullptr, Paths);
+	};
+	Gather(DayHunterClass.Get());
+	if (Manager->SpawnPoolDataAsset)
+	{
+		for (const auto& Entry : Manager->SpawnPoolDataAsset->SpawnEntries) Gather(Entry.ActorClass.Get());
+	}
+	for (const auto& Entry : Manager->SpawnPools) Gather(Entry.ActorClass.Get());
+	if (!Paths.IsEmpty()) HunterPhaseAssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 }
 
 void UTBSpawnManagerComponent::StartSpawning()
@@ -528,6 +558,7 @@ bool UTBSpawnManagerComponent::FindSpawnTransform(const FTBSpawnPoolConfig& Entr
 
 void UTBSpawnManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	HunterPhaseAssetLoad.Reset();
 	if (GetWorld())
 	{
 		for (auto& Pending : PendingReturns) GetWorld()->GetTimerManager().ClearTimer(Pending.Value);

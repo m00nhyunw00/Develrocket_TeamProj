@@ -3,11 +3,14 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/DaySystemComponent.h"
+#include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Framework/TBLevelManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Styling/CoreStyle.h"
 #include "Engine/Font.h"
+#include "Engine/Texture2D.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -15,6 +18,7 @@ namespace
 	// 숫자가 커졌다 돌아오는 시간 / 다음 숫자 직전에 사라지기 시작하는 시점 (초 단위 비율)
 	constexpr float CountdownPopDuration = 0.35f;
 	constexpr float CountdownFadeStart = 0.7f;
+	constexpr float DayNightDialSize = 192.0f;
 }
 
 UTBMatchTimerWidget::UTBMatchTimerWidget(const FObjectInitializer& ObjectInitializer)
@@ -23,6 +27,12 @@ UTBMatchTimerWidget::UTBMatchTimerWidget(const FObjectInitializer& ObjectInitial
 	static const ConstructorHelpers::FObjectFinder<UFont> Font(
 		TEXT("/Game/_Game/Blueprints/UI/Fonts/Cinzel-Bold_Font.Cinzel-Bold_Font"));
 	TimerFont = Font.Object;
+	static const ConstructorHelpers::FObjectFinder<UTexture2D> Dial(
+		TEXT("/Game/_Game/UI/DayNight/T_DayNight_Dial.T_DayNight_Dial"));
+	static const ConstructorHelpers::FObjectFinder<UTexture2D> Frame(
+		TEXT("/Game/_Game/UI/DayNight/T_DayNight_Frame.T_DayNight_Frame"));
+	DayNightDialTexture = Dial.Object;
+	DayNightFrameTexture = Frame.Object;
 }
 
 TSharedRef<SWidget> UTBMatchTimerWidget::RebuildWidget()
@@ -61,6 +71,37 @@ void UTBMatchTimerWidget::BuildDefaultLayout()
 	TimerText = MakeText(TEXT("TimerText"), 30, FAnchors(0.5f, 0.0f), FVector2D(0.0f, 48.0f));
 	CountdownText = MakeText(TEXT("CountdownText"), 110, FAnchors(0.5f, 0.38f), FVector2D::ZeroVector);
 	CountdownText->SetVisibility(ESlateVisibility::Collapsed);
+	BuildDayNightDial(Root);
+}
+
+void UTBMatchTimerWidget::BuildDayNightDial(UCanvasPanel* Root)
+{
+	if (!DayNightDialTexture || !DayNightFrameTexture) return;
+
+	DayNightClip = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("DayNightClip"));
+	DayNightClip->SetClipping(EWidgetClipping::ClipToBoundsAlways);
+	DayNightClip->SetVisibility(ESlateVisibility::Collapsed);
+
+	const float Radius = DayNightDialSize * 0.5f;
+	UCanvasPanelSlot* ClipSlot = Root->AddChildToCanvas(DayNightClip);
+	ClipSlot->SetAnchors(FAnchors(0.5f, 0.0f));
+	ClipSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+	ClipSlot->SetSize(FVector2D(DayNightDialSize, Radius));
+
+	auto AddLayer = [this, Radius](FName Name, UTexture2D* Texture, int32 ZOrder)
+	{
+		UImage* Image = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), Name);
+		Image->SetBrushFromTexture(Texture);
+		Image->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+		UCanvasPanelSlot* LayerSlot = DayNightClip->AddChildToCanvas(Image);
+		LayerSlot->SetPosition(FVector2D(0.0f, -Radius));
+		LayerSlot->SetSize(FVector2D(DayNightDialSize, DayNightDialSize));
+		LayerSlot->SetZOrder(ZOrder);
+		return Image;
+	};
+
+	DayNightDial = AddLayer(TEXT("DayNightDial"), DayNightDialTexture, 0);
+	AddLayer(TEXT("DayNightFrame"), DayNightFrameTexture, 1);
 }
 
 ATBLevelManager* UTBMatchTimerWidget::ResolveLevelManager()
@@ -87,6 +128,18 @@ void UTBMatchTimerWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 
 	const ATBLevelManager* Manager = ResolveLevelManager();
 	const bool bShowTimer = Manager && Manager->IsMatchStarted();
+	if (DayNightClip)
+	{
+		float Angle = 0.0f;
+		const bool bShowDial = bShowTimer && Manager->IsLocalCityReady() && Manager->DaySystem
+			&& Manager->DaySystem->TryGetDayNightDialAngle(Angle);
+		if (bShowDial)
+		{
+			DayNightDial->SetRenderTransformAngle(Angle);
+		}
+		DayNightClip->SetVisibility(bShowDial ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		TimerText->SetRenderTranslation(FVector2D(0.0f, bShowDial ? DayNightDialSize * 0.5f - 28.0f : 0.0f));
+	}
 	if (TimerText)
 	{
 		TimerText->SetVisibility(bShowTimer ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);

@@ -33,9 +33,11 @@ public:
 		float Scale, float WalkSpeedMultiplier, int32 PoolCapacity);
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	TSharedPtr<struct FStreamableHandle> HunterPhaseAssetLoad;
 	UPROPERTY(EditAnywhere, Category="Spawn|Day Hunter")
 	TSubclassOf<ATBMonster> DayHunterClass;
 
