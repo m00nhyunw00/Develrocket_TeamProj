@@ -118,6 +118,14 @@ void UTBGameplayAbility_BloodPulse::ActivateAbility(FGameplayAbilitySpecHandle H
 	const AGameStateBase* GameState = World->GetGameState();
 	StartTime = GameState ? GameState->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
 	Player->ClientStartBloodPulse(Origin, MaxRadius, ExpansionSeconds, StartTime);
+
+	// 파동 시작 소리는 GameplayCue(GC_Player_BloodPulse)가 담당, 주변 플레이어도 파동 중심에서 들음
+	if (UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get())
+	{
+		FGameplayCueParameters CueParameters;
+		CueParameters.Location = Origin;
+		ASC->ExecuteGameplayCue(TBGameplayTags::GameplayCue_Player_BloodPulse, CueParameters);
+	}
 	World->GetTimerManager().SetTimer(WaveTimer, this, &ThisClass::AdvanceWave, PulseUpdateInterval, true);
 }
 

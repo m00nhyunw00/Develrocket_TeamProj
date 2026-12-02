@@ -8,6 +8,7 @@
 class USoundBase;
 class USoundControlBus;
 class USoundControlBusMix;
+class UTBAnnouncementSet;
 class UWorld;
 
 // 오디오 Subsystem이 참조하는 에셋 목록, Project Settings > Game > TB Audio에서 지정
@@ -54,4 +55,16 @@ public:
 	// 연출 중 배경음 감소용 Mix (예: 흡혈 시퀀스)
 	UPROPERTY(Config, EditAnywhere, Category = "Ducking")
 	TSoftObjectPtr<USoundControlBusMix> MusicDuckControlBusMix;
+
+	// 환경음 ----------------------
+
+	// 배경음과 같은 상태 기준으로 깔리는 환경음 루프, 미지정 상태는 환경음 없음
+	UPROPERTY(Config, EditAnywhere, Category = "Ambience")
+	TMap<ETBMusicState, TSoftObjectPtr<USoundBase>> AmbienceByState;
+
+	// 알림 ----------------------
+
+	// 매치 진행·1등·낮밤 알림 소리 묶음 (데이터 에셋), TBAudioSubsystem이 이벤트를 구독해 재생
+	UPROPERTY(Config, EditAnywhere, Category = "Announcements")
+	TSoftObjectPtr<UTBAnnouncementSet> Announcements;
 };

@@ -5,6 +5,7 @@
 #include "CityChargePropBreakVisual.generated.h"
 
 class UNiagaraSystem;
+class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -41,6 +42,9 @@ private:
     UPROPERTY() TArray<TObjectPtr<UStaticMesh>> StreetlightFragments;
     UPROPERTY() TObjectPtr<UNiagaraSystem> Dust;
     UPROPERTY() TObjectPtr<UNiagaraSystem> Sparks;
+    UPROPERTY() TArray<TObjectPtr<USoundBase>> StreetlightBreakSounds;
+    UPROPERTY() TArray<TObjectPtr<USoundBase>> BollardBreakSounds;
+    UPROPERTY() TArray<TObjectPtr<USoundBase>> CapturePointBreakSounds;
 
     TArray<FFragmentMotion> Fragments;
     FTransform InitialTransform;

@@ -1,6 +1,8 @@
 #include "AbilitySystem/GameplayCues/TBGameplayCue_OverlayMaterial.h"
 
 #include "Components/MeshComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInterface.h"
 
@@ -24,6 +26,11 @@ bool ATBGameplayCue_OverlayMaterial::WhileActive_Implementation(AActor* MyTarget
 	if (!CoatedMeshes.IsEmpty())
 	{
 		return true;
+	}
+
+	if (AddedSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(MyTarget, AddedSound, MyTarget->GetActorLocation());
 	}
 
 	// 몸·1인칭 팔·총을 모두 칠하고, 누구에게 보일지는 각 메시의 기존 가시성 설정을 따름
@@ -54,6 +61,12 @@ bool ATBGameplayCue_OverlayMaterial::OnRemove_Implementation(AActor* MyTarget, c
 	// TODO(임시 진단): 1인칭 코팅 미표시 원인 확인 후 삭제
 	UE_LOG(LogTemp, Warning, TEXT("[Coat] OnRemove NetMode=%d Target=%s Coated=%d"),
 		static_cast<int32>(GetNetMode()), *GetNameSafe(MyTarget), CoatedMeshes.Num());
+
+	// 실제로 코팅했던 화면에서만 해제음 (전용 서버·중복 제거 제외)
+	if (RemovedSound && !CoatedMeshes.IsEmpty() && IsValid(MyTarget))
+	{
+		UGameplayStatics::PlaySoundAtLocation(MyTarget, RemovedSound, MyTarget->GetActorLocation());
+	}
 
 	RestoreOverlays();
 	Super::OnRemove_Implementation(MyTarget, Parameters);

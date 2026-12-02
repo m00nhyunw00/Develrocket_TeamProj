@@ -16,6 +16,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "NPC/TBReadyNPC.h"
 #include "NPC/TBStartGameNPC.h"
 #include "TimerManager.h"
@@ -37,6 +38,13 @@ ATBLobbyManager::ATBLobbyManager()
 		StartCutsceneMontage = RecallMontage.Object;
 	}
 	BoomCameraShake = UTBStartBoomCameraShake::StaticClass();
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> DefaultBoomSound(
+		TEXT("/Game/_Game/Audio/SFX/Monster/soundreality-explosion-fx-343683.soundreality-explosion-fx-343683"));
+	if (DefaultBoomSound.Succeeded())
+	{
+		BoomSound = DefaultBoomSound.Object;
+	}
 }
 
 void ATBLobbyManager::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

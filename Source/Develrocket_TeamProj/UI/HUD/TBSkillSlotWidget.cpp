@@ -1,4 +1,6 @@
 ﻿#include "UI/HUD/TBSkillSlotWidget.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
@@ -53,6 +55,12 @@ void UTBSkillSlotWidget::SetCooldownRemaining(float RemainingSeconds)
 	if (bWasReady != bIsReady)
 	{
 		UpdateReadyVisual(bIsReady);
+
+		// 쿨다운이 끝나 다시 쓸 수 있게 된 순간
+		if (bIsReady)
+		{
+			UGameplayStatics::PlaySound2D(this, ReadySound);
+		}
 	}
 	if (CooldownText && !bIsReady)
 	{

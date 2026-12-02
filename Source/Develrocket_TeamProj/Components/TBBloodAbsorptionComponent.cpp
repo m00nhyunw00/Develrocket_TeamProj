@@ -4,7 +4,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -43,6 +45,10 @@ UTBBloodAbsorptionComponent::UTBBloodAbsorptionComponent()
 	TrailMesh = DefaultTrailMesh.Object;
 	FragmentMaterial = DefaultFragmentMaterial.Object;
 	TrailMaterial = DefaultTrailMaterial.Object;
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> DefaultAbsorbSound(
+		TEXT("/Game/_Game/Audio/SFX/Skill/yodguard-potion-drink-3-540167.yodguard-potion-drink-3-540167"));
+	AbsorbSound = DefaultAbsorbSound.Object;
 }
 
 void UTBBloodAbsorptionComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -76,6 +82,9 @@ void UTBBloodAbsorptionComponent::PlayScoreAbsorption(const FVector& Source, int
 	{
 		return;
 	}
+
+	// 흡수 연출은 본인 화면 전용이라 소리도 2D
+	UGameplayStatics::PlaySound2D(this, AbsorbSound);
 
 	const FVector Target = GetComponentTransform().TransformPositionNoScale(TargetOffset);
 	const FVector Direction = Target - Source;

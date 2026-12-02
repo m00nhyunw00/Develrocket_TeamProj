@@ -7,6 +7,9 @@
 
 class UAudioComponent;
 class ATBLevelManager;
+class ATBLobbyEndingDirector;
+class UTBAnnouncementSet;
+struct FTBAnnouncement;
 
 // 상태가 유지되는 사운드(배경음, 볼륨, 덕킹)를 맵 단위로 관리하는 로컬 오디오 관리자
 // 순간 효과음(피격, 발소리)은 GameplayCue·AnimNotify 담당으로 제외
@@ -64,6 +67,36 @@ private:
 	// 현재 재생 중인 배경음, 곡 교체 시 이전 컴포넌트는 페이드아웃 후 정리
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> CurrentMusic;
+
+	// 배경음 상태와 함께 바뀌는 환경음 루프, 같은 소리가 이어지면 그대로 유지
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> CurrentAmbience;
+
+	// 환경음 교체 (배경음 상태 변경 시 호출)
+	void UpdateAmbience(ETBMusicState NewState, float FadeSeconds);
+
+	// 알림 (Lyra의 메시지 구독 방식: 게임 코드는 이벤트만 방송, 여기서 구독해 소리 재생) ----------------------
+
+	void PlayAnnouncement(const FTBAnnouncement& Announcement);
+
+	// 매치 남은 시간 감시 (경고·카운트다운)
+	void StartMatchClock();
+	void TickMatchClock();
+
+	void BindAnnouncementEvents();
+	void UnbindAnnouncementEvents();
+	void HandleSunStateChanged(UWorld* World, bool bSunUp);
+	void HandleEndingStarted();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTBAnnouncementSet> Announcements;
+
+	FTimerHandle MatchClockTimer;
+	int32 LastClockSeconds = INDEX_NONE;
+
+	FDelegateHandle SunStateHandle;
+	FDelegateHandle EndingStartedHandle;
+	TWeakObjectPtr<ATBLobbyEndingDirector> BoundEndingDirector;
 
 	ETBMusicState CurrentMusicState = ETBMusicState::None;
 

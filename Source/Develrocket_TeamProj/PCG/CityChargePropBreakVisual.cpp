@@ -1,4 +1,7 @@
 #include "PCG/CityChargePropBreakVisual.h"
+#include "Audio/TBAudioTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -30,6 +33,20 @@ TOptional<double> FindCaptureGround(UWorld& World, const FVector& LandingPoint, 
         }
     }
     return {};
+}
+
+// 파괴음 후보 (Kenney impact 팩 이름 규칙: <이름>_000 ~)
+TArray<TObjectPtr<USoundBase>> LoadImpactSounds(const TCHAR* SoundName, int32 Count)
+{
+    TArray<TObjectPtr<USoundBase>> Sounds;
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        const FString Name = FString::Printf(TEXT("%s_%03d"), SoundName, Index);
+        const FString Path = FString::Printf(TEXT("/Game/_Game/Audio/SFX/Impact/%s.%s"), *Name, *Name);
+        const ConstructorHelpers::FObjectFinder<USoundBase> Asset(*Path);
+        if (Asset.Succeeded()) Sounds.Add(Asset.Object);
+    }
+    return Sounds;
 }
 
 TArray<TObjectPtr<UStaticMesh>> LoadFragmentMeshes(const TCHAR* PropName, int32 Count)
@@ -64,6 +81,18 @@ ACityChargePropBreakVisual::ACityChargePropBreakVisual()
         TEXT("/Game/_Assets/Particles/City/NS_ChargeStreetlightSparks.NS_ChargeStreetlightSparks"));
     Dust = DustAsset.Object;
     Sparks = SparkAsset.Object;
+
+    static const auto StreetlightSoundAssets = []
+    {
+        TArray<TObjectPtr<USoundBase>> Sounds = LoadImpactSounds(TEXT("impactMetal_heavy"), 5);
+        Sounds.Append(LoadImpactSounds(TEXT("impactGlass_heavy"), 5));
+        return Sounds;
+    }();
+    static const auto BollardSoundAssets = LoadImpactSounds(TEXT("impactPlate_heavy"), 5);
+    static const auto CapturePointSoundAssets = LoadImpactSounds(TEXT("impactMining"), 5);
+    StreetlightBreakSounds = StreetlightSoundAssets;
+    BollardBreakSounds = BollardSoundAssets;
+    CapturePointBreakSounds = CapturePointSoundAssets;
 }
 
 void ACityChargePropBreakVisual::Play(UStaticMesh& Mesh, const FVector& Direction, bool bStreetlight)
@@ -87,6 +116,10 @@ void ACityChargePropBreakVisual::PlayFragments(UStaticMesh& Mesh, const TArray<T
     const FVector Center = Bounds.GetCenter();
     const FVector Base(Center.X, Center.Y, Bounds.Min.Z);
     const FVector WorldBase = InitialTransform.TransformPosition(Base);
+
+    // 점령 지점 붕괴·가로등·볼라드 파괴음 (이 연출은 각 화면에서 따로 생성됨)
+    UGameplayStatics::PlaySoundAtLocation(this, TBAudio::PickRandom(bCapturePoint ? CapturePointBreakSounds
+        : bStreetlight ? StreetlightBreakSounds : BollardBreakSounds), WorldBase);
 
     if (Dust)
     {

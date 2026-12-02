@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "TBMatchWaitWidget.generated.h"
 
 class UButton;
@@ -9,7 +9,7 @@ class UTextBlock;
 class ATBLevelManager;
 
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBMatchWaitWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBMatchWaitWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 	

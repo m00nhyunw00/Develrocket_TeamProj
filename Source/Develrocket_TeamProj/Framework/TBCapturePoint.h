@@ -6,6 +6,8 @@
 
 class ATBPlayer;
 class ATBPlayerState;
+class UAudioComponent;
+class USoundBase;
 class UDecalComponent;
 class UNiagaraComponent;
 class USceneComponent;
@@ -66,6 +68,16 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Capture Point", meta = (ClampMin = "1"))
 	int32 CaptureScore = 150;
 
+	// 점령 중(번개가 플레이어에게 이어진 동안) 반복할 루프, 점령 완료, 비컨 등장 소리
+	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Sound")
+	TObjectPtr<USoundBase> ChannelLoopSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Sound")
+	TObjectPtr<USoundBase> CompleteSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Sound")
+	TObjectPtr<USoundBase> BeaconSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Break")
 	TArray<TObjectPtr<UStaticMesh>> BreakFragments;
 
@@ -106,4 +118,10 @@ private:
 	TWeakObjectPtr<ATBPlayerState> CapturingPlayerState;
 	double CaptureStartedAt = 0.0;
 	bool bBreakWhenVacant = false;
+
+	// 점령 중 충전 루프, 번개가 켜진 동안만 재생
+	void SetChannelSoundActive(bool bActive);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ChannelSound;
 };

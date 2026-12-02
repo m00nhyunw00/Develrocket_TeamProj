@@ -5,6 +5,7 @@
 #include "TBGameplayCue_SpawnBurst.generated.h"
 
 class UNiagaraSystem;
+class USoundBase;
 
 // 매치 시작·부활 순간 캐릭터에 Niagara를 한 번만 재생 (GameplayCue.Player.Spawn)
 // - 루프형 이펙트(예: 준비 NPC의 NS_Cursed_Magic_Buff1_Loop)도 PlayDuration 뒤 새 입자 생성을 멈춰 한 번으로 끝냄
@@ -43,4 +44,8 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Effects")
 	FVector EffectScale = FVector::OneVector;
+
+	// 등장 순간 캐릭터 위치에서 한 번 재생
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> SpawnSound;
 };

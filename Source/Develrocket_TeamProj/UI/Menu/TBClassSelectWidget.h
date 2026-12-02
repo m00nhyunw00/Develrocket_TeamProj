@@ -1,9 +1,11 @@
 	#pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/Menu/TBMenuWidget.h"
 #include "Data/TBClassChangeTypes.h"
 #include "TBClassSelectWidget.generated.h"
+
+class USoundBase;
 
 class ATBPlayerState;
 class UButton;
@@ -16,7 +18,7 @@ class UTBClassSelectEntryWidget;
 // - P로 다시 열기: 현재 직업 카드는 Disabled, 닫기 허용
 // - 카드 클릭 후 서버 결과(승인)를 받은 뒤에 닫음
 UCLASS()
-class DEVELROCKET_TEAMPROJ_API UTBClassSelectWidget : public UUserWidget
+class DEVELROCKET_TEAMPROJ_API UTBClassSelectWidget : public UTBMenuWidget
 {
 	GENERATED_BODY()
 
@@ -37,6 +39,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UTBClassSelectEntryWidget> EntryWidgetClass;
+
+	// 직업 변경 승인·거절 결과음 (WBP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> ApprovedSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> RejectedSound;
 
 private:
 	void BuildEntries();

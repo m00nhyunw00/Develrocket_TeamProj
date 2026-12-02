@@ -1,4 +1,6 @@
 ﻿#include "NPC/TBNPCBase.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 #include "Animation/AnimMontage.h"
 #include "Components/CapsuleComponent.h"
@@ -167,6 +169,7 @@ void ATBNPCBase::SetStateEffectActive(bool bActive)
 	if (bActive)
 	{
 		StateEffect->Activate(true);
+		UGameplayStatics::PlaySoundAtLocation(this, StateEffectSound, StateEffect->GetComponentLocation());
 	}
 	else
 	{

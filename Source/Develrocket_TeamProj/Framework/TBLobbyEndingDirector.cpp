@@ -269,6 +269,9 @@ void ATBLobbyEndingDirector::StartLocalPlayback()
 	}
 	WinnerPawn = Winner;
 
+	// 1등 발표 시점 방송 (오디오 등 연출 쪽이 구독)
+	OnLocalPlaybackStarted.Broadcast();
+
 	FMovieSceneSequencePlaybackSettings Settings;
 	Settings.bAutoPlay = false;
 	Settings.bDisableMovementInput = true;

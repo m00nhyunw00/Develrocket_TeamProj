@@ -30,6 +30,10 @@ class DEVELROCKET_TEAMPROJ_API ADayCycleController : public AActor
 	GENERATED_BODY()
 
 public:
+	// 해가 지거나 뜬 순간 (월드, 해가 떴는지) - 오디오 등 연출 쪽이 구독, 전용 서버에서는 방송 안 함
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FTBSunStateChanged, UWorld*, bool);
+	static FTBSunStateChanged OnSunStateChanged;
+
 	ADayCycleController();
 	void InitializeCycle(ADirectionalLight* Light, float CycleSeconds);
 	virtual void Tick(float DeltaSeconds) override;
@@ -40,6 +44,10 @@ private:
 	void UpdateSunRotation();
 	UPROPERTY(ReplicatedUsing=OnRep_CycleState) FDayCycleState CycleState;
 	UPROPERTY(Transient) TObjectPtr<ADirectionalLight> LocalLight;
+
+	// 해가 지평선을 넘는 순간을 각 화면에서 회전값으로 판정해 방송
+	void UpdateSunState();
+	TOptional<bool> bLastSunUp;
 };
 
 // 레벨에서 플레이어의 태양광 노출과 피해를 관리합니다.

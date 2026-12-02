@@ -3,6 +3,17 @@
 #include "CoreMinimal.h"
 #include "TBAudioTypes.generated.h"
 
+class USoundBase;
+
+namespace TBAudio
+{
+	// 후보 중 하나를 무작위 선택 (같은 소리 반복감 감소), 비어 있으면 nullptr
+	inline USoundBase* PickRandom(const TArray<TObjectPtr<USoundBase>>& Sounds)
+	{
+		return Sounds.IsEmpty() ? nullptr : Sounds[FMath::RandRange(0, Sounds.Num() - 1)].Get();
+	}
+}
+
 // 맵·매치 진행 단계별 배경음 상태, 상태마다 곡 하나 대응
 UENUM(BlueprintType)
 enum class ETBMusicState : uint8

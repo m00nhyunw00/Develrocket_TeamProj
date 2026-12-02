@@ -96,6 +96,9 @@ class DEVELROCKET_TEAMPROJ_API ATBLobbyEndingDirector : public AActor
 	GENERATED_BODY()
 
 public:
+	// 이 화면에서 엔딩(1등 발표) 연출이 시작된 순간
+	FSimpleMulticastDelegate OnLocalPlaybackStarted;
+
 	ATBLobbyEndingDirector();
 
 	virtual void Tick(float DeltaSeconds) override;

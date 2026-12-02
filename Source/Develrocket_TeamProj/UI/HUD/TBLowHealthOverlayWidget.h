@@ -4,6 +4,9 @@
 #include "Blueprint/UserWidget.h"
 #include "TBLowHealthOverlayWidget.generated.h"
 
+class USoundBase;
+
+class UAudioComponent;
 class UImage;
 class UWidgetAnimation;
 class UTexture2D;
@@ -50,4 +53,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="UI")
 	TArray<TObjectPtr<UTexture2D>> BloodStageTextures;
 	int32 CurrentBloodStage = INDEX_NONE;
+
+	virtual void NativeDestruct() override;
+
+	// 저체력 구간 동안 심장박동 루프 재생·정지 (같은 상태 재요청 무시)
+	void SetHeartbeatSoundActive(bool bActive);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> HeartbeatSound;
+
+	// 저체력 구간 동안 반복할 심장박동 (Looping 사운드, WBP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> HeartbeatLoopSound;
 };

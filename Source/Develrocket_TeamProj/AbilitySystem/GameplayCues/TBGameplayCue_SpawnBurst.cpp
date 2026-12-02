@@ -1,6 +1,8 @@
 #include "TBGameplayCue_SpawnBurst.h"
 
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "GameFramework/Character.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -20,7 +22,17 @@ bool UTBGameplayCue_SpawnBurst::HandlesEvent(EGameplayCueEvent::Type EventType) 
 bool UTBGameplayCue_SpawnBurst::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
 	// 전용 서버에서는 시각 컴포넌트 생성 제외
-	if (!IsValid(MyTarget) || !SpawnSystem || MyTarget->GetNetMode() == NM_DedicatedServer)
+	if (!IsValid(MyTarget) || MyTarget->GetNetMode() == NM_DedicatedServer)
+	{
+		return false;
+	}
+
+	if (SpawnSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(MyTarget, SpawnSound, MyTarget->GetActorLocation());
+	}
+
+	if (!SpawnSystem)
 	{
 		return false;
 	}

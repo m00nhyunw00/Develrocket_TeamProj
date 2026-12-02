@@ -4,6 +4,8 @@
 #include "Blueprint/UserWidget.h"
 #include "TBInteractPromptWidget.generated.h"
 
+class USoundBase;
+
 class UTextBlock;
 class UWidgetAnimation;
 
@@ -26,4 +28,8 @@ protected:
 	
 	UPROPERTY(Transient, meta=(BindWidgetAnim))
 	TObjectPtr<UWidgetAnimation> Anim_Open;
+
+	// 프롬프트가 나타나는 순간 소리 (WBP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> ShowSound;
 };

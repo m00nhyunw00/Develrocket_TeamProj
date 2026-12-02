@@ -1,4 +1,6 @@
 #include "UI/Dialogue/TBDialogueWidget.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "UI/TBInputMode.h"
 
 #include "Animation/WidgetAnimation.h"
@@ -47,7 +49,8 @@ void UTBDialogueWidget::AdvanceLine()
 	}
 	
 	++CurrentIndex;
-	
+	UGameplayStatics::PlaySound2D(this, AdvanceSound);
+
 	// 다음 줄이 없으면 담기, 있으면 표시
 	if (!Lines.IsValidIndex(CurrentIndex))
 	{

@@ -6,6 +6,8 @@
 #include "Blueprint/UserWidget.h"
 #include "TBDialogueWidget.generated.h"
 
+class USoundBase;
+
 class UTextBlock;
 class UWidgetAnimation;
 
@@ -91,4 +93,8 @@ private:
 
 	FTimerHandle DistanceTimerHandle;
 	
+
+	// 다음 대사로 넘길 때 소리 (WBP에서 지정)
+	UPROPERTY(EditDefaultsOnly, Category = "Sound")
+	TObjectPtr<USoundBase> AdvanceSound;
 };

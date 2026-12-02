@@ -1,4 +1,6 @@
 ﻿#include "UI/Menu/TBPauseMenuWidget.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Components/Button.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/Events.h"
@@ -20,6 +22,7 @@ void UTBPauseMenuWidget::OpenPauseMenu()
 		return;
 	}
 	
+	UGameplayStatics::PlaySound2D(this, OpenSound);
 	SetVisibility(ESlateVisibility::Visible);
 	ShowMenuPanel();
 	TBInputMode::SetUIOnly(PC, TakeWidget());
@@ -34,6 +37,7 @@ void UTBPauseMenuWidget::ClosePauseMenu()
 		return;
 	}
 	
+	UGameplayStatics::PlaySound2D(this, CloseSound);
 	SetVisibility(ESlateVisibility::Collapsed);
 	TBInputMode::SetGameOnly(PC);
 }

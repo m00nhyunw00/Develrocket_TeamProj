@@ -7,6 +7,8 @@
 #include "TBProjectile.generated.h"
 
 class ATBCharacterBase;
+class UAudioComponent;
+class USoundBase;
 class UAbilitySystemComponent;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
@@ -88,6 +90,14 @@ protected:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile", meta = (ClampMin = "0.1"))
     float LifeSeconds = 5.0f;
 
+    // 발사 후 날아가는 동안 붙어서 도는 루프 (충전 미리보기 중에는 재생 안 함)
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Sound")
+    TObjectPtr<USoundBase> FlightLoopSound;
+
+    // 투사체가 사라지는 위치에서 한 번 재생 (명중·벽 충돌·수명 종료 공통)
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Projectile|Sound")
+    TObjectPtr<USoundBase> ImpactSound;
+
     virtual void BeginPlay() override;
 
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -147,6 +157,10 @@ private:
 
     UPROPERTY(ReplicatedUsing = OnRep_VisualState)
     float OriginalVisualDiameter = 0.0f;
+
+    // 재생 중인 비행 루프
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> FlightAudio;
     bool bCollisionLayoutConfigured = false;
 
     // 발사 당시 공격자와 ASC

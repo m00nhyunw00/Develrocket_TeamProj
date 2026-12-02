@@ -5,6 +5,7 @@
 #include "TBBloodAbsorptionComponent.generated.h"
 
 class UMaterialInterface;
+class USoundBase;
 class USplineMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -29,6 +30,10 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Blood Absorption", meta = (ClampMin = "0.0", Units = "cm"))
 	float CurveSpread = 96.0f;
+
+	// 점수 피가 빨려 들어오기 시작할 때 소리
+	UPROPERTY(EditAnywhere, Category = "Blood Absorption|Sound")
+	TObjectPtr<USoundBase> AbsorbSound;
 
 	struct FFragment
 	{
