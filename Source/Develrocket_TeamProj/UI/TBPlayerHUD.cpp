@@ -33,6 +33,7 @@
 namespace
 {
     constexpr float SkillCooldownRefreshInterval = 0.1f;
+    constexpr float InvulnerableRefreshInterval = 0.033f;   // 보호막 아이콘이 끊기지 않고 천천히 줄어들도록 초당 약 30번
 }
 
 void ATBPlayerHUD::BeginPlay()
@@ -349,10 +350,57 @@ void ATBPlayerHUD::BindAbilitySystem(UAbilitySystemComponent* InASC)
     AimingTagHandle = InASC->RegisterGameplayTagEvent(TBGameplayTags::State_Aiming, EGameplayTagEventType::NewOrRemoved)
         .AddUObject(this, &ThisClass::HandleAimingTagChanged);
 
+    // 시간제 무적(매치 시작·부활)만 표시. 몽타주 무적은 부모 태그만 붙여서 여기에 걸리지 않음
+    InvulnerableTagHandle = InASC->RegisterGameplayTagEvent(TBGameplayTags::State_Invulnerable_Timed, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::HandleInvulnerableTagChanged);
+
     // 연결 직후 현재 값 표시
     RefreshResourceHUD();
     RefreshPowerHUD();
     RefreshAimingHUD();
+    RefreshInvulnerableHUD();   // 바인딩 시점에 이미 무적일 수 있음 (부활 직후)
+}
+
+void ATBPlayerHUD::HandleInvulnerableTagChanged(const FGameplayTag, int32)
+{
+    RefreshInvulnerableHUD();
+}
+
+void ATBPlayerHUD::RefreshInvulnerableHUD()
+{
+    float Remaining = 0.0f;
+    float Duration = 0.0f;
+
+    UAbilitySystemComponent* ASC = BoundASC.Get();
+    if (ASC && ASC->HasMatchingGameplayTag(TBGameplayTags::State_Invulnerable_Timed))
+    {
+        // 여러 개가 겹치면 가장 오래 남은 무적 기준
+        const FGameplayEffectQuery Query = FGameplayEffectQuery::MakeQuery_MatchAnyOwningTags(
+            FGameplayTagContainer(TBGameplayTags::State_Invulnerable_Timed));
+        for (const TPair<float, float>& Effect : ASC->GetActiveEffectsTimeRemainingAndDuration(Query))
+        {
+            if (Effect.Key > Remaining)
+            {
+                Remaining = Effect.Key;
+                Duration = Effect.Value;
+            }
+        }
+    }
+
+    if (HUDWidget)
+    {
+        HUDWidget->SetInvulnerableRemaining(Remaining, Duration);
+    }
+
+    FTimerManager& Timers = GetWorldTimerManager();
+    if (Remaining <= 0.0f)
+    {
+        Timers.ClearTimer(InvulnerableRefreshTimer);
+    }
+    else if (!Timers.IsTimerActive(InvulnerableRefreshTimer))
+    {
+        Timers.SetTimer(InvulnerableRefreshTimer, this, &ThisClass::RefreshInvulnerableHUD, InvulnerableRefreshInterval, true);
+    }
 }
 
 void ATBPlayerHUD::HandleAimingTagChanged(const FGameplayTag, int32 NewCount)
@@ -502,6 +550,7 @@ void ATBPlayerHUD::RefreshSkillBar()
         RefreshResourceHUD();
         RefreshPowerHUD();
         RefreshAimingHUD();     // 조준 중 직업 HUD가 바뀌어도 새 위젯에 조준선 상태 반영
+        RefreshInvulnerableHUD();   // 무적 중 HUD가 바뀌어도 새 위젯에 아이콘 이어서 표시
     }
 
     if (!HUDWidget)
@@ -713,11 +762,23 @@ void ATBPlayerHUD::UnbindAbilitySystem()
         {
             ASC->UnregisterGameplayTagEvent(AimingTagHandle, TBGameplayTags::State_Aiming, EGameplayTagEventType::NewOrRemoved);
         }
+
+        if (InvulnerableTagHandle.IsValid())
+        {
+            ASC->UnregisterGameplayTagEvent(InvulnerableTagHandle, TBGameplayTags::State_Invulnerable_Timed, EGameplayTagEventType::NewOrRemoved);
+        }
+    }
+
+    GetWorldTimerManager().ClearTimer(InvulnerableRefreshTimer);
+    if (HUDWidget)
+    {
+        HUDWidget->SetInvulnerableRemaining(0.0f, 0.0f);
     }
 
     AttributeBindings.Reset();
     ShotFiredHandle.Reset();
     AimingTagHandle.Reset();
+    InvulnerableTagHandle.Reset();
     BoundASC.Reset();
 }
 

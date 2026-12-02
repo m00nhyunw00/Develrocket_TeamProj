@@ -137,6 +137,14 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category="Match|Respawn", meta=(ClampMin="0.0", Units="s"))
 	float PlayerRespawnDelay = 3.0f;
 
+	// 매치 시작 순간 모든 플레이어에게 주는 무적 시간 (0이면 부여 안 함)
+	UPROPERTY(EditInstanceOnly, Category="Match|Invulnerability", meta=(ClampMin="0.0", Units="s"))
+	float MatchStartInvulnerabilityDuration = 5.0f;
+
+	// 부활 직후 주는 무적 시간 (0이면 부여 안 함)
+	UPROPERTY(EditInstanceOnly, Category="Match|Invulnerability", meta=(ClampMin="0.0", Units="s"))
+	float RespawnInvulnerabilityDuration = 5.0f;
+
 	UPROPERTY(EditInstanceOnly, Category="City|Player Spawn")
 	TObjectPtr<AActor> SpawnFloor;
 

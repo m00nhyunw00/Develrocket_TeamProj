@@ -10,6 +10,7 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stunned);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_MovementBlocked);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable_Timed);   // 시간제 무적(매치 시작·부활). 부모 태그 검사에도 걸림
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Bleeding);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Combat);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Draining);
@@ -62,6 +63,7 @@ namespace TBGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Heal);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_MoveSpeedBonus);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Duration);
 	
 	// 공격·피격·강화 연출 ----------------------
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Attack);

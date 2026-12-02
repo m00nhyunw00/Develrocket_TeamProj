@@ -334,6 +334,11 @@ void ATBLevelManager::TryRespawnPlayer(TWeakObjectPtr<APlayerController> Control
 		GameMode->RestartPlayerAtTransform(Controller, SpawnTransform);
 		if (IsValid(Controller->GetPawn()))
 		{
+			// GAS 리셋·새 폰 Possess가 끝난 뒤라 ASC Avatar가 새 폰으로 바뀐 상태
+			if (ATBCharacterBase* NewCharacter = Cast<ATBCharacterBase>(Controller->GetPawn()))
+			{
+				NewCharacter->ApplyInvulnerability(RespawnInvulnerabilityDuration);
+			}
 			PlayerRespawns.Remove(ControllerKey);
 			if (IsValid(DeadPawn))
 			{
@@ -371,6 +376,17 @@ void ATBLevelManager::RetryMatchSpawn()
 	GetWorldTimerManager().ClearTimer(MatchSpawnRetryTimer);
 	bSearchingForSpawn = false;
 	bMatchStarted = true;
+
+	// 시작 위치 배치가 확정된 뒤 모든 플레이어에게 시간 무적 부여
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (ATBCharacterBase* Character = PC ? Cast<ATBCharacterBase>(PC->GetPawn()) : nullptr)
+		{
+			Character->ApplyInvulnerability(MatchStartInvulnerabilityDuration);
+		}
+	}
+
 	StartMatchTimer();
 	OnRep_SearchingForSpawn();
 	OnRep_MatchStarted();
