@@ -110,6 +110,8 @@ private:
 	void HandleSkillCooldownTagChanged(const FGameplayTag Tag, int32 NewCount);
 	void HandleAimingTagChanged(const FGameplayTag Tag, int32 NewCount);   // State.Aiming 붙음/떨어짐 → 조준선 교체
 	void RefreshAimingHUD();                                                // 현재 조준 태그 상태를 위젯에 반영
+	void HandleInvulnerableTagChanged(const FGameplayTag Tag, int32 NewCount);   // State.Invulnerable.Timed 붙음/떨어짐
+	void RefreshInvulnerableHUD();                                          // 남은 무적 시간 → 아이콘, 끝나면 타이머 정지
 	void RefreshSkillCooldownHUD();
 	void HandleSkillActiveTagChanged(const FGameplayTag Tag, int32 NewCount);
 	void RefreshSkillActiveHUD();  // ActiveTag(예: State.Empowered)가 붙은 슬롯만 아이콘 불꽃 표시
@@ -135,6 +137,8 @@ private:
 
 	FDelegateHandle ShotFiredHandle;
 	FDelegateHandle AimingTagHandle;
+	FDelegateHandle InvulnerableTagHandle;
+	FTimerHandle InvulnerableRefreshTimer;
 
 	TWeakObjectPtr<UTBInteractionComponent> BoundInteraction; //캐릭터와 함께 사라질 수 있음
 	FDelegateHandle FocusChangedHandle;

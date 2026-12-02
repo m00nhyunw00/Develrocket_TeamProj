@@ -19,7 +19,8 @@ enum class ETBAttackVisualType : uint8
 {
 	Firearm,
 	BladeTrail,
-	BodyAfterimage
+	BodyAfterimage,
+	MovementTrail
 };
 
 // 검 한 자루의 트레일 양끝 소켓
@@ -138,6 +139,36 @@ struct DEVELROCKET_TEAMPROJ_API FTBAttackBodyAfterimageSettings
 	float FirstPersonForwardOffset = 0.0f;
 };
 
+// 실제 이동 속도에 따라 몸 뒤로 방출하는 비인체형 Niagara 잔류 효과
+USTRUCT(BlueprintType)
+struct DEVELROCKET_TEAMPROJ_API FTBAttackMovementTrailSettings
+{
+	GENERATED_BODY()
+
+	FTBAttackMovementTrailSettings()
+	{
+		Attachment.bAttachToCharacterRoot = true;
+		Attachment.LocationOffset = FVector(-35.0f, 0.0f, 0.0f);
+		Attachment.TrailFadeOutDuration = 0.3f;
+	}
+
+	// 캐릭터 루트 기준 위치·크기와 입력 해제 후 소멸 시간
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MovementTrail")
+	FTBAttackAttachedVisualSettings Attachment;
+
+	// 이 속도 이하에서는 새 입자 방출 중단
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MovementTrail", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float MinimumSpeed = 50.0f;
+
+	// 최대 방출량에 도달하는 수평 이동 속도
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MovementTrail", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float FullSpeed = 900.0f;
+
+	// 캐릭터별 Cue가 기존 강화 슬롯에서 전달하는 실행별 참조
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraSystem> EnhancedSystem = nullptr;
+};
+
 // 공격 Cue 태그별 연출 종류와 해당 종류의 설정
 USTRUCT(BlueprintType)
 struct DEVELROCKET_TEAMPROJ_API FTBAttackVisualSettings
@@ -162,6 +193,9 @@ struct DEVELROCKET_TEAMPROJ_API FTBAttackVisualSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (EditCondition = "VisualType == ETBAttackVisualType::BodyAfterimage", EditConditionHides))
 	FTBAttackBodyAfterimageSettings BodyAfterimage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (EditCondition = "VisualType == ETBAttackVisualType::MovementTrail", EditConditionHides))
+	FTBAttackMovementTrailSettings MovementTrail;
 
 	// 선택한 종류의 부착 설정, 몸 잔상은 부착 설정을 사용하지 않음
 	FTBAttackAttachedVisualSettings* GetAttachmentSettings();
@@ -235,6 +269,9 @@ public:
 	// 지연된 WhileActive 중복 재생을 피하는 돌진 시작 이벤트
 	virtual bool OnActive_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
 
+	// 이미 유지 중인 이동 효과의 지연 수신·재관련성 진입 처리
+	virtual bool WhileActive_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
+
 	// 정상 종료·취소 시 해당 캐릭터의 지속형 이펙트 방출 종료
 	virtual bool OnRemove_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
 
@@ -247,6 +284,9 @@ protected:
 	virtual bool ResolveSettings(const FGameplayCueParameters& Parameters, FTBAttackVisualSettings& OutSettings) const;
 
 private:
+	// Cue별 로컬 컴포넌트에서 지속 이동 효과와 강화 색상 전환 관리
+	bool SpawnMovementTrail(ATBPlayer* Player, const FTBAttackVisualSettings& Settings, FName ActiveCueTag) const;
+
 	// 시점과 무관하게 3인칭 몸에서 포즈 잔상 생성
 	bool SpawnBodyAfterimage(ATBPlayer* Player, const FTBAttackVisualSettings& Settings, FName ActiveCueTag = NAME_None) const;
 

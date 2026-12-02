@@ -16,6 +16,7 @@
 #include "Components/TBCharacterMovementComponent.h"
 #include "TBGameplayTags.h"
 #include "AbilitySystem/TBAbilitySystemComponent.h"
+#include "AbilitySystem/Abilities/Player/TBGameplayEffect_TimedInvulnerable.h"
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "Character/Player/TBPlayer.h"
 #include "Components/DecalComponent.h"
@@ -141,10 +142,10 @@ UTBAbilitySystemComponent* ATBCharacterBase::GetTBAbilitySystemComponent() const
     return AbilitySystemComponent.Get();
 }
 
-FActiveGameplayEffectHandle ATBCharacterBase::ApplyInvulnerability()
+FActiveGameplayEffectHandle ATBCharacterBase::ApplyInvulnerability(float Duration)
 {
     UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-    if (!HasAuthority() || !IsValid(ASC) || ASC->GetAvatarActor() != this || !InvulnerabilityEffectClass)
+    if (!HasAuthority() || !IsValid(ASC) || ASC->GetAvatarActor() != this)
     {
         return {};
     }
@@ -152,6 +153,23 @@ FActiveGameplayEffectHandle ATBCharacterBase::ApplyInvulnerability()
     FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
     Context.AddSourceObject(this);
 
+    // 시간 무적: 시간이 끝나면 엔진이 GE를 제거하며 자동 해제
+    if (Duration > 0.0f)
+    {
+        FGameplayEffectSpecHandle Spec = ASC->MakeOutgoingSpec(UTBGameplayEffect_TimedInvulnerable::StaticClass(), 1.0f, Context);
+        if (!Spec.IsValid())
+        {
+            return {};
+        }
+        Spec.Data->SetSetByCallerMagnitude(TBGameplayTags::Data_Duration, Duration);
+        return ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+    }
+
+    // 해제할 때까지 무적 (Infinite GE, 호출한 쪽이 핸들로 해제)
+    if (!InvulnerabilityEffectClass)
+    {
+        return {};
+    }
     return ASC->ApplyGameplayEffectToSelf(InvulnerabilityEffectClass.GetDefaultObject(), 1.0f, Context);
 }
 

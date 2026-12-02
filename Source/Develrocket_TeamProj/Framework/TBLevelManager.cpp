@@ -334,6 +334,11 @@ void ATBLevelManager::TryRespawnPlayer(TWeakObjectPtr<APlayerController> Control
 		GameMode->RestartPlayerAtTransform(Controller, SpawnTransform);
 		if (IsValid(Controller->GetPawn()))
 		{
+			// GAS 리셋·새 폰 Possess가 끝난 뒤라 ASC Avatar가 새 폰으로 바뀐 상태
+			if (ATBCharacterBase* NewCharacter = Cast<ATBCharacterBase>(Controller->GetPawn()))
+			{
+				HandlePlayerSpawned(*NewCharacter, RespawnInvulnerabilityDuration);
+			}
 			PlayerRespawns.Remove(ControllerKey);
 			if (IsValid(DeadPawn))
 			{
@@ -347,6 +352,22 @@ void ATBLevelManager::TryRespawnPlayer(TWeakObjectPtr<APlayerController> Control
 	if (FPlayerRespawnRequest* Pending = PlayerRespawns.Find(ControllerKey))
 	{
 		GetWorldTimerManager().SetTimer(Pending->Timer, Attempt, FMath::Max(0.1f, SpawnRetryInterval), false);
+	}
+}
+
+void ATBLevelManager::HandlePlayerSpawned(ATBCharacterBase& Character, float InvulnerabilityDuration)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	Character.ApplyInvulnerability(InvulnerabilityDuration);
+
+	// 서버에서 실행하면 ASC가 모든 클라이언트에 전달 → 각자 캐릭터 위치에 1회 재생
+	if (UAbilitySystemComponent* ASC = Character.GetAbilitySystemComponent())
+	{
+		ASC->ExecuteGameplayCue(TBGameplayTags::GameplayCue_Player_Spawn, ASC->MakeEffectContext());
 	}
 }
 
@@ -371,6 +392,17 @@ void ATBLevelManager::RetryMatchSpawn()
 	GetWorldTimerManager().ClearTimer(MatchSpawnRetryTimer);
 	bSearchingForSpawn = false;
 	bMatchStarted = true;
+
+	// 시작 위치 배치가 확정된 뒤 모든 플레이어에게 시간 무적 부여
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (ATBCharacterBase* Character = PC ? Cast<ATBCharacterBase>(PC->GetPawn()) : nullptr)
+		{
+			HandlePlayerSpawned(*Character, MatchStartInvulnerabilityDuration);
+		}
+	}
+
 	StartMatchTimer();
 	OnRep_SearchingForSpawn();
 	OnRep_MatchStarted();

@@ -6,6 +6,7 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(State_Stunned, "State.Stunned");
 	UE_DEFINE_GAMEPLAY_TAG(State_MovementBlocked, "State.MovementBlocked");
 	UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable, "State.Invulnerable");
+	UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable_Timed, "State.Invulnerable.Timed");
 	UE_DEFINE_GAMEPLAY_TAG(State_Bleeding, "State.Bleeding");
 	UE_DEFINE_GAMEPLAY_TAG(State_Combat, "State.Combat");
 	UE_DEFINE_GAMEPLAY_TAG(State_Draining, "State.Draining");
@@ -49,7 +50,10 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
 	UE_DEFINE_GAMEPLAY_TAG(Data_Heal, "Data.Heal");
 	UE_DEFINE_GAMEPLAY_TAG(Data_MoveSpeedBonus, "Data.MoveSpeedBonus");
+	UE_DEFINE_GAMEPLAY_TAG(Data_Duration, "Data.Duration");
 	
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_Spawn, "GameplayCue.Player.Spawn");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Player_Invulnerable, "GameplayCue.Player.Invulnerable");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Attack, "GameplayCue.Attack");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Attack_Weapon_BloodTrail, "GameplayCue.Attack.Weapon.BloodTrail");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Impact_Blood_World, "GameplayCue.Impact.Blood.World");
@@ -61,6 +65,7 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack, "GameplayCue.Blackwood.Attack");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Fire, "GameplayCue.Blackwood.Attack.Fire");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Melee, "GameplayCue.Blackwood.Attack.Melee");
+	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Attack_Sprint, "GameplayCue.Blackwood.Attack.Sprint");
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Blackwood_Empowered, "GameplayCue.Blackwood.Empowered");
 	
 	UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Amanai_Attack, "GameplayCue.Amanai.Attack");

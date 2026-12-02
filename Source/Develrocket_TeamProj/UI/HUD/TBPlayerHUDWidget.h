@@ -12,6 +12,7 @@ class UTBLowHealthOverlayWidget;
 class UTBSkillBarWidget;
 class UTBInteractPromptWidget;
 class UTBDamageIndicatorWidget;
+class UTBInvulnerableWidget;
 class UTexture2D;
 class UImage;
 struct FTBSkillUIInfo;
@@ -50,6 +51,7 @@ public:
 	void HideInteractPrompt();
 	void AddDamageIndicator(const FVector& Origin, AActor* Source);
 	void AddSunlightDamage(const FVector& SunOrigin, AActor* Source);   // 피해 HUD + 체력 실루엣 불
+	void SetInvulnerableRemaining(float Remaining, float Duration);     // 시간제 무적 아이콘 (0이면 숨김)
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -98,6 +100,9 @@ protected:
 	TObjectPtr<UTBInteractPromptWidget> InteractPrompt;
 	UPROPERTY(meta=(BindWidgetOptional))
 	TObjectPtr<UTBDamageIndicatorWidget> DamageIndicator;
+	// 직업별 HUD WBP마다 넣어야 해서 Optional (없는 WBP는 표시만 생략)
+	UPROPERTY(meta=(BindWidgetOptional))
+	TObjectPtr<UTBInvulnerableWidget> InvulnerableIndicator;
 
 private:
 	// 기본 조준선과 같은 캔버스 정중앙에 위젯을 만들어 붙임

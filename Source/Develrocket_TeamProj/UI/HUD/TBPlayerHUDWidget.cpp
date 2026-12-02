@@ -9,6 +9,7 @@
 #include "UI/HUD/TBHitReactiveCrosshair.h"
 #include "UI/Interact/TBInteractPromptWidget.h"
 #include "UI/HUD/TBDamageIndicatorWidget.h"
+#include "UI/HUD/TBInvulnerableWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -140,6 +141,14 @@ void UTBPlayerHUDWidget::NotifyShotFired()
 	if (Crosshair)
 	{
 		Crosshair->NotifyShotFired();
+	}
+}
+
+void UTBPlayerHUDWidget::SetInvulnerableRemaining(float Remaining, float Duration)
+{
+	if (InvulnerableIndicator)
+	{
+		InvulnerableIndicator->SetRemaining(Remaining, Duration);
 	}
 }
 
