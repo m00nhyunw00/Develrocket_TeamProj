@@ -5,6 +5,7 @@
 #include "TBMatchResultSubsystem.generated.h"
 
 class APlayerState;
+class UTBCharacterClassData;
 
 // 전장에서 끝난 매치 결과를 로비 엔딩까지 들고 가는 보관함 (서버 전용)
 // 맵 이동 시 PlayerState가 새로 생성되므로 고유 ID 문자열로 보관 후 로비에서 다시 찾음
@@ -20,6 +21,9 @@ public:
 	bool HasPendingResult() const { return bHasPendingResult; }
 	int32 GetPlayerCount() const { return PlayerCount; }
 	const FString& GetWinnerName() const { return WinnerName; }
+
+	// 1등이 전장에서 쓴 직업 (로비 엔딩에서 1등을 이 직업으로 다시 스폰)
+	const UTBCharacterClassData* GetWinnerClassData() const { return WinnerClassData; }
 
 	// 로비의 새 PlayerState 중 저장된 1등 찾기 (못 찾으면 nullptr)
 	APlayerState* FindWinner(const TArray<TObjectPtr<APlayerState>>& PlayerArray) const;
@@ -47,4 +51,7 @@ private:
 	FString WinnerName;   // ID가 비어 있는 실행 환경 대비
 	int32 WinnerScore = 0;
 	int32 PlayerCount = 0;
+
+	UPROPERTY()
+	TObjectPtr<const UTBCharacterClassData> WinnerClassData;
 };

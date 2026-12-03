@@ -10,11 +10,14 @@
 #include "Character/Player/TBPlayer.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Data/TBCharacterClassData.h"
 #include "DefaultLevelSequenceInstanceData.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Framework/TBGameModeBase.h"
 #include "Framework/TBMatchResultSubsystem.h"
+#include "Framework/TBPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
@@ -172,6 +175,22 @@ void ATBLobbyEndingDirector::TryBeginEnding()
 	if (!Pawn)
 	{
 		return;
+	}
+
+	// 로비는 직업을 복원하지 않아 1등도 기본 직업으로 스폰됨 → 전장 직업으로 한 번 다시 스폰
+	const UTBCharacterClassData* WinnerClass = Results->GetWinnerClassData();
+	ATBPlayerState* WinnerPS = Cast<ATBPlayerState>(Winner);
+	if (!bWinnerClassRespawnRequested && WinnerClass && WinnerClass->PawnClass && WinnerPS
+		&& !Pawn->IsA(WinnerClass->PawnClass.Get()))
+	{
+		bWinnerClassRespawnRequested = true;
+		ATBGameModeBase* TBGameMode = Cast<ATBGameModeBase>(GameMode);
+		APlayerController* PC = WinnerPS->GetPlayerController();
+		if (TBGameMode && PC && WinnerPS->ApplyClassChange(WinnerClass))
+		{
+			TBGameMode->RespawnPlayerInPlace(PC);
+			return;   // 다음 확인(StartPollInterval 뒤)에 새 폰으로 시작
+		}
 	}
 
 	GetWorldTimerManager().ClearTimer(StartPollHandle);
@@ -645,6 +664,12 @@ void ATBLobbyEndingDirector::RespawnAllPlayers()
 			PC->UnPossess();
 			Pawn->Destroy();
 		}
+	}
+
+	// 엔딩용으로 넣었던 1등 직업을 비움 → 모두 기본 직업으로 다시 시작하고 로비에서 새로 고름
+	if (ATBPlayerState* WinnerPS = Cast<ATBPlayerState>(EndingState.Winner))
+	{
+		WinnerPS->ClearSelectedClassData();
 	}
 
 	// 직업은 PlayerState에 남아 있으므로 같은 캐릭터로 PlayerStart에서 다시 시작

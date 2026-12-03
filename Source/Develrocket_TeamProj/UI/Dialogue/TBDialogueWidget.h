@@ -70,7 +70,11 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Dialogue", meta = (ClampMin = "0.05", Units = "s"))
 	float DistanceCheckInterval = 0.2f;
-	
+
+	// 대사 음성 볼륨 배율 (1 = 원본). LoreNPC 대화와 로비 엔딩 대사에 공통 적용
+	UPROPERTY(EditDefaultsOnly, Category = "Dialogue", meta = (ClampMin = "0.0", UIMax = "4.0"))
+	float VoiceVolumeMultiplier = 2.0f;
+
 private:
 	void ShowCurrentLine();
 
