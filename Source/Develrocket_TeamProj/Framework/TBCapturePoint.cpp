@@ -341,7 +341,7 @@ void ATBCapturePoint::AwardCaptureScore()
 		const ATBLevelManager* Level = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()));
 		if (!Level || !Level->IsMatchEnded())
 		{
-			PlayerState->AddMatchScore(CaptureScore, LightningOrigin->GetComponentLocation());
+			PlayerState->QueueScoreReward(TEXT("CapturePoint"), LightningOrigin->GetComponentLocation());
 		}
 	}
 	Destroy();

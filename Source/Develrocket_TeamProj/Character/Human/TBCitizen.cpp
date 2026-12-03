@@ -554,7 +554,7 @@ void ATBCitizen::AwardElimination(ATBPlayerState* KillerState)
 {
 	if (!HasAuthority() || !IsValid(KillerState)) return;
 	ATBLevelManager* Level = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()));
-	if (!IsValid(Level) || !Level->RecordCitizenElimination(*KillerState, EliminationScore, GetActorLocation())) return;
+	if (!IsValid(Level) || !Level->RecordCitizenElimination(*KillerState, GetActorLocation())) return;
 	if (ATBPlayer* Player = KillerState->GetPawn<ATBPlayer>())
 	{
 		if (UTBHealComponent* Heal = Player->FindComponentByClass<UTBHealComponent>()) Heal->ApplyHeal(EliminationHealAmount);

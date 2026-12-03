@@ -523,11 +523,11 @@ void ATBPlayer::ClientNotifySunlightDamage_Implementation(FVector_NetQuantize Su
     }
 }
 
-void ATBPlayer::ClientPlayScoreAbsorption_Implementation(FVector_NetQuantize Source, int32 AwardedScore)
+void ATBPlayer::ClientPlayScoreAbsorption_Implementation(FVector_NetQuantize Source, int32 FragmentCount, float Duration, double ServerStart)
 {
 	if (IsLocallyControlled() && BloodAbsorptionComponent)
 	{
-		BloodAbsorptionComponent->PlayScoreAbsorption(Source, AwardedScore);
+		BloodAbsorptionComponent->PlayScoreAbsorption(Source, FragmentCount, Duration, ServerStart);
 	}
 }
 
