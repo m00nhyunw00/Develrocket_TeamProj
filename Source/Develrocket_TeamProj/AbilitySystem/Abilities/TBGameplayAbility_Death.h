@@ -11,4 +11,7 @@ class DEVELROCKET_TEAMPROJ_API UTBGameplayAbility_Death : public UTBGameplayAbil
 
 public:
 	UTBGameplayAbility_Death();
+
+protected:
+	virtual void HandleActionMontageCompleted() override;
 };

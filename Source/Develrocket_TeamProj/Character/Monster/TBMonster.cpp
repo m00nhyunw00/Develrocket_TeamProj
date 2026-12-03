@@ -23,6 +23,7 @@
 #include "Components/TBHunterCombatComponent.h"
 #include "Components/TBMeleeTraceComponent.h"
 #include "Components/TBSpawnManagerComponent.h"
+#include "Components/TBPoolStateComponent.h"
 #include "Components/TBRotationComponent.h"
 #include "Components/TBBloodBarComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -595,7 +596,14 @@ void ATBMonster::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 	if (!AbilitySystemComponent->TryActivateAbilityByTag(TBGameplayTags::Ability_Death))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s: 사망 어빌리티를 활성화하지 못했습니다."), *GetName());
+		OnDeathAnimationFinished();
 	}
+	else if (UAnimMontage* Montage = AbilitySystemComponent->GetCurrentMontage())
+	{
+		if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->WatchDeathMontage(Montage);
+		else OnDeathAnimationFinished();
+	}
+	else OnDeathAnimationFinished();
 }
 
 void ATBMonster::HandleDeath()
@@ -610,7 +618,14 @@ void ATBMonster::HandleDeath()
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	OnMonsterDied.Broadcast(this);
-	if (HasAuthority()) UTBSpawnManagerComponent::NotifyActorDied(this);
+}
+
+void ATBMonster::OnDeathAnimationFinished()
+{
+	if (!HasAuthority() || !bDeathHandled || bDeathAnimationFinished) return;
+	bDeathAnimationFinished = true;
+	if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->StartDeathRagdoll();
+	UTBSpawnManagerComponent::NotifyActorDied(this);
 }
 
 void ATBMonster::RestorePoolVisualState()
@@ -620,6 +635,7 @@ void ATBMonster::RestorePoolVisualState()
 	
 	// 사망 처리 플래그와 메시·캡슐 충돌 및 이동 모드를 재사용 가능한 상태로 복구합니다.
 	bDeathHandled = false;
+	bDeathAnimationFinished = false;
 	bPausedBrainForStagger = false;
 	const ATBMonster* Defaults = GetClass()->GetDefaultObject<ATBMonster>();
 	if (Defaults)

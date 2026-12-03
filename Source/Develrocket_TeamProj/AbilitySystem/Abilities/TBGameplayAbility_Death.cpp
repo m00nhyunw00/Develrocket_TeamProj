@@ -1,5 +1,7 @@
 #include "AbilitySystem/Abilities/TBGameplayAbility_Death.h"
 #include "TBGameplayTags.h"
+#include "Character/Human/TBCitizen.h"
+#include "Character/Monster/TBMonster.h"
 
 UTBGameplayAbility_Death::UTBGameplayAbility_Death()
 {
@@ -14,4 +16,12 @@ UTBGameplayAbility_Death::UTBGameplayAbility_Death()
 
 	// 사망 상태가 확정된 경우에만 실행
 	ActivationRequiredTags.AddTag(TBGameplayTags::State_Dead);
+}
+
+void UTBGameplayAbility_Death::HandleActionMontageCompleted()
+{
+	AActor* Avatar = GetAvatarActorFromActorInfo();
+	if (ATBCitizen* Citizen = Cast<ATBCitizen>(Avatar)) Citizen->OnDeathAnimationFinished();
+	else if (ATBMonster* Monster = Cast<ATBMonster>(Avatar)) Monster->OnDeathAnimationFinished();
+	Super::HandleActionMontageCompleted();
 }

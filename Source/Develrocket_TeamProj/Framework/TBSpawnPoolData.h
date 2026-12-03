@@ -34,6 +34,9 @@ struct FTBSpawnPoolConfig
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pool", meta=(ClampMin="0.0", Units="s"))
 	float ReturnDelay = 1.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pool|Visual", meta=(ClampMin="0.05", Units="s"))
+	float DissolveDuration = 1.0f;
+
 	// Use the actor's default capsule for spawn clearance.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pool|Spawn")
 	bool bUseActorCapsule = true;

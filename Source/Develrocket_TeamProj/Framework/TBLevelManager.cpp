@@ -381,6 +381,13 @@ void ATBLevelManager::RecordMonsterKill(ATBPlayerState& Killer, int32 KillReward
 	Killer.AddMatchScore(KillRewardScore >= 0 ? KillRewardScore : PointsPerMonsterKill, DeathLocation);
 }
 
+bool ATBLevelManager::RecordCitizenElimination(ATBPlayerState& Killer, int32 Score, const FVector& DeathLocation)
+{
+	if (!HasAuthority() || !bMatchStarted || bMatchEnded || Killer.IsInactive() || Killer.IsOnlyASpectator()) return false;
+	Killer.AddMatchScore(Score, DeathLocation);
+	return true;
+}
+
 void ATBLevelManager::RetryMatchSpawn()
 {
 	if (!HasAuthority() || !bSearchingForSpawn || bMatchStarted) return;

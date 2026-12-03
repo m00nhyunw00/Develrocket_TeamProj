@@ -5,6 +5,7 @@
 #include "TimerManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/TBSpawnManagerComponent.h"
+#include "Components/TBPoolStateComponent.h"
 #include "Components/TBBloodBarComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -17,6 +18,10 @@
 #include "Components/TBHealComponent.h"
 #include "TBGameplayTags.h"
 #include "Character/Human/TBCitizenAppearanceData.h"
+#include "Character/Player/TBPlayer.h"
+#include "Framework/TBLevelManager.h"
+#include "Framework/TBPlayerState.h"
+#include "Kismet/GameplayStatics.h"
 
 // 생성자 =====================
 ATBCitizen::ATBCitizen(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
@@ -178,7 +183,10 @@ void ATBCitizen::Interact_Implementation(AActor* InteractInstigator)
 		HealComp->ApplyHeal(FullDrainHealAmount * BloodRatio);
 	}
 
+	ATBPlayer* Player = Cast<ATBPlayer>(InteractInstigator);
+	ATBPlayerState* Killer = Player ? Player->GetPlayerState<ATBPlayerState>() : nullptr;
 	SetCitizenState(ETBCitizenState::Dead);
+	AwardElimination(Killer);
 }
 
 void ATBCitizen::InteractLocal_Implementation(AActor* InteractInstigator)
@@ -278,6 +286,12 @@ void ATBCitizen::OnRep_CitizenState()
 
 void ATBCitizen::RestoreAliveState()
 {
+	if (GetMesh()->IsAnySimulatingPhysics())
+	{
+		GetMesh()->SetSimulatePhysics(false);
+		GetMesh()->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+		if (const ATBCitizen* Defaults = GetClass()->GetDefaultObject<ATBCitizen>()) GetMesh()->SetRelativeTransform(Defaults->GetMesh()->GetRelativeTransform());
+	}
 	// BP 기본값(CDO) 기준으로 충돌 복구 (ATBMonster::RestorePoolVisualState와 같은 방식)
 	if (const ATBCitizen* Defaults = GetClass()->GetDefaultObject<ATBCitizen>())
 	{
@@ -347,20 +361,29 @@ void ATBCitizen::ApplyAppearance()
 
 void ATBCitizen::StartDeathSequence()
 {
+	const bool bPooled = FindComponentByClass<UTBPoolStateComponent>() != nullptr;
 	float HoldTime = CorpseHoldSeconds;
-
 	// State_Dead가 이미 붙어 있으므로 사망 GA 활성화 조건 충족
 	if (AbilitySystemComponent->TryActivateAbilityByTag(TBGameplayTags::Ability_Death))
 	{
-		// 사망 GA가 ASC로 재생한 몽타주 → 길이만큼 더 기다림
-		if (const UAnimMontage* DeathMontage = AbilitySystemComponent->GetCurrentMontage())
+		if (UAnimMontage* Montage = AbilitySystemComponent->GetCurrentMontage())
 		{
-			HoldTime += DeathMontage->GetPlayLength();
+			if (!bPooled) HoldTime += Montage->GetPlayLength();
+			else if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->WatchDeathMontage(Montage);
 		}
+		else if (bPooled) OnDeathAnimationFinished();
 	}
+	else if (bPooled) OnDeathAnimationFinished();
+	if (!bPooled) GetWorldTimerManager().SetTimer(CorpseTimer, this, &ThisClass::HandleCorpseExpired, FMath::Max(HoldTime, 0.1f), false);
+}
 
-	// 시체를 HoldTime 동안 유지한 뒤 처리 (풀 반환 시점도 시민이 결정)
-	GetWorldTimerManager().SetTimer(CorpseTimer, this, &ThisClass::HandleCorpseExpired, FMath::Max(HoldTime, 0.1f), false);
+void ATBCitizen::OnDeathAnimationFinished()
+{
+	UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>();
+	if (!HasAuthority() || !PoolState || CitizenState != ETBCitizenState::Dead || bDeathAnimationFinished) return;
+	bDeathAnimationFinished = true;
+	PoolState->StartDeathRagdoll();
+	GetWorldTimerManager().SetTimer(CorpseTimer, this, &ThisClass::HandleCorpseExpired, FMath::Max(CorpseHoldSeconds, 0.1f), false);
 }
 
 void ATBCitizen::HandleCorpseExpired()
@@ -382,6 +405,7 @@ void ATBCitizen::OnPoolActivated_Implementation()
 
 	GetWorldTimerManager().ClearTimer(CorpseTimer);
 	AbilitySystemComponent->CancelAllAbilities();    // 남아 있는 사망 GA 종료 → 사망 몽타주 정지
+	bDeathAnimationFinished = false;
 
 	ResetVitals();                                   // 혈액 가득 + 출혈 제거
 
@@ -456,6 +480,11 @@ TSubclassOf<UGameplayEffect> ATBCitizen::GetAttackDamageEffect() const
 // 피격 GE 적용 후 출혈 시작과 AI 도주 보고
 void ATBCitizen::OnAttackApplied(float Damage, AActor* DamageSource)
 {
+    if (CitizenState == ETBCitizenState::Idle)
+    {
+        const ATBPlayer* Player = Cast<ATBPlayer>(DamageSource);
+        LastBleedAttacker = Player ? Player->GetPlayerState<ATBPlayerState>() : nullptr;
+    }
     StartBleeding();
 
     // 평상시 상태에서만 도주 보고 (흡혈 중이거나 이번 공격으로 사망한 경우 제외)
@@ -476,6 +505,7 @@ void ATBCitizen::ResetVitals()
 	}
 
 	StopBleeding();                                  // State.Bleeding 제거 → 감속도 태그 이벤트로 복구
+	LastBleedAttacker.Reset();
 	CitizenAttributes->SetMaxBlood(InitialMaxBlood);
 	CitizenAttributes->SetBlood(InitialMaxBlood);
 }
@@ -488,8 +518,9 @@ void ATBCitizen::StartBleeding()
 		return;
 	}
 
-	const FGameplayEffectSpecHandle Spec = AbilitySystemComponent->MakeOutgoingSpec(
-		BleedEffectClass, 1.f, AbilitySystemComponent->MakeEffectContext());
+	FGameplayEffectContextHandle Context = AbilitySystemComponent->MakeEffectContext();
+	Context.AddSourceObject(this);
+	const FGameplayEffectSpecHandle Spec = AbilitySystemComponent->MakeOutgoingSpec(BleedEffectClass, 1.f, Context);
 	if (!Spec.IsValid())
 	{
 		return;
@@ -509,9 +540,25 @@ void ATBCitizen::StopBleeding()
 	BleedEffectHandle.Invalidate();
 }
 
-void ATBCitizen::HandleOutOfBlood()
+void ATBCitizen::HandleOutOfBlood(AActor* DamageSource)
 {
+	if (!HasAuthority() || CitizenState == ETBCitizenState::Dead) return;
+	const ATBPlayer* Player = Cast<ATBPlayer>(DamageSource);
+	ATBPlayerState* Killer = DamageSource == this ? LastBleedAttacker.Get()
+		: (Player ? Player->GetPlayerState<ATBPlayerState>() : nullptr);
 	SetCitizenState(ETBCitizenState::Dead);          // 흡혈 사망과 같은 경로: 태그·충돌 해제·사망 GA·시체 처리
+	AwardElimination(Killer);
+}
+
+void ATBCitizen::AwardElimination(ATBPlayerState* KillerState)
+{
+	if (!HasAuthority() || !IsValid(KillerState)) return;
+	ATBLevelManager* Level = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()));
+	if (!IsValid(Level) || !Level->RecordCitizenElimination(*KillerState, EliminationScore, GetActorLocation())) return;
+	if (ATBPlayer* Player = KillerState->GetPawn<ATBPlayer>())
+	{
+		if (UTBHealComponent* Heal = Player->FindComponentByClass<UTBHealComponent>()) Heal->ApplyHeal(EliminationHealAmount);
+	}
 }
 
 void ATBCitizen::HandleBleedingTagChanged(const FGameplayTag Tag, int32 NewCount)

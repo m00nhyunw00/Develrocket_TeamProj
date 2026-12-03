@@ -4,7 +4,7 @@
 #include "AbilitySystem/Attributes/TBAttributeSetBase.h"
 #include "TBCitizenAttributeSet.generated.h"
 
-DECLARE_MULTICAST_DELEGATE(FTBCitizenOutOfBlood);
+DECLARE_MULTICAST_DELEGATE_OneParam(FTBCitizenOutOfBlood, AActor*);
 
 // 시민 혈액(=체력) 관리, 무적·사망 중 혈액 감소 차단
 UCLASS()

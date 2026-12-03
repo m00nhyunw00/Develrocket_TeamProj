@@ -81,4 +81,5 @@ private:
 	TArray<double> NextSpawnTimes;
 	FTimerHandle UpdateTimer;
 	TMap<TWeakObjectPtr<AActor>, FTimerHandle> PendingReturns;
+	TMap<TWeakObjectPtr<AActor>, FTimerHandle> DissolvingReturns;
 };
