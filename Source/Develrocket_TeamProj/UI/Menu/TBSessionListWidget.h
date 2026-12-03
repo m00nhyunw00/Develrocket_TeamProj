@@ -36,7 +36,7 @@ protected:
 	TSubclassOf<UTBSessionRowWidget> RowWidgetClass;
 	
 	UPROPERTY(EditDefaultsOnly, Category="Session")
-	int32 MaxSearchResults = 20;
+	int32 MaxSearchResults = 100;
 	
 	UPROPERTY(meta=(BindWidget))
 	TObjectPtr<UScrollBox> SessionScrollBox;

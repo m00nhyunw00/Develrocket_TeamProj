@@ -7,6 +7,13 @@
 #include "OnlineSubsystemUtils.h"
 #include "Online/OnlineSessionNames.h"
 
+namespace
+{
+	// 480은 전 세계 개발자가 같이 쓰는 ID → 우리 방만 골라내기 위한 표시 (방 생성·검색이 같은 값을 써야 함)
+	const FName TBGameKey(TEXT("TB_GAME"));
+	const FString TBGameValue(TEXT("TheBlood"));
+}
+
 void UTBSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -98,9 +105,8 @@ void UTBSessionSubsystem::StartHostSession(int32 NumPublicConnections)
 	SessionSettings.bUseLobbiesIfAvailable = true;
 	SessionSettings.bIsDedicated = false;
 
-	// 480은 전 세계 개발자가 같이 쓰는 ID → 우리 방만 골라내기 위한 표시
-	SessionSettings.Set(FName(TEXT("TB_GAME")), FString(TEXT("TheBlood")),
-		EOnlineDataAdvertisementType::ViaOnlineService);
+	// 로비 데이터로 올려야 검색 쪽에서 Steam 필터로 걸 수 있음
+	SessionSettings.Set(TBGameKey, TBGameValue, EOnlineDataAdvertisementType::ViaOnlineService);
 
 	CreateSessionCompleteDelegateHandle = SessionInterface->AddOnCreateSessionCompleteDelegate_Handle(CreateSessionCompleteDelegate);
 
@@ -129,6 +135,9 @@ void UTBSessionSubsystem::FindSessions(int32 MaxSearchResults)
 	SessionSearch->MaxSearchResults = MaxSearchResults;
 	SessionSearch->bIsLanQuery = bIsLAN;
 	SessionSearch->QuerySettings.Set(SEARCH_LOBBIES, true, EOnlineComparisonOp::Equals);
+	// Steam 서버에서 우리 방만 걸러 받음
+	// (없으면 480 공용 로비 중 아무거나 N개만 받아 오므로 친구 방이 결과에 안 들어올 수 있음)
+	SessionSearch->QuerySettings.Set(TBGameKey, TBGameValue, EOnlineComparisonOp::Equals);
 
 	FindSessionsCompleteDelegateHandle = SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(FindSessionsCompleteDelegate);
 
@@ -217,7 +226,7 @@ void UTBSessionSubsystem::OnFindSessionsComplete(bool bWasSuccessful)
 		const FOnlineSessionSearchResult& Result = SessionSearch->SearchResults[i];
 
 		FString GameKey;
-		if (!Result.Session.SessionSettings.Get(FName(TEXT("TB_GAME")), GameKey) || GameKey != TEXT("TheBlood"))
+		if (!Result.Session.SessionSettings.Get(TBGameKey, GameKey) || GameKey != TBGameValue)
 		{
 			continue;   // 다른 게임(480 공용) 세션은 목록에서 제외
 		}
