@@ -2,6 +2,7 @@
 
 #include "Audio/TBAudioSettings.h"
 #include "Audio/TBAnnouncementSet.h"
+#include "AudioDevice.h"
 #include "AudioModulationStatics.h"
 #include "Components/AudioComponent.h"
 #include "Components/DaySystemComponent.h"
@@ -35,6 +36,13 @@ bool UTBAudioSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 void UTBAudioSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+
+	// Seamless Travel은 LoadMap의 볼륨 복구를 거치지 않음
+	// → 로비 시작 컷신의 오디오 페이드(StartCameraFade bShouldFadeAudio, 볼륨 0)가 전장까지 남지 않도록 복구
+	if (FAudioDevice* AudioDevice = InWorld.GetAudioDeviceRaw())
+	{
+		AudioDevice->SetTransientPrimaryVolume(1.0f);
+	}
 
 	// 기본 Mix와 옵션 Mix 활성화, 활성 Mix의 버스 값만 실제 볼륨에 반영
 	// 저장된 옵션 값 재적용은 옵션 화면 작업 시 추가 예정
