@@ -357,11 +357,13 @@ void ATBLobbyManager::PlayLocalBoom()
 
 void ATBLobbyManager::PlayLocalFadeOut()
 {
-	// 검은 화면을 유지한 채 이동 → 로딩 화면으로 이어짐 (소리도 함께 줄임)
+	// 검은 화면을 유지한 채 이동 → 로딩 화면으로 이어짐
+	// 오디오 페이드는 끔: Seamless Travel은 카메라 매니저를 전장으로 가져가므로,
+	// 유지 중인 오디오 페이드가 클라이언트에서 전장 볼륨을 매 프레임 0으로 덮어씀
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (APlayerCameraManager* CameraManager = PC ? PC->PlayerCameraManager.Get() : nullptr)
 	{
-		CameraManager->StartCameraFade(0.0f, 1.0f, FadeOutTime, FLinearColor::Black, true, true);
+		CameraManager->StartCameraFade(0.0f, 1.0f, FadeOutTime, FLinearColor::Black, /*bShouldFadeAudio=*/false, /*bHoldWhenFinished=*/true);
 	}
 }
 
