@@ -22,22 +22,22 @@ UTBPoolStateComponent::UTBPoolStateComponent()
 	SetIsReplicatedByDefault(true);
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
-	static const ConstructorHelpers::FObjectFinder<UNiagaraSystem> BoundaryEffect(TEXT("/Game/_Game/Effects/PoolDissolveVolume/NS_PoolVolumeSparks.NS_PoolVolumeSparks"));
+	static const ConstructorHelpers::FObjectFinder<UNiagaraSystem> BoundaryEffect(TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/NS_PoolVolumeSparks.NS_PoolVolumeSparks"));
 	DissolveBoundaryEffect = BoundaryEffect.Object;
 	struct FMaterialPair { const TCHAR* Source; const TCHAR* Variant; };
 	static const FMaterialPair Pairs[] = {
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Boris_monster/Material/Skin2/Mat_Boris_monster_Skin2_Body.Mat_Boris_monster_Skin2_Body"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_Boris_monster_Skin2_Body_Dissolve.Mat_Boris_monster_Skin2_Body_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Anasimus/Material/skin1/Mat_Anasimus_skin1_body.Mat_Anasimus_skin1_body"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_Anasimus_skin1_body_Dissolve.Mat_Anasimus_skin1_body_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Abyssal_Maw_Demon/material/MI_body_set_5_Inst.MI_body_set_5_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_body_set_5_Inst_Dissolve.MI_body_set_5_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1.Mat_SpideEye_Skin1"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_SpideEye_Skin1_Dissolve.Mat_SpideEye_Skin1_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1_Eye_Gloss.Mat_SpideEye_Skin1_Eye_Gloss"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_SpideEye_Skin1_Eye_Gloss_Dissolve.Mat_SpideEye_Skin1_Eye_Gloss_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part1_v1.M_Vic_poor_man_part1_v1"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/M_Vic_poor_man_part1_v1_Dissolve.M_Vic_poor_man_part1_v1_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_hair_brown.M_Vic_poor_man_hair_brown"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/M_Vic_poor_man_hair_brown_Dissolve.M_Vic_poor_man_hair_brown_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part2_v1.M_Vic_poor_man_part2_v1"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/M_Vic_poor_man_part2_v1_Dissolve.M_Vic_poor_man_part2_v1_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_head_1_set_1_Inst.MI_head_1_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_head_1_set_1_Inst_Dissolve.MI_head_1_set_1_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_body_set_1_Inst.MI_body_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_body_set_1_Inst_Dissolve.MI_body_set_1_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_weapons_set_1_Inst.MI_weapons_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_weapons_set_1_Inst_Dissolve.MI_weapons_set_1_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_hair_set_1_Inst.MI_hair_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_hair_set_1_Inst_Dissolve.MI_hair_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Boris_monster/Material/Skin2/Mat_Boris_monster_Skin2_Body.Mat_Boris_monster_Skin2_Body"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_Boris_monster_Skin2_Body_Dissolve.Mat_Boris_monster_Skin2_Body_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Anasimus/Material/skin1/Mat_Anasimus_skin1_body.Mat_Anasimus_skin1_body"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_Anasimus_skin1_body_Dissolve.Mat_Anasimus_skin1_body_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Abyssal_Maw_Demon/material/MI_body_set_5_Inst.MI_body_set_5_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_body_set_5_Inst_Dissolve.MI_body_set_5_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1.Mat_SpideEye_Skin1"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_SpideEye_Skin1_Dissolve.Mat_SpideEye_Skin1_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1_Eye_Gloss.Mat_SpideEye_Skin1_Eye_Gloss"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_SpideEye_Skin1_Eye_Gloss_Dissolve.Mat_SpideEye_Skin1_Eye_Gloss_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part1_v1.M_Vic_poor_man_part1_v1"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/M_Vic_poor_man_part1_v1_Dissolve.M_Vic_poor_man_part1_v1_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_hair_brown.M_Vic_poor_man_hair_brown"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/M_Vic_poor_man_hair_brown_Dissolve.M_Vic_poor_man_hair_brown_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part2_v1.M_Vic_poor_man_part2_v1"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/M_Vic_poor_man_part2_v1_Dissolve.M_Vic_poor_man_part2_v1_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_head_1_set_1_Inst.MI_head_1_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_head_1_set_1_Inst_Dissolve.MI_head_1_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_body_set_1_Inst.MI_body_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_body_set_1_Inst_Dissolve.MI_body_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_weapons_set_1_Inst.MI_weapons_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_weapons_set_1_Inst_Dissolve.MI_weapons_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_hair_set_1_Inst.MI_hair_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_hair_set_1_Inst_Dissolve.MI_hair_set_1_Inst_Dissolve") },
 	};
 	for (const FMaterialPair& Pair : Pairs)
 	{
@@ -60,7 +60,7 @@ void UTBPoolStateComponent::SetPoolActive(bool bActive)
 	if (!IsValid(Owner) || !Owner->HasAuthority() || (!bActive && !PoolState.bActive)) return;
 
 	Owner->FlushNetDormancy();
-	if (bActive && PoolState.bRagdoll) ResetDeathRagdoll();
+	if (bActive && PoolState.bCorpseSettling) ResetDeathSettlement();
 	PoolState.bActive = bActive;
 	if (bActive) ++PoolState.Generation;
 	ApplyPoolState();
@@ -70,7 +70,7 @@ void UTBPoolStateComponent::SetPoolActive(bool bActive)
 
 void UTBPoolStateComponent::OnRep_PoolState(FTBPoolActivationState PreviousState)
 {
-	if (PoolState.bRagdoll != PreviousState.bRagdoll) ApplyRagdollState(PoolState.bRagdoll);
+	if (PoolState.bCorpseSettling != PreviousState.bCorpseSettling) ApplyDeathSettlement(PoolState.bCorpseSettling);
 	ApplyPoolState();
 	if (SupportsDissolve() && (PoolState.bActive != PreviousState.bActive || PoolState.Generation != PreviousState.Generation)) BeginDissolve(PoolState.bActive);
 	AActor* Owner = GetOwner();
@@ -81,15 +81,15 @@ void UTBPoolStateComponent::OnRep_PoolState(FTBPoolActivationState PreviousState
 	}
 }
 
-void UTBPoolStateComponent::StartDeathRagdoll()
+void UTBPoolStateComponent::StartDeathSettlement()
 {
 	AActor* Owner = GetOwner();
-	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bActive || PoolState.bRagdoll) return;
+	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bActive || PoolState.bCorpseSettling) return;
 	GetWorld()->GetTimerManager().ClearTimer(DeathMontageTimer);
 	WatchedDeathMontage = nullptr;
 	Owner->FlushNetDormancy();
-	PoolState.bRagdoll = true;
-	ApplyRagdollState(true);
+	PoolState.bCorpseSettling = true;
+	ApplyDeathSettlement(true);
 	Owner->ForceNetUpdate();
 }
 
@@ -104,45 +104,61 @@ void UTBPoolStateComponent::CheckDeathMontage()
 {
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	UAnimInstance* Anim = Character && Character->GetMesh() ? Character->GetMesh()->GetAnimInstance() : nullptr;
-	if (!Character || !PoolState.bActive || PoolState.bRagdoll || !WatchedDeathMontage)
+	if (!Character || !PoolState.bActive || PoolState.bCorpseSettling || !WatchedDeathMontage)
 	{
 		GetWorld()->GetTimerManager().ClearTimer(DeathMontageTimer);
 		WatchedDeathMontage = nullptr;
 		return;
 	}
-	if (Anim && (Anim->Montage_IsPlaying(WatchedDeathMontage)
-		|| (WatchedDeathMontage->bEnableAutoBlendOut && Anim->Montage_IsActive(WatchedDeathMontage)))) return;
+	if (Anim && Anim->Montage_IsPlaying(WatchedDeathMontage))
+	{
+		const float EndPosition = WatchedDeathMontage->GetPlayLength();
+		const float HoldTime = WatchedDeathMontage->bEnableAutoBlendOut
+			? FMath::Max(0.05f, WatchedDeathMontage->GetDefaultBlendOutTime()) : 0.05f;
+		if (Anim->Montage_GetPosition(WatchedDeathMontage) < FMath::Max(0.f, EndPosition - HoldTime)) return;
+		Anim->Montage_SetPosition(WatchedDeathMontage, FMath::Max(0.f, EndPosition - 0.01f));
+		Anim->Montage_Pause(WatchedDeathMontage);
+		Character->GetMesh()->TickAnimation(0.f, false);
+		Character->GetMesh()->RefreshBoneTransforms();
+	}
 	UAnimMontage* Finished = WatchedDeathMontage;
 	WatchedDeathMontage = nullptr;
 	GetWorld()->GetTimerManager().ClearTimer(DeathMontageTimer);
-	if (Anim) Anim->Montage_Stop(0.f, Finished);
+	if (Anim && Anim->Montage_IsActive(Finished)) Anim->Montage_Pause(Finished);
 	if (ATBCitizen* Citizen = Cast<ATBCitizen>(Character)) Citizen->OnDeathAnimationFinished();
 	else if (ATBMonster* Monster = Cast<ATBMonster>(Character)) Monster->OnDeathAnimationFinished();
 }
 
-void UTBPoolStateComponent::ResetDeathRagdoll()
+void UTBPoolStateComponent::ResetDeathSettlement()
 {
 	AActor* Owner = GetOwner();
-	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bRagdoll) return;
-	PoolState.bRagdoll = false;
-	ApplyRagdollState(false);
+	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bCorpseSettling) return;
+	PoolState.bCorpseSettling = false;
+	ApplyDeathSettlement(false);
 	Owner->ForceNetUpdate();
 }
 
-void UTBPoolStateComponent::ApplyRagdollState(bool bRagdoll)
+void UTBPoolStateComponent::ApplyDeathSettlement(bool bCorpseSettling)
 {
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
 	if (!Mesh) return;
-	if (bRagdoll)
+	if (bCorpseSettling)
 	{
-		if (!Mesh->GetPhysicsAsset()) return;
-		Mesh->SetCollisionProfileName(TEXT("Ragdoll"));
-		Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-		Mesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-		Mesh->SetSimulatePhysics(true);
-		Mesh->WakeAllRigidBodies();
+		Mesh->SetSimulatePhysics(false);
+		Mesh->bPauseAnims = true;
+		if (UCapsuleComponent* Capsule = Character->GetCapsuleComponent())
+		{
+			Capsule->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Capsule->SetCollisionResponseToAllChannels(ECR_Ignore);
+			Capsule->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+			Capsule->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+		}
+		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+		{
+			Movement->StopMovementImmediately();
+			Movement->SetMovementMode(MOVE_Falling);
+		}
 	}
 	else
 	{
@@ -151,9 +167,17 @@ void UTBPoolStateComponent::ApplyRagdollState(bool bRagdoll)
 		if (Character->GetCapsuleComponent()) Mesh->AttachToComponent(Character->GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
 		if (Defaults && Defaults->GetMesh())
 		{
+			Mesh->bPauseAnims = Defaults->GetMesh()->bPauseAnims;
 			Mesh->SetRelativeTransform(Defaults->GetMesh()->GetRelativeTransform());
 			Mesh->SetCollisionProfileName(Defaults->GetMesh()->GetCollisionProfileName());
 			Mesh->SetCollisionEnabled(Defaults->GetMesh()->GetCollisionEnabled());
+			if (UCapsuleComponent* Capsule = Character->GetCapsuleComponent())
+			{
+				const UCapsuleComponent* DefaultCapsule = Defaults->GetCapsuleComponent();
+				Capsule->SetCollisionProfileName(DefaultCapsule->GetCollisionProfileName());
+				Capsule->SetCollisionResponseToChannels(DefaultCapsule->GetCollisionResponseToChannels());
+				Capsule->SetCollisionEnabled(DefaultCapsule->GetCollisionEnabled());
+			}
 		}
 	}
 }
@@ -226,6 +250,7 @@ void UTBPoolStateComponent::BeginDissolve(bool bAppearing)
 	{
 		UMaterialInterface* Original = DissolveMesh->GetMaterial(Slot);
 		OriginalMaterials.Add(Original);
+		OriginalMaterialOverrides.Add(DissolveMesh->OverrideMaterials.IsValidIndex(Slot) ? DissolveMesh->OverrideMaterials[Slot].Get() : nullptr);
 		const int32 Index = DissolveSources.IndexOfByKey(Original);
 		UMaterialInstanceDynamic* MID = Index != INDEX_NONE ? UMaterialInstanceDynamic::Create(DissolveVariants[Index], this) : nullptr;
 		ActiveDissolveMaterials.Add(MID);
@@ -269,10 +294,11 @@ void UTBPoolStateComponent::FinishDissolve()
 		for (int32 Slot = 0; Slot < OriginalMaterials.Num(); ++Slot)
 		{
 			if (ActiveDissolveMaterials.IsValidIndex(Slot) && ActiveDissolveMaterials[Slot]
-				&& DissolveMesh->GetMaterial(Slot) == ActiveDissolveMaterials[Slot]) DissolveMesh->SetMaterial(Slot, OriginalMaterials[Slot]);
+				&& DissolveMesh->GetMaterial(Slot) == ActiveDissolveMaterials[Slot]) DissolveMesh->SetMaterial(Slot, OriginalMaterialOverrides[Slot]);
 		}
 	}
 	OriginalMaterials.Reset();
+	OriginalMaterialOverrides.Reset();
 	ActiveDissolveMaterials.Reset();
 	DissolveMesh = nullptr;
 	SetComponentTickEnabled(false);

@@ -96,8 +96,8 @@ public:
 
 	void RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* Killer, const FVector& DeathLocation);
 	void QueuePlayerRespawn(ATBPlayer& DeadPawn, FActiveGameplayEffectHandle DeathEffect);
-	void RecordMonsterKill(ATBPlayerState& Killer, int32 KillRewardScore, const FVector& DeathLocation);
-	bool RecordCitizenElimination(ATBPlayerState& Killer, int32 Score, const FVector& DeathLocation);
+	void RecordMonsterKill(ATBPlayerState& Killer, FName RewardType, const FVector& DeathLocation);
+	bool RecordCitizenElimination(ATBPlayerState& Killer, const FVector& DeathLocation);
 
 	// 서버에서 호출. 리스폰할 캐릭터 클래스의 캡슐을 기준으로 위치 탐색.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="City|Player Spawn")
@@ -167,11 +167,11 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category="Match|AutoStart", meta=(ClampMin="0.0", Units="s"))
 	float AutoStartTimeout = 30.0f;
 
-	UPROPERTY(EditInstanceOnly, Category = "Match|Scoring", meta = (ClampMin = "0"))
-	int32 PointsPerPlayerKill = 100;
+	UPROPERTY()
+	int32 PointsPerPlayerKill_DEPRECATED = 100;
 
-	UPROPERTY(EditInstanceOnly, Category = "Match|Scoring", meta = (ClampMin = "0"))
-	int32 PointsPerMonsterKill = 25;
+	UPROPERTY()
+	int32 PointsPerMonsterKill_DEPRECATED = 25;
 
 	// 한 판 길이
 	UPROPERTY(EditAnywhere, Category = "Match|Time", meta = (ClampMin = "10.0", Units = "s"))

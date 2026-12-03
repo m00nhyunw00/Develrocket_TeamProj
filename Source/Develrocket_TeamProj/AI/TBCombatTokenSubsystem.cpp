@@ -113,13 +113,18 @@ void UTBCombatTokenSubsystem::CancelAttack(FTBCombatToken Token)
 
 void UTBCombatTokenSubsystem::Release(FTBCombatToken Token)
 {
-	if (const FAttack* Attack = FindAttack(Token))
+	FTargetState* State = Token.Id ? Targets.Find(Token.Target) : nullptr;
+	const int32 Index = State ? State->Attacks.IndexOfByPredicate([&Token](const FAttack& Entry) { return Entry.Token.Id == Token.Id; }) : INDEX_NONE;
+	if (Index == INDEX_NONE) return;
+
+	const FAttack Attack = State->Attacks[Index];
+	State->Attacks.RemoveAt(Index);
+	if (const FTBCombatToken* Active = ActiveAttackers.Find(Attack.Attacker); Active && Active->Id == Token.Id)
 	{
-		if (UAbilitySystemComponent* ASC = Attack->ASC.Get()) ASC->OnAbilityEnded.Remove(Attack->EndedHandle);
-		ActiveAttackers.Remove(Attack->Attacker);
-		Targets.FindChecked(Token.Target).Attacks.RemoveAll([&Token](const FAttack& Entry) { return Entry.Token.Id == Token.Id; });
-		RemoveEmptyTarget(Token.Target);
+		ActiveAttackers.Remove(Attack.Attacker);
 	}
+	RemoveEmptyTarget(Token.Target);
+	if (UAbilitySystemComponent* ASC = Attack.ASC.Get()) ASC->OnAbilityEnded.Remove(Attack.EndedHandle);
 }
 
 void UTBCombatTokenSubsystem::ClearTarget(ATBMonster& Attacker, TWeakObjectPtr<AActor> TargetKey)

@@ -269,7 +269,7 @@ void ATBLevelManager::RecordPlayerDeath(ATBPlayerState& Victim, ATBPlayerState* 
 
 	if (IsValid(Killer) && Killer != &Victim && !Killer->IsInactive())
 	{
-		Killer->AddMatchKill(PointsPerPlayerKill, DeathLocation);
+		Killer->AddMatchKill(DeathLocation);
 	}
 }
 
@@ -388,20 +388,20 @@ void ATBLevelManager::HandlePlayerSpawned(ATBCharacterBase& Character, float Inv
 	}
 }
 
-void ATBLevelManager::RecordMonsterKill(ATBPlayerState& Killer, int32 KillRewardScore, const FVector& DeathLocation)
+void ATBLevelManager::RecordMonsterKill(ATBPlayerState& Killer, FName RewardType, const FVector& DeathLocation)
 {
 	if (!HasAuthority() || !bMatchStarted || bMatchEnded || Killer.IsInactive())
 	{
 		return;
 	}
 
-	Killer.AddMatchScore(KillRewardScore >= 0 ? KillRewardScore : PointsPerMonsterKill, DeathLocation);
+	Killer.QueueScoreReward(RewardType, DeathLocation, TEXT("MonsterDefault"));
 }
 
-bool ATBLevelManager::RecordCitizenElimination(ATBPlayerState& Killer, int32 Score, const FVector& DeathLocation)
+bool ATBLevelManager::RecordCitizenElimination(ATBPlayerState& Killer, const FVector& DeathLocation)
 {
 	if (!HasAuthority() || !bMatchStarted || bMatchEnded || Killer.IsInactive() || Killer.IsOnlyASpectator()) return false;
-	Killer.AddMatchScore(Score, DeathLocation);
+	Killer.QueueScoreReward(TEXT("CitizenKill"), DeathLocation);
 	return true;
 }
 

@@ -10,11 +10,15 @@
 #include "AbilitySystem/Attributes/TBPlayerAttributeSet.h"
 #include "Character/Player/TBPlayer.h"
 #include "Data/TBCharacterClassData.h"
+#include "Data/TBScoreInitRow.h"
+#include "Components/TBBloodAbsorptionComponent.h"
+#include "Engine/DataTable.h"
 #include "Engine/World.h"
 #include "Framework/TBGameModeBase.h"
 #include "Framework/TBLevelManager.h"
 #include "Framework/TBLobbyManager.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
@@ -25,6 +29,7 @@ namespace
 
 ATBPlayerState::ATBPlayerState()
 {
+	ScoreInitTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/_Game/Data/DT_ScoreInit.DT_ScoreInit")));
 	// Pawn 교체 이후에도 유지할 커스텀 ASC
 	AbilitySystemComponent = CreateDefaultSubobject<UTBAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 
@@ -45,6 +50,7 @@ UAbilitySystemComponent* ATBPlayerState::GetAbilitySystemComponent() const
 void ATBPlayerState::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(PowerDecayTimer);
+	GetWorldTimerManager().ClearAllTimersForObject(this);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -58,7 +64,7 @@ void ATBPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME_CONDITION(ATBPlayerState, bMatchMapLoaded, COND_OwnerOnly);
 }
 
-void ATBPlayerState::AddMatchKill(int32 Points, const FVector& Source)
+void ATBPlayerState::AddMatchKill(const FVector& Source)
 {
 	if (!HasAuthority())
 	{
@@ -66,9 +72,8 @@ void ATBPlayerState::AddMatchKill(int32 Points, const FVector& Source)
 	}
 
 	++MatchStats.Kills;
-	MatchStats.MatchScore += Points;
 	ForceNetUpdate();
-	NotifyScoreAbsorption(Points, Source);
+	QueueScoreReward(TEXT("PlayerKill"), Source);
 }
 
 void ATBPlayerState::AddMatchDeath()
@@ -83,25 +88,46 @@ void ATBPlayerState::AddMatchDeath()
 	ForceNetUpdate();
 }
 
-void ATBPlayerState::AddMatchScore(int32 Points, const FVector& Source)
+void ATBPlayerState::QueueScoreReward(FName RewardType, const FVector& Source, FName FallbackType)
 {
-	if (!HasAuthority() || Points <= 0)
+	if (!HasAuthority() || IsInactive() || IsOnlyASpectator() || !GetWorld()) return;
+	const UDataTable* Table = ScoreInitTable.LoadSynchronous();
+	const FTBScoreInitRow* Settings = Table ? Table->FindRow<FTBScoreInitRow>(TEXT("Default"), TEXT("ScoreInit")) : nullptr;
+	if (!Settings || Settings->PointsPerFragment <= 0)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("Score reward missing valid DT_ScoreInit Default row"));
 		return;
 	}
-
-	MatchStats.MatchScore += Points;
-	ForceNetUpdate();
-	NotifyScoreAbsorption(Points, Source);
+	const int32* Count = Settings->FragmentsByReward.Find(RewardType);
+	if (!Count && !FallbackType.IsNone()) Count = Settings->FragmentsByReward.Find(FallbackType);
+	if (!Count)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Score reward type %s is not configured in DT_ScoreInit"), *RewardType.ToString());
+		return;
+	}
+	if (*Count <= 0) return;
+	ATBPlayer* Player = GetPawn<ATBPlayer>();
+	UTBBloodAbsorptionComponent* Effect = Player ? Player->FindComponentByClass<UTBBloodAbsorptionComponent>() : nullptr;
+	const float Duration = Effect ? Effect->GetFlowDuration() : 1.4f;
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	const double ServerStart = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+	if (Player) Player->ClientPlayScoreAbsorption(Source, *Count, Duration, ServerStart);
+	for (int32 Index = 0; Index < *Count; ++Index)
+	{
+		const float Arrival = UTBBloodAbsorptionComponent::GetFragmentDelay(Index, *Count, Duration)
+			+ UTBBloodAbsorptionComponent::GetFragmentTravelTime(Duration);
+		FTimerHandle Timer;
+		GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateUObject(this, &ThisClass::AwardScoreFragment, Settings->PointsPerFragment), Arrival, false);
+	}
 }
 
-void ATBPlayerState::NotifyScoreAbsorption(int32 Points, const FVector& Source)
+void ATBPlayerState::AwardScoreFragment(int32 Points)
 {
-	if (Points <= 0) return;
-	if (ATBPlayer* Player = GetPawn<ATBPlayer>())
-	{
-		Player->ClientPlayScoreAbsorption(Source, Points);
-	}
+	if (!HasAuthority() || IsInactive() || IsOnlyASpectator() || Points <= 0) return;
+	const ATBLevelManager* Level = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()));
+	if (Level && Level->IsMatchEnded()) return;
+	MatchStats.MatchScore = static_cast<int32>(FMath::Min<int64>(static_cast<int64>(MatchStats.MatchScore) + Points, MAX_int32));
+	ForceNetUpdate();
 }
 
 void ATBPlayerState::RecordDamageDealt(float AppliedDamage)

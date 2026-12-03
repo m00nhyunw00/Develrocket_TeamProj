@@ -17,7 +17,13 @@ class DEVELROCKET_TEAMPROJ_API UTBBloodAbsorptionComponent : public USceneCompon
 
 public:
 	UTBBloodAbsorptionComponent();
-	void PlayScoreAbsorption(const FVector& Source, int32 AwardedScore);
+	void PlayScoreAbsorption(const FVector& Source, int32 FragmentCount, float Duration, double ServerStart);
+	float GetFlowDuration() const { return FMath::Max(FlowDuration, 0.1f); }
+	static float GetFragmentTravelTime(float Duration) { return Duration * 0.6f; }
+	static float GetFragmentDelay(int32 Index, int32 Count, float Duration)
+	{
+		return (Duration - GetFragmentTravelTime(Duration)) * (Count > 1 ? static_cast<float>(Index) / (Count - 1) : 0.f);
+	}
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

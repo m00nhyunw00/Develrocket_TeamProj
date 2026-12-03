@@ -17,6 +17,7 @@ class UTBAttributeSetBase;
 class UGameplayAbility;
 class UGameplayEffect;
 class UTBCharacterClassData;
+class UDataTable;
 
 DECLARE_MULTICAST_DELEGATE(FOnTBClassDataChanged);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnTBClassChangeResult, ETBClassChangeResult);
@@ -57,9 +58,9 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	const FTBMatchStats& GetMatchStats() const { return MatchStats; }
-	void AddMatchKill(int32 Points, const FVector& Source);
+	void AddMatchKill(const FVector& Source);
 	void AddMatchDeath();
-	void AddMatchScore(int32 Points, const FVector& Source);
+	void QueueScoreReward(FName RewardType, const FVector& Source, FName FallbackType = NAME_None);
 	void RecordDamageDealt(float AppliedDamage);
 
 	UFUNCTION(BlueprintPure, Category = "Combat|Power")
@@ -199,7 +200,9 @@ protected:
 	TObjectPtr<const UTBCharacterClassData> DefaultClassData;
 	
 private:
-	void NotifyScoreAbsorption(int32 Points, const FVector& Source);
+	void AwardScoreFragment(int32 Points);
+	UPROPERTY(EditDefaultsOnly, Category="Match|Scoring")
+	TSoftObjectPtr<UDataTable> ScoreInitTable;
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match", meta = (AllowPrivateAccess = "true"))
 	FTBMatchStats MatchStats;
 

@@ -355,6 +355,10 @@ void ATBCitizen::ApplyAppearance()
 {
 	if (USkeletalMesh* SelectedMesh = CurrentAppearance.LoadSynchronous())   // 소프트 참조 메시를 동기 로드해 적용
 	{
+		if (GetMesh()->GetSkeletalMeshAsset() != SelectedMesh)
+		{
+			if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->FinishDissolve();
+		}
 		GetMesh()->SetSkeletalMesh(SelectedMesh);
 	}
 }
@@ -382,7 +386,7 @@ void ATBCitizen::OnDeathAnimationFinished()
 	UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>();
 	if (!HasAuthority() || !PoolState || CitizenState != ETBCitizenState::Dead || bDeathAnimationFinished) return;
 	bDeathAnimationFinished = true;
-	PoolState->StartDeathRagdoll();
+	PoolState->StartDeathSettlement();
 	GetWorldTimerManager().SetTimer(CorpseTimer, this, &ThisClass::HandleCorpseExpired, FMath::Max(CorpseHoldSeconds, 0.1f), false);
 }
 
@@ -554,7 +558,7 @@ void ATBCitizen::AwardElimination(ATBPlayerState* KillerState)
 {
 	if (!HasAuthority() || !IsValid(KillerState)) return;
 	ATBLevelManager* Level = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass()));
-	if (!IsValid(Level) || !Level->RecordCitizenElimination(*KillerState, EliminationScore, GetActorLocation())) return;
+	if (!IsValid(Level) || !Level->RecordCitizenElimination(*KillerState, GetActorLocation())) return;
 	if (ATBPlayer* Player = KillerState->GetPawn<ATBPlayer>())
 	{
 		if (UTBHealComponent* Heal = Player->FindComponentByClass<UTBHealComponent>()) Heal->ApplyHeal(EliminationHealAmount);

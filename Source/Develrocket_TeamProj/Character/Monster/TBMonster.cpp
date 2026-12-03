@@ -344,7 +344,6 @@ double ATBMonster::GetMeleeDistanceSquaredTo(const AActor& Target) const
 
 void ATBMonster::ApplyMonsterStats(const FTBMonsterStatsRow& Stats)
 {
-	KillRewardScore = Stats.KillRewardScore;
 	const float MaxBlood = FMath::Max(1.0f, Stats.MaxBlood);
 	AbilitySystemComponent->SetNumericAttributeBase(UTBMonsterAttributeSet::GetMaxBloodAttribute(), MaxBlood);
 	AbilitySystemComponent->SetNumericAttributeBase(UTBMonsterAttributeSet::GetMaxStaggerAttribute(), FMath::Max(0.0f, Stats.MaxStagger));
@@ -381,7 +380,6 @@ void ATBMonster::PrepareSummonedSpawn(float Scale, float WalkSpeedMultiplier, bo
 			BaseStats.WalkSpeed = GetCharacterMovement()->MaxWalkSpeed;
 			BaseStats.MeleeDamage = MeleeDamage;
 			BaseStats.MeleeRange = MeleeAttackRange;
-			BaseStats.KillRewardScore = KillRewardScore;
 		}
 		SummonedBaseStats = BaseStats;
 		SummonedBaseScale = bAlreadyScaled ? GetActorScale3D() / Scale : GetActorScale3D();
@@ -560,7 +558,8 @@ void ATBMonster::Die(AActor* DamageSource)
 		if (ATBLevelManager* LevelManager = Cast<ATBLevelManager>(
 			UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass())))
 		{
-			LevelManager->RecordMonsterKill(*Killer, KillRewardScore, DeathLocation);
+			const FName RewardType = ResolveMonsterStatsRow() == TEXT("VampireHunter") ? FName(TEXT("Hunter")) : ResolveMonsterStatsRow();
+			LevelManager->RecordMonsterKill(*Killer, RewardType, DeathLocation);
 		}
 	}
 }
@@ -624,7 +623,7 @@ void ATBMonster::OnDeathAnimationFinished()
 {
 	if (!HasAuthority() || !bDeathHandled || bDeathAnimationFinished) return;
 	bDeathAnimationFinished = true;
-	if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->StartDeathRagdoll();
+	if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->StartDeathSettlement();
 	UTBSpawnManagerComponent::NotifyActorDied(this);
 }
 
@@ -682,7 +681,6 @@ void ATBMonster::OnPoolActivated_Implementation()
 		ApplyMonsterStats(*Stats);
 		return;
 	}
-	KillRewardScore = INDEX_NONE;
 	MonsterAttributes->SetStagger(0.0f);
 	MonsterAttributes->SetIncomingDamage(0.0f);
 	MonsterAttributes->SetBlood(MonsterAttributes->GetMaxBlood());

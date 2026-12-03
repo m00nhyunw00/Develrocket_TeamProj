@@ -115,8 +115,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Health", meta = (ClampMin = "0.0"))
 	float FullDrainHealAmount = 150.f;                    // 온전한 시민 흡혈 시 회복량 (다쳤으면 Blood/MaxBlood 비율만큼)
 
-	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Reward", meta = (ClampMin = "0"))
-	int32 EliminationScore = 5;
+	UPROPERTY()
+	int32 EliminationScore_DEPRECATED = 5;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Reward", meta = (ClampMin = "0.0"))
 	float EliminationHealAmount = 20.f;
