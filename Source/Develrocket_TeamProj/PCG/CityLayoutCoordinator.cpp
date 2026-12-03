@@ -27,9 +27,6 @@ ACityLayoutCoordinator::ACityLayoutCoordinator()
     CityNavMesh = CreateDefaultSubobject<UCityNavMeshComponent>(TEXT("CityNavMesh"));
     static const ConstructorHelpers::FClassFinder<AActor> PointClass(BattlefieldCapturePointPath);
     BattlefieldCapturePointClass = PointClass.Class.Get();
-    static const ConstructorHelpers::FObjectFinder<UMaterialInterface> BloodMaterial(
-        TEXT("/Game/_Assets/Particles/City/M_CityBloodDecal.M_CityBloodDecal"));
-    CityBloodMaterial = BloodMaterial.Object;
     const auto AddBloodSources = [](TArray<TSoftObjectPtr<UMaterialInterface>>& Sources,
         const TCHAR* Folder, const TCHAR* Prefix, int32 Count)
     {
@@ -41,7 +38,6 @@ ACityLayoutCoordinator::ACityLayoutCoordinator()
     };
     AddBloodSources(FloorBloodSources, TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals"), TEXT("MI_BloodDecal"), 11);
     AddBloodSources(FloorBloodSources, TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals/Puddles"), TEXT("MI_BloodPuddle"), 4);
-    AddBloodSources(WallBloodSources, TEXT("/Game/_Assets/_Original/RealisticBlood/_Commons/Materials/Decals/Splatter"), TEXT("MI_BloodSplatterDecal"), 6);
 }
 
 void ACityLayoutCoordinator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

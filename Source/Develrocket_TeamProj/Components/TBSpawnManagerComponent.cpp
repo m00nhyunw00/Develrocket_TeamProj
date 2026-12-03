@@ -343,7 +343,7 @@ AActor* UTBSpawnManagerComponent::ActivateFromPool(int32 PoolIndex, const FTrans
 		Actor->AddInstanceComponent(PoolState);
 		PoolState->RegisterComponent();
 	}
-	PoolState->ResetDeathRagdoll();
+	PoolState->ResetDeathSettlement();
 	PoolOwner->RuntimeSpawnPools[PoolIndex].ActiveActors.Add(Actor);
 	ITBPoolInterface::Execute_OnPoolActivated(Actor);
 	if (!IsValid(Actor) || !IsValid(PoolState) || !PoolOwner->RuntimeSpawnPools[PoolIndex].ActiveActors.Contains(Actor)) return nullptr;

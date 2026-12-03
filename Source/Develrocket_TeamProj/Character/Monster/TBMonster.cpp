@@ -623,7 +623,7 @@ void ATBMonster::OnDeathAnimationFinished()
 {
 	if (!HasAuthority() || !bDeathHandled || bDeathAnimationFinished) return;
 	bDeathAnimationFinished = true;
-	if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->StartDeathRagdoll();
+	if (UTBPoolStateComponent* PoolState = FindComponentByClass<UTBPoolStateComponent>()) PoolState->StartDeathSettlement();
 	UTBSpawnManagerComponent::NotifyActorDied(this);
 }
 
