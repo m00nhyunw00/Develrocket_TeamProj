@@ -394,12 +394,6 @@ ETBClassChangeResult ATBLobbyManager::ApproveClassChange(APlayerState* PlayerSta
 		return ETBClassChangeResult::NotInLobby;
 	}
 
-	// 같은 직업을 다시 고르면 아무것도 바꾸지 않음 (준비 상태도 유지)
-	if (Entry->ClassData == NewClassData)
-	{
-		return ETBClassChangeResult::NoChange;
-	}
-
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (Now - Entry->LastClassChangeTime < ClassChangeCooldown)
 	{
