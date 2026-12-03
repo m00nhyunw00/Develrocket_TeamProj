@@ -27,7 +27,7 @@ ACityLayoutCoordinator::ACityLayoutCoordinator()
     static const ConstructorHelpers::FClassFinder<AActor> PointClass(BattlefieldCapturePointPath);
     BattlefieldCapturePointClass = PointClass.Class.Get();
     static const ConstructorHelpers::FObjectFinder<UMaterialInterface> BloodMaterial(
-        TEXT("/Game/_Game/Effects/City/M_CityBloodDecal.M_CityBloodDecal"));
+        TEXT("/Game/_Assets/Particles/City/M_CityBloodDecal.M_CityBloodDecal"));
     CityBloodMaterial = BloodMaterial.Object;
     const auto AddBloodSources = [](TArray<TSoftObjectPtr<UMaterialInterface>>& Sources,
         const TCHAR* Folder, const TCHAR* Prefix, int32 Count)

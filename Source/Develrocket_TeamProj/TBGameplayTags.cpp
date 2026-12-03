@@ -32,6 +32,7 @@ namespace TBGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_MonsterLeap, "Ability.Combat.MonsterLeap");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_MonsterBoom, "Ability.Combat.MonsterBoom");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_PrimaryAttack, "Ability.Combat.PrimaryAttack");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_AutoFire, "Ability.Combat.AutoFire");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_SecondaryAction, "Ability.Combat.SecondaryAction");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_Aim, "Ability.Combat.Aim");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Combat_Skill1, "Ability.Combat.Skill1");

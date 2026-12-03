@@ -33,6 +33,9 @@ public:
 	virtual bool CheckCost(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
 protected:
+	// 상태 유지 능력의 Infinite 효과 필수 검증
+	bool bRequireStateEffect = true;
+
 	// 입력 유지 중 적용할 Infinite 효과
 	UPROPERTY(EditDefaultsOnly, Category = "Hold")
 	TSubclassOf<UGameplayEffect> StateEffectClass;
@@ -44,6 +47,9 @@ protected:
 	// 활성화 시에도 유지 비용을 한 번 적용하여 짧은 반복 입력의 무료 사용 방지
 	UPROPERTY(EditDefaultsOnly, Category = "Hold")
 	bool bApplyPeriodicCostOnActivate = false;
+
+	// 실제 상태 유지 행동이 시작된 경우의 은신 해제 알림
+	virtual bool ShouldNotifyActionStarted() const { return true; }
 
 	virtual bool ShouldWaitForMontageEnd() const override
 	{

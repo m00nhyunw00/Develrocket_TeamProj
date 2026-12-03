@@ -63,7 +63,7 @@ ATBCapturePoint::ATBCapturePoint()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> PointAsset(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	PointMesh->SetStaticMesh(PointAsset.Object);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlinthAsset(
-		TEXT("/Game/_Game/Effects/CapturePoint/Fragments/SM_CaptureFragment_Plinth.SM_CaptureFragment_Plinth"));
+		TEXT("/Game/_Assets/Particles/CapturePoint/Fragments/SM_CaptureFragment_Plinth.SM_CaptureFragment_Plinth"));
 	RemainingBaseMesh = PlinthAsset.Object;
 
 	LightningOrigin = CreateDefaultSubobject<USceneComponent>(TEXT("LightningOrigin"));
@@ -86,7 +86,7 @@ ATBCapturePoint::ATBCapturePoint()
 	RangeDecal->SetRelativeRotation(FRotator(-90.0, 0.0, 0.0));
 	RangeDecal->SetMobility(EComponentMobility::Movable);
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RangeMaterial(
-		TEXT("/Game/_Game/Effects/CapturePoint/M_CaptureRangeRing.M_CaptureRangeRing"));
+		TEXT("/Game/_Assets/Particles/CapturePoint/M_CaptureRangeRing.M_CaptureRangeRing"));
 	RangeDecal->SetDecalMaterial(RangeMaterial.Object);
 	RangeDecal->SetFadeScreenSize(0.0f);
 

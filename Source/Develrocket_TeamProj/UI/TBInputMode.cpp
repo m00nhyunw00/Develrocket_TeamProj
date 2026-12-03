@@ -1,5 +1,7 @@
 #include "UI/TBInputMode.h"
 
+#include "Character/Player/TBPlayer.h"
+
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -192,6 +194,12 @@ void TBInputMode::SetGameOnly(APlayerController* PlayerController)
 void TBInputMode::SetUIOnly(APlayerController* PlayerController, const TSharedPtr<SWidget>& WidgetToFocus)
 {
     if (!PlayerController || !PlayerController->IsLocalController()) return;
+
+    // UI가 버튼 해제를 소비하기 전에 유지 중인 기본 공격 종료
+    if (ATBPlayer* Player = Cast<ATBPlayer>(PlayerController->GetPawn()))
+    {
+        Player->StopPrimaryAttack();
+    }
 
     if (CenterLockController.Get() == PlayerController) ReleaseCenterLock();
     GameplayControllers.Remove(PlayerController);

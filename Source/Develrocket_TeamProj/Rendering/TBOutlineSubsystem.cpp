@@ -10,7 +10,7 @@
 UTBOutlineSubsystem::UTBOutlineSubsystem()
 {
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(
-		TEXT("/Game/_Game/Materials/Outline/M_PP_SkeletalOutline.M_PP_SkeletalOutline"));
+		TEXT("/Game/_Assets/Materials/PostProcess/M_PP_SkeletalOutline.M_PP_SkeletalOutline"));
 	OutlineMaterial = Material.Object;
 	UsedStencils.Init(false, StencilCount);
 }
