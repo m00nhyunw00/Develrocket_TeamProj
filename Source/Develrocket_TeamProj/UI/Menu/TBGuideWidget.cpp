@@ -7,6 +7,37 @@
 #include "Data/TBCharacterClassData.h"
 #include "UI/Menu/TBGuideEntryWidget.h"
 
+namespace
+{
+	// 스킬 슬롯 번호가 있으면 가이드에서 비워 둔 칸만 HUD 슬롯 정보로 채움
+	FTBGuideEntry ResolveSkillSlot(const FTBGuideEntry& Entry, const TArray<FTBSkillUIInfo>& Skills)
+	{
+		if (Entry.SkillSlotIndex == INDEX_NONE)
+		{
+			return Entry;
+		}
+		if (!Skills.IsValidIndex(Entry.SkillSlotIndex))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("UTBGuideWidget: SkillSlotIndex %d가 Skills 범위 밖 (%s)"), Entry.SkillSlotIndex, *Entry.Title.ToString());
+			return Entry;
+		}
+
+		const FTBSkillUIInfo& Slot = Skills[Entry.SkillSlotIndex];
+		FTBGuideEntry Resolved = Entry;
+		if (!Resolved.Icon)
+		{
+			Resolved.Icon = Slot.Icon;
+		}
+		
+		if (Resolved.Key.IsEmpty() && !Resolved.KeyIcon)
+		{
+			Resolved.Key = Slot.Key;
+			Resolved.KeyIcon = Slot.KeyIcon;
+		}
+		return Resolved;		
+	}
+}
+
 void UTBGuideWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
@@ -49,7 +80,7 @@ void UTBGuideWidget::Setup(const UTBCharacterClassData* ClassData)
 			continue;
 		}
 
-		EntryWidget->SetEntry(Entry);
+		EntryWidget->SetEntry(ResolveSkillSlot(Entry, ClassData->Skills));
 		EntryList->AddChild(EntryWidget);
 	}
 }

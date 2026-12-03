@@ -10,7 +10,11 @@ USTRUCT(BlueprintType)
 struct FTBGuideEntry
 {
 	GENERATED_BODY()
-
+	
+	// 직업 DA Skill 배열
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Guide", meta=(ClampMin = "-1"))
+	int32 SkillSlotIndex = INDEX_NONE;
+	
 	// 항목 아이콘 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Guide")
 	TObjectPtr<UTexture2D> Icon;
