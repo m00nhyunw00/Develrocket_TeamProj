@@ -22,22 +22,22 @@ UTBPoolStateComponent::UTBPoolStateComponent()
 	SetIsReplicatedByDefault(true);
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
-	static const ConstructorHelpers::FObjectFinder<UNiagaraSystem> BoundaryEffect(TEXT("/Game/_Game/Effects/PoolDissolveVolume/NS_PoolVolumeSparks.NS_PoolVolumeSparks"));
+	static const ConstructorHelpers::FObjectFinder<UNiagaraSystem> BoundaryEffect(TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/NS_PoolVolumeSparks.NS_PoolVolumeSparks"));
 	DissolveBoundaryEffect = BoundaryEffect.Object;
 	struct FMaterialPair { const TCHAR* Source; const TCHAR* Variant; };
 	static const FMaterialPair Pairs[] = {
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Boris_monster/Material/Skin2/Mat_Boris_monster_Skin2_Body.Mat_Boris_monster_Skin2_Body"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_Boris_monster_Skin2_Body_Dissolve.Mat_Boris_monster_Skin2_Body_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Anasimus/Material/skin1/Mat_Anasimus_skin1_body.Mat_Anasimus_skin1_body"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_Anasimus_skin1_body_Dissolve.Mat_Anasimus_skin1_body_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Abyssal_Maw_Demon/material/MI_body_set_5_Inst.MI_body_set_5_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_body_set_5_Inst_Dissolve.MI_body_set_5_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1.Mat_SpideEye_Skin1"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_SpideEye_Skin1_Dissolve.Mat_SpideEye_Skin1_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1_Eye_Gloss.Mat_SpideEye_Skin1_Eye_Gloss"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/Mat_SpideEye_Skin1_Eye_Gloss_Dissolve.Mat_SpideEye_Skin1_Eye_Gloss_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part1_v1.M_Vic_poor_man_part1_v1"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/M_Vic_poor_man_part1_v1_Dissolve.M_Vic_poor_man_part1_v1_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_hair_brown.M_Vic_poor_man_hair_brown"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/M_Vic_poor_man_hair_brown_Dissolve.M_Vic_poor_man_hair_brown_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part2_v1.M_Vic_poor_man_part2_v1"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/M_Vic_poor_man_part2_v1_Dissolve.M_Vic_poor_man_part2_v1_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_head_1_set_1_Inst.MI_head_1_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_head_1_set_1_Inst_Dissolve.MI_head_1_set_1_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_body_set_1_Inst.MI_body_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_body_set_1_Inst_Dissolve.MI_body_set_1_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_weapons_set_1_Inst.MI_weapons_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_weapons_set_1_Inst_Dissolve.MI_weapons_set_1_Inst_Dissolve") },
-		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_hair_set_1_Inst.MI_hair_set_1_Inst"), TEXT("/Game/_Game/Effects/PoolDissolveVolume/MI_hair_set_1_Inst_Dissolve.MI_hair_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Boris_monster/Material/Skin2/Mat_Boris_monster_Skin2_Body.Mat_Boris_monster_Skin2_Body"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_Boris_monster_Skin2_Body_Dissolve.Mat_Boris_monster_Skin2_Body_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/Anasimus/Material/skin1/Mat_Anasimus_skin1_body.Mat_Anasimus_skin1_body"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_Anasimus_skin1_body_Dissolve.Mat_Anasimus_skin1_body_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Abyssal_Maw_Demon/material/MI_body_set_5_Inst.MI_body_set_5_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_body_set_5_Inst_Dissolve.MI_body_set_5_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1.Mat_SpideEye_Skin1"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_SpideEye_Skin1_Dissolve.Mat_SpideEye_Skin1_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Monster_Pack/SpideEye/Material/Skin1/Mat_SpideEye_Skin1_Eye_Gloss.Mat_SpideEye_Skin1_Eye_Gloss"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/Mat_SpideEye_Skin1_Eye_Gloss_Dissolve.Mat_SpideEye_Skin1_Eye_Gloss_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part1_v1.M_Vic_poor_man_part1_v1"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/M_Vic_poor_man_part1_v1_Dissolve.M_Vic_poor_man_part1_v1_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_hair_brown.M_Vic_poor_man_hair_brown"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/M_Vic_poor_man_hair_brown_Dissolve.M_Vic_poor_man_hair_brown_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Victorian_People/Victorian_Poor_Men/Materials/M_Vic_poor_man_part2_v1.M_Vic_poor_man_part2_v1"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/M_Vic_poor_man_part2_v1_Dissolve.M_Vic_poor_man_part2_v1_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_head_1_set_1_Inst.MI_head_1_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_head_1_set_1_Inst_Dissolve.MI_head_1_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_body_set_1_Inst.MI_body_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_body_set_1_Inst_Dissolve.MI_body_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_weapons_set_1_Inst.MI_weapons_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_weapons_set_1_Inst_Dissolve.MI_weapons_set_1_Inst_Dissolve") },
+		{ TEXT("/Game/_Assets/_Original/Gothic_Hunter_Vampire/material/set_1/MI_hair_set_1_Inst.MI_hair_set_1_Inst"), TEXT("/Game/_Assets/Particles/Desolve/PoolDissolveVolume/MI_hair_set_1_Inst_Dissolve.MI_hair_set_1_Inst_Dissolve") },
 	};
 	for (const FMaterialPair& Pair : Pairs)
 	{
