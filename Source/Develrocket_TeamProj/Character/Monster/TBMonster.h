@@ -78,6 +78,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void PrepareSummonedSpawn(float Scale, float WalkSpeedMultiplier, bool bAlreadyScaled);
 	void RestorePoolVisualState();
+	void OnDeathAnimationFinished();
 
 	UFUNCTION(BlueprintPure, Category = "Monster|State")
 	bool IsDead() const;
@@ -196,6 +197,7 @@ private:
 	float MeleeDamage = 20.0f;
 	int32 KillRewardScore = INDEX_NONE;
 	bool bDeathHandled = false;
+	bool bDeathAnimationFinished = false;
 	bool bReturnedToPool = false;
 	bool bPausedBrainForStagger = false;
 	TOptional<FTBMonsterStatsRow> SummonedBaseStats;

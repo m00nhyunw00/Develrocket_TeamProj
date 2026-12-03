@@ -343,9 +343,11 @@ AActor* UTBSpawnManagerComponent::ActivateFromPool(int32 PoolIndex, const FTrans
 		Actor->AddInstanceComponent(PoolState);
 		PoolState->RegisterComponent();
 	}
+	PoolState->ResetDeathRagdoll();
 	PoolOwner->RuntimeSpawnPools[PoolIndex].ActiveActors.Add(Actor);
 	ITBPoolInterface::Execute_OnPoolActivated(Actor);
 	if (!IsValid(Actor) || !IsValid(PoolState) || !PoolOwner->RuntimeSpawnPools[PoolIndex].ActiveActors.Contains(Actor)) return nullptr;
+	PoolState->SetDissolveDuration(Config.DissolveDuration);
 	PoolState->SetPoolActive(true);
 	// Collision restoration may dispatch overlap callbacks that return the actor.
 	if (!IsValid(Actor) || !PoolOwner->RuntimeSpawnPools[PoolIndex].ActiveActors.Contains(Actor)) return nullptr;
@@ -403,6 +405,7 @@ bool UTBSpawnManagerComponent::ReturnToPool(AActor* Actor)
 {
 	// 활성 목록에서 찾은 액터만 반환하여 같은 액터가 중복 등록되는 것을 방지합니다.
 	if (!IsValid(PoolOwner) || !PoolOwner->HasAuthority() || !IsValid(Actor)) return false;
+	if (DissolvingReturns.Contains(Actor)) return true;
 	if (FTimerHandle* Handle = PendingReturns.Find(TWeakObjectPtr<AActor>(Actor)))
 	{
 		GetWorld()->GetTimerManager().ClearTimer(*Handle);
@@ -410,18 +413,35 @@ bool UTBSpawnManagerComponent::ReturnToPool(AActor* Actor)
 	}
 	for (int32 Index = 0; Index < PoolOwner->RuntimeSpawnPools.Num(); ++Index)
 	{
-		if (PoolOwner->RuntimeSpawnPools[Index].ActiveActors.RemoveSingle(Actor) == 0) continue;
+		if (!PoolOwner->RuntimeSpawnPools[Index].ActiveActors.Contains(Actor)) continue;
 		ITBPoolInterface::Execute_OnPoolDeactivated(Actor);
 		if (!IsValid(Actor)) return true;
 		if (UTBPoolStateComponent* PoolState = Actor->FindComponentByClass<UTBPoolStateComponent>())
 		{
 			PoolState->SetPoolActive(false);
-			if (IsValid(Actor) && IsValid(PoolOwner) && PoolOwner->RuntimeSpawnPools.IsValidIndex(Index))
+			if (PoolState->SupportsDissolve())
 			{
+				const TWeakObjectPtr<AActor> WeakActor(Actor);
+				const TWeakObjectPtr<UTBSpawnManagerComponent> WeakManager(this);
+				FTimerHandle Handle;
+				FTimerDelegate Delegate = FTimerDelegate::CreateLambda([WeakManager, WeakActor, Index]()
+				{
+					if (!WeakManager.IsValid()) return;
+					WeakManager->DissolvingReturns.Remove(WeakActor);
+					if (!WeakActor.IsValid() || !IsValid(WeakManager->PoolOwner) || !WeakManager->PoolOwner->RuntimeSpawnPools.IsValidIndex(Index)) return;
+					FTBSpawnPoolRuntime& Entry = WeakManager->PoolOwner->RuntimeSpawnPools[Index];
+					if (Entry.ActiveActors.RemoveSingle(WeakActor.Get()) > 0) Entry.AvailableActors.Add(WeakActor.Get());
+				});
+				GetWorld()->GetTimerManager().SetTimer(Handle, Delegate, PoolState->GetDissolveDuration(), false);
+				DissolvingReturns.Add(WeakActor, Handle);
+			}
+			else if (IsValid(Actor) && IsValid(PoolOwner) && PoolOwner->RuntimeSpawnPools.IsValidIndex(Index))
+			{
+				PoolOwner->RuntimeSpawnPools[Index].ActiveActors.RemoveSingle(Actor);
 				PoolOwner->RuntimeSpawnPools[Index].AvailableActors.Add(Actor);
 			}
 		}
-		else Actor->Destroy();
+		else { PoolOwner->RuntimeSpawnPools[Index].ActiveActors.RemoveSingle(Actor); Actor->Destroy(); }
 		return true;
 	}
 	return false;
@@ -562,8 +582,10 @@ void UTBSpawnManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (GetWorld())
 	{
 		for (auto& Pending : PendingReturns) GetWorld()->GetTimerManager().ClearTimer(Pending.Value);
+		for (auto& Pending : DissolvingReturns) GetWorld()->GetTimerManager().ClearTimer(Pending.Value);
 	}
 	PendingReturns.Empty();
+	DissolvingReturns.Empty();
 	// 컴포넌트 종료 후 스폰 검사가 실행되지 않도록 타이머를 해제합니다.
 	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
 	PoolOwner = nullptr;

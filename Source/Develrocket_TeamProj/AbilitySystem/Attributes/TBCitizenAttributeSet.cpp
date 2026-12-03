@@ -46,6 +46,8 @@ void UTBCitizenAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModC
 	if (Data.EvaluatedData.Attribute == GetBloodAttribute() && GetBlood() <= 0.f
 		&& !Data.Target.HasMatchingGameplayTag(TBGameplayTags::State_Dead))
 	{
-		OnOutOfBlood.Broadcast();
+		AActor* DamageSource = Data.EvaluatedData.Magnitude < 0.0f
+			? Cast<AActor>(Data.EffectSpec.GetContext().GetSourceObject()) : nullptr;
+		OnOutOfBlood.Broadcast(DamageSource);
 	}
 }

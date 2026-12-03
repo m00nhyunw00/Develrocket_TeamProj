@@ -12,6 +12,7 @@ class UGameplayAbility;
 class UGameplayEffect;
 class UTBCitizenAttributeSet;
 class UTBCitizenAppearanceData;
+class ATBPlayerState;
 
 // 놀람 몽타주와 애니 시선 보정값 묶음
 USTRUCT(BlueprintType)
@@ -58,6 +59,7 @@ public:
 	virtual void OnPoolReady() override;
 	
 	ETBCitizenState GetCitizenState() const { return CitizenState; }
+	void OnDeathAnimationFinished();
 	float PlayStartle(float& OutLookYawOffset);           // [서버] 놀람 몽타주 선택·재생, 재생 길이와 시선 보정값 반환
 	void SetRotationLocked(bool bLocked);                 // 놀람 재생 중 회전 고정 여부 전환
 
@@ -113,6 +115,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Health", meta = (ClampMin = "0.0"))
 	float FullDrainHealAmount = 150.f;                    // 온전한 시민 흡혈 시 회복량 (다쳤으면 Blood/MaxBlood 비율만큼)
 
+	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Reward", meta = (ClampMin = "0"))
+	int32 EliminationScore = 5;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Reward", meta = (ClampMin = "0.0"))
+	float EliminationHealAmount = 20.f;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Citizen|Health")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;       // Instant, Blood += SetByCaller(Data.Damage)
 
@@ -128,7 +136,7 @@ protected:
 	void ResetVitals();                                   // [서버] 혈액 가득 + 출혈 제거 (스폰·풀 재사용)
 	void StartBleeding();                                 // [서버] 첫 피격 시 출혈 GE 적용
 	void StopBleeding();                                  // [서버] 출혈 GE 제거 (State.Bleeding도 함께 제거)
-	void HandleOutOfBlood();                              // [서버] 혈액 0 → 사망
+	void HandleOutOfBlood(AActor* DamageSource);          // [서버] 혈액 0 → 사망
 	void HandleBleedingTagChanged(const FGameplayTag Tag, int32 NewCount);   // [서버] 부상 감속
 
 	// 사망 ----------------------
@@ -170,9 +178,12 @@ protected:
 private:
 	void StartDeathSequence();                            // [서버] 사망 GA 실행 + 시체 타이머
 	void HandleCorpseExpired();                           // [서버] 시체 유지 종료
+	bool bDeathAnimationFinished = false;
 	void RestoreAliveState();                             // [모든 머신] 충돌·이동 복구
+	void AwardElimination(ATBPlayerState* PlayerState);
 
 	TWeakObjectPtr<AActor> DrainInstigator;               // 지금 나를 흡혈 중인 플레이어
+	TWeakObjectPtr<ATBPlayerState> LastBleedAttacker;
 	FTimerHandle CorpseTimer;
 
 	FActiveGameplayEffectHandle BleedEffectHandle;        // 현재 적용 중인 출혈 GE	
