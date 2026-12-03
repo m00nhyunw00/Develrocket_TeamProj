@@ -9,6 +9,7 @@
 #include "Data/TBCharacterClassData.h"
 #include "Engine/GameInstance.h"
 #include "Framework/TBClassSelectionSubsystem.h"
+#include "Framework/TBGameModeBase.h"
 #include "Framework/TBLobbyStartCutscene.h"
 #include "Framework/TBStartBoomCameraShake.h"
 #include "Animation/AnimMontage.h"
@@ -75,6 +76,7 @@ void ATBLobbyManager::BeginPlay()
 
 	// 이후 입장/퇴장은 엔진 전역 이벤트로 받음
 	PostLoginHandle = FGameModeEvents::GameModePostLoginEvent.AddUObject(this, &ThisClass::HandlePostLogin);
+	SeamlessTravelHandle = ATBGameModeBase::SeamlessTravelPlayerEvent.AddUObject(this, &ThisClass::HandlePostLogin);
 	LogoutHandle = FGameModeEvents::GameModeLogoutEvent.AddUObject(this, &ThisClass::HandleLogout);
 
 	NotifyChanged();
@@ -84,6 +86,7 @@ void ATBLobbyManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	// 전역(static) 이벤트라서 해제하지 않으면 파괴된 뒤에도 호출될 수 있음
 	FGameModeEvents::GameModePostLoginEvent.Remove(PostLoginHandle);
+	ATBGameModeBase::SeamlessTravelPlayerEvent.Remove(SeamlessTravelHandle);
 	FGameModeEvents::GameModeLogoutEvent.Remove(LogoutHandle);
 
 	Super::EndPlay(EndPlayReason);
@@ -98,6 +101,13 @@ void ATBLobbyManager::HandlePostLogin(AGameModeBase* GameMode, APlayerController
 	{
 		return;
 	}
+
+	// Seamless Travel로 돌아오면 BeginPlay 때 PlayerArray에 있던 이전 PlayerState가
+	// 도착 시점에 새 PlayerState로 교체·파괴됨 (Logout 없음) → 파괴된 항목을 먼저 정리
+	Entries.RemoveAll([](const FTBLobbyReadyEntry& Entry)
+	{
+		return !IsValid(Entry.PlayerState);
+	});
 
 	// 이 시점에 PlayerState는 있지만 Pawn은 아직 없음 (로비는 PlayerState만 사용)
 	AddEntry(NewPlayer->GetPlayerState<APlayerState>());

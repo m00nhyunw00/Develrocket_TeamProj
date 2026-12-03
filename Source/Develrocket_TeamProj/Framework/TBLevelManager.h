@@ -285,4 +285,5 @@ private:
 	bool bForceAutoStart = false;   // 타임아웃 후 인원 조건 무시
 	FTimerHandle AutoStartTimeoutHandle;
 	FDelegateHandle PostLoginHandle;
+	FDelegateHandle SeamlessTravelHandle;   // 로비에서 Seamless Travel로 넘어온 플레이어 (PostLogin 대신)
 };
