@@ -1,5 +1,6 @@
 ﻿#include "Framework/TBLoadingScreenSubsystem.h"
 #include "MoviePlayer.h"
+#include "Blueprint/GameViewportSubsystem.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/TextBlock.h"
@@ -15,6 +16,7 @@ void UTBLoadingScreenSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	SpinnerWidgetClass = LoadingWidgetClass;
 	FCoreUObjectDelegates::PreLoadMap.AddUObject(this, &UTBLoadingScreenSubsystem::OnPreLoadMap);
 	FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UTBLoadingScreenSubsystem::OnPostLoadMap);
+	FWorldDelegates::OnSeamlessTravelStart.AddUObject(this, &UTBLoadingScreenSubsystem::OnSeamlessTravelStart);
 
 	// 세션 서브시스템이 먼저 초기화되도록 보장한 뒤 참가 이벤트 구독
 	if (UTBSessionSubsystem* Session = Collection.InitializeDependency<UTBSessionSubsystem>())
@@ -28,6 +30,7 @@ void UTBLoadingScreenSubsystem::Deinitialize()
 {
 	FCoreUObjectDelegates::PreLoadMap.RemoveAll(this);
 	FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
+	FWorldDelegates::OnSeamlessTravelStart.RemoveAll(this);
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
@@ -65,15 +68,9 @@ void UTBLoadingScreenSubsystem::OnPreLoadMap(const FString& Mapname)
 		bShowSpinner = false;
 		Message = Session->GetDisconnectNotice();
 	}
-	else if (ShortName == LoadingScreenMapName)
+	else if (GetLoadingScreenForMap(ShortName, MinDisplayTime))
 	{
 		ClassToShow = LoadingWidgetClass;
-		MinDisplayTime = 2.0f;
-	}
-	else if (ShortName == SpinnerMapName)
-	{
-		ClassToShow = SpinnerWidgetClass;
-		MinDisplayTime = 0.5f;
 	}
 
 	if (!ClassToShow) return;
@@ -96,6 +93,19 @@ void UTBLoadingScreenSubsystem::OnPostLoadMap(UWorld* LoadedWorld)
 		return;
 	}
 
+	// Seamless Travel 로딩 오버레이: 도착했으면 최소 표시 시간만 채우고 내림
+	if (bSeamlessOverlay)
+	{
+		bSeamlessOverlay = false;
+		const float Remaining = SeamlessOverlayMinDisplayTime - static_cast<float>(FPlatformTime::Seconds() - SeamlessOverlayShownTime);
+		if (OverlayWidget && Remaining > 0.0f)
+		{
+			LoadedWorld->GetTimerManager().SetTimer(OverlayHideTimerHandle, this,
+				&UTBLoadingScreenSubsystem::HideOverlay, Remaining, false);
+			return;
+		}
+	}
+
 	// 이전 맵의 오버레이는 월드와 함께 뷰포트에서 빠졌으므로 참조만 정리
 	HideOverlay();
 
@@ -111,6 +121,63 @@ void UTBLoadingScreenSubsystem::OnPostLoadMap(UWorld* LoadedWorld)
 
 	LoadedWorld->GetTimerManager().SetTimer(OverlayHideTimerHandle, this,
 		&UTBLoadingScreenSubsystem::HideOverlay, DisconnectNoticeDuration, false);
+}
+
+bool UTBLoadingScreenSubsystem::GetLoadingScreenForMap(const FString& ShortMapName, float& OutMinDisplayTime) const
+{
+	if (ShortMapName == LoadingScreenMapName)
+	{
+		OutMinDisplayTime = 2.0f;
+		return true;
+	}
+	if (ShortMapName == SpinnerMapName)
+	{
+		OutMinDisplayTime = 0.5f;
+		return true;
+	}
+	return false;
+}
+
+void UTBLoadingScreenSubsystem::OnSeamlessTravelStart(UWorld* CurrentWorld, const FString& MapName)
+{
+	// 전역 이벤트 → PIE 다중 창이면 다른 창의 이동도 들어옴
+	if (IsRunningDedicatedServer() || !CurrentWorld || CurrentWorld->GetGameInstance() != GetGameInstance())
+	{
+		return;
+	}
+
+	const FString ShortName = FPackageName::GetShortName(UWorld::RemovePIEPrefix(MapName));
+	float MinDisplayTime = 0.0f;
+	if (!GetLoadingScreenForMap(ShortName, MinDisplayTime))
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[TBLoading] SeamlessTravel: %s -> %s"), *MapName, *ShortName);
+
+	HideOverlay();
+	OverlayWidget = CreateLoadingWidget(true, FText::GetEmpty());
+	if (!OverlayWidget)
+	{
+		return;
+	}
+
+	// AddToViewport로 띄우면 이전 월드가 정리될 때 엔진이 같이 지움 → 자동 제거를 끄고 직접 내림 (OnPostLoadMap)
+	UGameViewportSubsystem* ViewportSubsystem = UGameViewportSubsystem::Get();
+	if (!ViewportSubsystem)
+	{
+		OverlayWidget = nullptr;
+		return;
+	}
+
+	FGameViewportWidgetSlot Slot;
+	Slot.ZOrder = OverlayZOrder;
+	Slot.bAutoRemoveOnWorldRemoved = false;
+	ViewportSubsystem->AddWidget(OverlayWidget, Slot);
+
+	bSeamlessOverlay = true;
+	SeamlessOverlayShownTime = FPlatformTime::Seconds();
+	SeamlessOverlayMinDisplayTime = MinDisplayTime;
 }
 
 void UTBLoadingScreenSubsystem::HandleJoinSessionStarted()

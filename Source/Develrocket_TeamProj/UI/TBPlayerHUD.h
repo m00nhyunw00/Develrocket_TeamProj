@@ -74,7 +74,11 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UTBMatchWaitWidget> MatchWaitWidgetClass;
-	
+
+	// EndPlay에서 정리하려고 보관 (Seamless Travel은 뷰포트 위젯을 일괄 제거하지 않음)
+	UPROPERTY(Transient)
+	TObjectPtr<UTBMatchWaitWidget> MatchWaitWidget;
+
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UTBLobbyReadyWidget> LobbyReadyWidgetClass;
 	
