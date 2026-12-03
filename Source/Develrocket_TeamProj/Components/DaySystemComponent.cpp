@@ -297,6 +297,13 @@ void UDaySystemComponent::TraceSunlight()
 	if (!Manager || !Manager->HasAuthority() || !World) return;
 
 	const double Now = World->GetTimeSeconds();
+	if (!SunlightCity.IsValid() && Now >= NextSunlightCitySearchTime)
+	{
+		NextSunlightCitySearchTime = Now + 1.0;
+		SunlightCity = Cast<ACityLayoutCoordinator>(UGameplayStatics::GetActorOfClass(this, ACityLayoutCoordinator::StaticClass()));
+	}
+	bool bIsNight = false;
+	if (ACityLayoutCoordinator* City = SunlightCity.Get()) City->TryGetBattlefieldNight(bIsNight);
 	UDirectionalLightComponent* Sun = ResolveSunLight(Now);
 	bHasValidSunTrace = IsValid(Sun);
 	bSunTraceClear = false;
@@ -344,7 +351,8 @@ void UDaySystemComponent::TraceSunlight()
 			PlayerDaySystem->bSunTraceClear = bExposed;
 		}
 
-		UpdateSunlightDamage(Player, Now, bExposed, bExposed ? CameraLocation + Ray : FVector::ZeroVector);
+		const bool bReceivesSunlightDamage = bExposed && !bIsNight;
+		UpdateSunlightDamage(Player, Now, bReceivesSunlightDamage, bReceivesSunlightDamage ? CameraLocation + Ray : FVector::ZeroVector);
 	}
 }
 

@@ -65,8 +65,8 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Capture Point", meta = (ClampMin = "0.1", Units = "s"))
 	float CaptureDuration = 8.0f;
 
-	UPROPERTY(EditAnywhere, Category = "Capture Point", meta = (ClampMin = "1"))
-	int32 CaptureScore = 150;
+	UPROPERTY()
+	int32 CaptureScore_DEPRECATED = 150;
 
 	// 점령 중(번개가 플레이어에게 이어진 동안) 반복할 루프, 점령 완료, 비컨 등장 소리
 	UPROPERTY(EditDefaultsOnly, Category = "Capture Point|Sound")

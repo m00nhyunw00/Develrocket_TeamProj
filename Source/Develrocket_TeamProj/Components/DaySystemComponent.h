@@ -135,7 +135,9 @@ private:
 
 	TWeakObjectPtr<UDirectionalLightComponent> ExplicitSunLight;
 	TWeakObjectPtr<UDirectionalLightComponent> CitySunLight;
+	TWeakObjectPtr<ACityLayoutCoordinator> SunlightCity;
 	double NextSunSearchTime = 0.0;
+	double NextSunlightCitySearchTime = 0.0;
 	TMap<TWeakObjectPtr<ATBPlayer>, double> NextSunlightDamageTimes;
 	FTimerHandle TraceTimer;
 };

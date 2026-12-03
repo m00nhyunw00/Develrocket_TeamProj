@@ -67,7 +67,7 @@ public:
 	void ClientNotifySunlightDamage(FVector_NetQuantize SunOrigin);
 
 	UFUNCTION(Client, Reliable)
-	void ClientPlayScoreAbsorption(FVector_NetQuantize Source, int32 AwardedScore);
+	void ClientPlayScoreAbsorption(FVector_NetQuantize Source, int32 FragmentCount, float Duration, double ServerStart);
 
 	// 피격 목소리 (GC_Player_DamageTaken이 각 화면에서 호출), 쿨다운 중이거나 사망·미지정이면 nullptr
 	USoundBase* ConsumeHurtVoice();

@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
@@ -11,9 +12,6 @@
 
 namespace
 {
-	constexpr int32 PointsPerFragment = 10;
-	constexpr int32 MaxFragmentsPerFlow = 32;
-
 	void ConfigureFragmentMesh(UStaticMeshComponent& Component, UStaticMesh* Mesh, UMaterialInterface* Material)
 	{
 		Component.SetMobility(EComponentMobility::Movable);
@@ -73,11 +71,11 @@ void UTBBloodAbsorptionComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	if (ActiveFlows.IsEmpty()) SetComponentTickEnabled(false);
 }
 
-void UTBBloodAbsorptionComponent::PlayScoreAbsorption(const FVector& Source, int32 AwardedScore)
+void UTBBloodAbsorptionComponent::PlayScoreAbsorption(const FVector& Source, int32 FragmentCount, float Duration, double ServerStart)
 {
 	const UWorld* World = GetWorld();
 	AActor* Owner = GetOwner();
-	if (AwardedScore <= 0 || !Owner || !IsRegistered() || !World || !World->IsGameWorld()
+	if (FragmentCount <= 0 || !Owner || !IsRegistered() || !World || !World->IsGameWorld()
 		|| World->GetNetMode() == NM_DedicatedServer || !FragmentMesh || !TrailMesh || !FragmentMaterial || !TrailMaterial)
 	{
 		return;
@@ -97,11 +95,12 @@ void UTBBloodAbsorptionComponent::PlayScoreAbsorption(const FVector& Source, int
 	FRandomStream Random(static_cast<int32>(GetTypeHash(FGuid::NewGuid())));
 	FVector Side, Up;
 	Direction.GetSafeNormal(UE_SMALL_NUMBER, GetForwardVector()).FindBestAxisVectors(Side, Up);
-	const float Duration = FMath::Max(FlowDuration, 0.1f);
-	const int32 FragmentCount = FMath::Clamp(FMath::RoundToInt(AwardedScore / static_cast<double>(PointsPerFragment)), 1, MaxFragmentsPerFlow);
+	Duration = FMath::Max(Duration, 0.1f);
 	const double Spread = FMath::Min<double>(CurveSpread, Direction.Size() * 0.62);
 	const double StartAngle = Random.FRandRange(0.0f, 2.0f * PI);
 	FFlow& Flow = ActiveFlows.Add_GetRef({Source, {}, Duration});
+	const AGameStateBase* GameState = World->GetGameState();
+	if (GameState) Flow.Age = FMath::Clamp(static_cast<float>(GameState->GetServerWorldTimeSeconds() - ServerStart), 0.f, Duration);
 	Flow.Fragments.Reserve(FragmentCount);
 	for (int32 Index = 0; Index < FragmentCount; ++Index)
 	{
@@ -109,9 +108,8 @@ void UTBBloodAbsorptionComponent::PlayScoreAbsorption(const FVector& Source, int
 		const double Twist = Angle + Random.FRandRange(-2.5f, 2.5f);
 		const FVector LaunchSide = Side * FMath::Cos(Angle) + Up * FMath::Sin(Angle);
 		const FVector ArrivalSide = Side * FMath::Cos(Twist) + Up * FMath::Sin(Twist);
-		const float TravelTime = Duration * Random.FRandRange(0.44f, 0.68f);
-		const float LaunchWindow = Duration - TravelTime;
-		const float LaunchFraction = (Index + Random.FRandRange(0.0f, 0.85f)) / FragmentCount;
+		const float TravelTime = GetFragmentTravelTime(Duration);
+		const float Delay = GetFragmentDelay(Index, FragmentCount, Duration);
 
 		UStaticMeshComponent* Head = NewObject<UStaticMeshComponent>(Owner,
 			MakeUniqueObjectName(Owner, UStaticMeshComponent::StaticClass(), TEXT("BloodFragmentHead")), RF_Transient);
@@ -127,7 +125,7 @@ void UTBBloodAbsorptionComponent::PlayScoreAbsorption(const FVector& Source, int
 		Flow.Fragments.Add({Head, Trail, LaunchSide * Random.FRandRange(4.0f, 15.0f),
 			LaunchSide * (Spread * Random.FRandRange(0.60f, 1.32f)),
 			ArrivalSide * (Spread * Random.FRandRange(0.32f, 0.95f)),
-			LaunchFraction * LaunchWindow, TravelTime, Random.FRandRange(6.0f, 15.0f), Random.FRandRange(1.8f, 4.6f)});
+			Delay, TravelTime, Random.FRandRange(6.0f, 15.0f), Random.FRandRange(1.8f, 4.6f)});
 	}
 
 	SetComponentTickIntervalAndCooldown(0.0f);
