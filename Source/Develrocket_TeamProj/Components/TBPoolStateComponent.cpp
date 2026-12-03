@@ -60,7 +60,7 @@ void UTBPoolStateComponent::SetPoolActive(bool bActive)
 	if (!IsValid(Owner) || !Owner->HasAuthority() || (!bActive && !PoolState.bActive)) return;
 
 	Owner->FlushNetDormancy();
-	if (bActive && PoolState.bRagdoll) ResetDeathRagdoll();
+	if (bActive && PoolState.bCorpseSettling) ResetDeathSettlement();
 	PoolState.bActive = bActive;
 	if (bActive) ++PoolState.Generation;
 	ApplyPoolState();
@@ -70,7 +70,7 @@ void UTBPoolStateComponent::SetPoolActive(bool bActive)
 
 void UTBPoolStateComponent::OnRep_PoolState(FTBPoolActivationState PreviousState)
 {
-	if (PoolState.bRagdoll != PreviousState.bRagdoll) ApplyRagdollState(PoolState.bRagdoll);
+	if (PoolState.bCorpseSettling != PreviousState.bCorpseSettling) ApplyDeathSettlement(PoolState.bCorpseSettling);
 	ApplyPoolState();
 	if (SupportsDissolve() && (PoolState.bActive != PreviousState.bActive || PoolState.Generation != PreviousState.Generation)) BeginDissolve(PoolState.bActive);
 	AActor* Owner = GetOwner();
@@ -81,15 +81,15 @@ void UTBPoolStateComponent::OnRep_PoolState(FTBPoolActivationState PreviousState
 	}
 }
 
-void UTBPoolStateComponent::StartDeathRagdoll()
+void UTBPoolStateComponent::StartDeathSettlement()
 {
 	AActor* Owner = GetOwner();
-	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bActive || PoolState.bRagdoll) return;
+	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bActive || PoolState.bCorpseSettling) return;
 	GetWorld()->GetTimerManager().ClearTimer(DeathMontageTimer);
 	WatchedDeathMontage = nullptr;
 	Owner->FlushNetDormancy();
-	PoolState.bRagdoll = true;
-	ApplyRagdollState(true);
+	PoolState.bCorpseSettling = true;
+	ApplyDeathSettlement(true);
 	Owner->ForceNetUpdate();
 }
 
@@ -104,45 +104,61 @@ void UTBPoolStateComponent::CheckDeathMontage()
 {
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	UAnimInstance* Anim = Character && Character->GetMesh() ? Character->GetMesh()->GetAnimInstance() : nullptr;
-	if (!Character || !PoolState.bActive || PoolState.bRagdoll || !WatchedDeathMontage)
+	if (!Character || !PoolState.bActive || PoolState.bCorpseSettling || !WatchedDeathMontage)
 	{
 		GetWorld()->GetTimerManager().ClearTimer(DeathMontageTimer);
 		WatchedDeathMontage = nullptr;
 		return;
 	}
-	if (Anim && (Anim->Montage_IsPlaying(WatchedDeathMontage)
-		|| (WatchedDeathMontage->bEnableAutoBlendOut && Anim->Montage_IsActive(WatchedDeathMontage)))) return;
+	if (Anim && Anim->Montage_IsPlaying(WatchedDeathMontage))
+	{
+		const float EndPosition = WatchedDeathMontage->GetPlayLength();
+		const float HoldTime = WatchedDeathMontage->bEnableAutoBlendOut
+			? FMath::Max(0.05f, WatchedDeathMontage->GetDefaultBlendOutTime()) : 0.05f;
+		if (Anim->Montage_GetPosition(WatchedDeathMontage) < FMath::Max(0.f, EndPosition - HoldTime)) return;
+		Anim->Montage_SetPosition(WatchedDeathMontage, FMath::Max(0.f, EndPosition - 0.01f));
+		Anim->Montage_Pause(WatchedDeathMontage);
+		Character->GetMesh()->TickAnimation(0.f, false);
+		Character->GetMesh()->RefreshBoneTransforms();
+	}
 	UAnimMontage* Finished = WatchedDeathMontage;
 	WatchedDeathMontage = nullptr;
 	GetWorld()->GetTimerManager().ClearTimer(DeathMontageTimer);
-	if (Anim) Anim->Montage_Stop(0.f, Finished);
+	if (Anim && Anim->Montage_IsActive(Finished)) Anim->Montage_Pause(Finished);
 	if (ATBCitizen* Citizen = Cast<ATBCitizen>(Character)) Citizen->OnDeathAnimationFinished();
 	else if (ATBMonster* Monster = Cast<ATBMonster>(Character)) Monster->OnDeathAnimationFinished();
 }
 
-void UTBPoolStateComponent::ResetDeathRagdoll()
+void UTBPoolStateComponent::ResetDeathSettlement()
 {
 	AActor* Owner = GetOwner();
-	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bRagdoll) return;
-	PoolState.bRagdoll = false;
-	ApplyRagdollState(false);
+	if (!IsValid(Owner) || !Owner->HasAuthority() || !PoolState.bCorpseSettling) return;
+	PoolState.bCorpseSettling = false;
+	ApplyDeathSettlement(false);
 	Owner->ForceNetUpdate();
 }
 
-void UTBPoolStateComponent::ApplyRagdollState(bool bRagdoll)
+void UTBPoolStateComponent::ApplyDeathSettlement(bool bCorpseSettling)
 {
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
 	if (!Mesh) return;
-	if (bRagdoll)
+	if (bCorpseSettling)
 	{
-		if (!Mesh->GetPhysicsAsset()) return;
-		Mesh->SetCollisionProfileName(TEXT("Ragdoll"));
-		Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-		Mesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-		Mesh->SetSimulatePhysics(true);
-		Mesh->WakeAllRigidBodies();
+		Mesh->SetSimulatePhysics(false);
+		Mesh->bPauseAnims = true;
+		if (UCapsuleComponent* Capsule = Character->GetCapsuleComponent())
+		{
+			Capsule->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Capsule->SetCollisionResponseToAllChannels(ECR_Ignore);
+			Capsule->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+			Capsule->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+		}
+		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+		{
+			Movement->StopMovementImmediately();
+			Movement->SetMovementMode(MOVE_Falling);
+		}
 	}
 	else
 	{
@@ -151,9 +167,17 @@ void UTBPoolStateComponent::ApplyRagdollState(bool bRagdoll)
 		if (Character->GetCapsuleComponent()) Mesh->AttachToComponent(Character->GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
 		if (Defaults && Defaults->GetMesh())
 		{
+			Mesh->bPauseAnims = Defaults->GetMesh()->bPauseAnims;
 			Mesh->SetRelativeTransform(Defaults->GetMesh()->GetRelativeTransform());
 			Mesh->SetCollisionProfileName(Defaults->GetMesh()->GetCollisionProfileName());
 			Mesh->SetCollisionEnabled(Defaults->GetMesh()->GetCollisionEnabled());
+			if (UCapsuleComponent* Capsule = Character->GetCapsuleComponent())
+			{
+				const UCapsuleComponent* DefaultCapsule = Defaults->GetCapsuleComponent();
+				Capsule->SetCollisionProfileName(DefaultCapsule->GetCollisionProfileName());
+				Capsule->SetCollisionResponseToChannels(DefaultCapsule->GetCollisionResponseToChannels());
+				Capsule->SetCollisionEnabled(DefaultCapsule->GetCollisionEnabled());
+			}
 		}
 	}
 }
@@ -226,6 +250,7 @@ void UTBPoolStateComponent::BeginDissolve(bool bAppearing)
 	{
 		UMaterialInterface* Original = DissolveMesh->GetMaterial(Slot);
 		OriginalMaterials.Add(Original);
+		OriginalMaterialOverrides.Add(DissolveMesh->OverrideMaterials.IsValidIndex(Slot) ? DissolveMesh->OverrideMaterials[Slot].Get() : nullptr);
 		const int32 Index = DissolveSources.IndexOfByKey(Original);
 		UMaterialInstanceDynamic* MID = Index != INDEX_NONE ? UMaterialInstanceDynamic::Create(DissolveVariants[Index], this) : nullptr;
 		ActiveDissolveMaterials.Add(MID);
@@ -269,10 +294,11 @@ void UTBPoolStateComponent::FinishDissolve()
 		for (int32 Slot = 0; Slot < OriginalMaterials.Num(); ++Slot)
 		{
 			if (ActiveDissolveMaterials.IsValidIndex(Slot) && ActiveDissolveMaterials[Slot]
-				&& DissolveMesh->GetMaterial(Slot) == ActiveDissolveMaterials[Slot]) DissolveMesh->SetMaterial(Slot, OriginalMaterials[Slot]);
+				&& DissolveMesh->GetMaterial(Slot) == ActiveDissolveMaterials[Slot]) DissolveMesh->SetMaterial(Slot, OriginalMaterialOverrides[Slot]);
 		}
 	}
 	OriginalMaterials.Reset();
+	OriginalMaterialOverrides.Reset();
 	ActiveDissolveMaterials.Reset();
 	DissolveMesh = nullptr;
 	SetComponentTickEnabled(false);

@@ -72,9 +72,6 @@ public:
     UPROPERTY(EditInstanceOnly, Category="City|Blood", meta=(ClampMin="0", UIMax="600"))
     int32 MaxFloorBloodDecals = 320;
 
-    UPROPERTY(EditInstanceOnly, Category="City|Blood", meta=(ClampMin="0", UIMax="400"))
-    int32 MaxWallBloodDecals = 180;
-
     UPROPERTY(ReplicatedUsing=OnRep_Layout, VisibleInstanceOnly, BlueprintReadOnly, Category="City")
     FReplicatedCityLayout Layout;
 
@@ -100,9 +97,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UPCGComponent> CityPCG;
     UPROPERTY(Transient) TArray<TObjectPtr<ULocalFogVolumeComponent>> CityFogVolumes;
     UPROPERTY(Transient) TArray<TObjectPtr<UDecalComponent>> CityBloodDecals;
-    UPROPERTY() TObjectPtr<UMaterialInterface> CityBloodMaterial;
     UPROPERTY() TArray<TSoftObjectPtr<UMaterialInterface>> FloorBloodSources;
-    UPROPERTY() TArray<TSoftObjectPtr<UMaterialInterface>> WallBloodSources;
     UPROPERTY(ReplicatedUsing=OnRep_DestroyedProps) FDestroyedCityProps DestroyedProps;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> ChargePropComponents;
     int32 AppliedDestroyedPropCount = 0;

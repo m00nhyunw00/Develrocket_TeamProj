@@ -9,7 +9,6 @@
 #include "EngineUtils.h"
 #include "Framework/TBLevelManager.h"
 #include "GameFramework/Pawn.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCityBlood, Log, All);
@@ -28,39 +27,13 @@ namespace
         return Materials;
     }
 
-    TArray<UMaterialInterface*> CreateBloodMaterials(UObject* Owner, UMaterialInterface* Base,
-        const TArray<UMaterialInterface*>& Sources)
-    {
-        TArray<UMaterialInterface*> Materials;
-        if (!Base) return Materials;
-        for (UMaterialInterface* Source : Sources)
-        {
-            UTexture* Mask = nullptr;
-            if (!Source || !Source->GetTextureParameterValue(FMaterialParameterInfo(TEXT("MainTex")), Mask) || !Mask) continue;
-            UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Base, Owner);
-            if (!Instance) continue;
-            Instance->SetTextureParameterValue(TEXT("BloodMask"), Mask);
-            Materials.Add(Instance);
-        }
-        return Materials;
-    }
-
-    bool BelongsToBuilding(const AActor* HitActor, const AActor* Building)
-    {
-        for (const AActor* Actor = HitActor; IsValid(Actor); Actor = Actor->GetParentActor())
-        {
-            if (Actor == Building) return true;
-        }
-        return false;
-    }
 }
 
 void ACityLayoutCoordinator::PreloadCityBloodMaterials()
 {
-    if (GetNetMode() == NM_DedicatedServer || (MaxFloorBloodDecals <= 0 && MaxWallBloodDecals <= 0)) return;
+    if (GetNetMode() == NM_DedicatedServer || MaxFloorBloodDecals <= 0) return;
     TArray<FSoftObjectPath> Paths;
     for (const auto& Source : FloorBloodSources) if (!Source.IsNull()) Paths.AddUnique(Source.ToSoftObjectPath());
-    for (const auto& Source : WallBloodSources) if (!Source.IsNull()) Paths.AddUnique(Source.ToSoftObjectPath());
     if (Paths.IsEmpty()) return;
     CityBloodMaterialLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
         FStreamableDelegate::CreateWeakLambda(this, [this]
@@ -78,14 +51,12 @@ void ACityLayoutCoordinator::BuildCityBlood()
     if (!World || World->GetNetMode() == NM_DedicatedServer || !CityPCG) return;
 
     const int32 FloorLimit = FMath::Clamp(MaxFloorBloodDecals, 0, 1000);
-    const int32 WallLimit = FMath::Clamp(MaxWallBloodDecals, 0, 1000);
-    if (FloorLimit == 0 && WallLimit == 0) return;
+    if (FloorLimit == 0) return;
 
-    const TArray<UMaterialInterface*> FloorMaterials = CreateBloodMaterials(this, CityBloodMaterial, LoadBloodMaterials(FloorBloodSources));
-    const TArray<UMaterialInterface*> WallMaterials = CreateBloodMaterials(this, CityBloodMaterial, LoadBloodMaterials(WallBloodSources));
-    if (FloorMaterials.IsEmpty() || WallMaterials.IsEmpty())
+    const TArray<UMaterialInterface*> FloorMaterials = LoadBloodMaterials(FloorBloodSources);
+    if (FloorMaterials.IsEmpty())
     {
-        UE_LOG(LogCityBlood, Warning, TEXT("Could not prepare blood decal materials (floor=%d wall=%d)."), FloorMaterials.Num(), WallMaterials.Num());
+        UE_LOG(LogCityBlood, Warning, TEXT("Could not prepare floor blood decal materials."));
     }
 
     TActorIterator<ATBLevelManager> Manager(World);
@@ -99,21 +70,20 @@ void ACityLayoutCoordinator::BuildCityBlood()
     for (TActorIterator<APawn> Pawn(World); Pawn; ++Pawn) Query.AddIgnoredActor(*Pawn);
     FRandomStream Random(HashCombine(GetTypeHash(Layout.Seed), 0x42B100D5u));
     int32 FloorCount = 0;
-    int32 WallCount = 0;
 
-    const auto AddDecal = [&](const FHitResult& Hit, const TArray<UMaterialInterface*>& Materials, bool bWall)
+    const auto AddDecal = [&](const FHitResult& Hit, const TArray<UMaterialInterface*>& Materials)
     {
         if (Materials.IsEmpty()) return;
         UDecalComponent* Decal = NewObject<UDecalComponent>(this, NAME_None, RF_Transient);
         AddInstanceComponent(Decal);
         Decal->SetMobility(EComponentMobility::Movable);
         Decal->SetDecalMaterial(Materials[Random.RandRange(0, Materials.Num() - 1)]);
-        Decal->ComponentTags.Add(bWall ? TEXT("CityBloodWall") : TEXT("CityBloodFloor"));
-        const double Size = Random.FRandRange(bWall ? 90.0f : 140.0f, bWall ? 220.0f : 370.0f);
+        Decal->ComponentTags.Add(TEXT("CityBloodFloor"));
+        const double Size = Random.FRandRange(140.0f, 370.0f);
         Decal->DecalSize = FVector(20.0, Size, Size * Random.FRandRange(0.8f, 1.25f));
         const FVector Projection = -Hit.ImpactNormal.GetSafeNormal();
         const FQuat SurfaceRotation = FQuat::FindBetweenNormals(FVector::ForwardVector, Projection);
-        const float Angle = FMath::DegreesToRadians(Random.FRandRange(bWall ? -15.0f : -180.0f, bWall ? 15.0f : 180.0f));
+        const float Angle = FMath::DegreesToRadians(Random.FRandRange(-180.0f, 180.0f));
         Decal->SetWorldLocationAndRotation(Hit.ImpactPoint, FQuat(Projection, Angle) * SurfaceRotation);
         Decal->SetFadeScreenSize(0.005f);
         CityBloodDecals.Add(Decal);
@@ -128,7 +98,7 @@ void ACityLayoutCoordinator::BuildCityBlood()
         if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query)
             && Hit.ImpactNormal.Z > 0.8 && FMath::Abs(Hit.ImpactPoint.Z - FloorBounds.Max.Z) < 250.0)
         {
-            AddDecal(Hit, FloorMaterials, false);
+            AddDecal(Hit, FloorMaterials);
             if (!FloorMaterials.IsEmpty()) ++FloorCount;
         }
     };
@@ -175,25 +145,13 @@ void ACityLayoutCoordinator::BuildCityBlood()
             const double Width = bAlongX ? Extent.Y : Extent.X;
             FVector WallCenter = Center + Tangent * Random.FRandRange(-0.65f, 0.65f) * Width;
             WallCenter.Z = bHasFloor ? FloorBounds.Max.Z + Random.FRandRange(80.0f, 210.0f) : Center.Z - Extent.Z + 150.0;
-            const FVector Start = WallCenter + Outward * (Depth + 100.0);
-            const FVector End = WallCenter;
-            if (WallCount < WallLimit)
-            {
-                FHitResult Hit;
-                if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query)
-                    && FMath::Abs(Hit.ImpactNormal.Z) < 0.35 && BelongsToBuilding(Hit.GetActor(), Building))
-                {
-                    AddDecal(Hit, WallMaterials, true);
-                    if (!WallMaterials.IsEmpty()) ++WallCount;
-                }
-            }
             const FVector GroundPoint = WallCenter + Outward * (Depth + Random.FRandRange(100.0f, 550.0f));
             PlaceFloor(FVector2D(GroundPoint));
         }
     }
 
-    UE_LOG(LogCityBlood, Display, TEXT("Revision %d: %d floor and %d wall blood decals from %d buildings and %d road sites."),
-        Layout.Revision, FloorCount, WallCount, Buildings.Num(), Roads.Num());
+    UE_LOG(LogCityBlood, Display, TEXT("Revision %d: %d floor blood decals from %d buildings and %d road sites."),
+        Layout.Revision, FloorCount, Buildings.Num(), Roads.Num());
     if (!CityBloodDecals.IsEmpty())
     {
         CityBloodRegistrationTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::RegisterCityBloodDecals);

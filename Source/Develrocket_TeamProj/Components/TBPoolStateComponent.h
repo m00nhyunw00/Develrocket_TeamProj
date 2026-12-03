@@ -24,7 +24,7 @@ struct FTBPoolActivationState
 	float DissolveDuration = 1.f;
 
 	UPROPERTY()
-	bool bRagdoll = false;
+	bool bCorpseSettling = false;
 };
 
 // Created by the spawn manager on pooled actors, including Blueprint-only actors.
@@ -43,19 +43,19 @@ public:
 	bool SupportsDissolve() const;
 	float GetDissolveDuration() const { return PoolState.DissolveDuration; }
 	void SetDissolveDuration(float Duration) { PoolState.DissolveDuration = FMath::Max(0.05f, Duration); }
-	void StartDeathRagdoll();
-	void ResetDeathRagdoll();
+	void StartDeathSettlement();
+	void ResetDeathSettlement();
 	void WatchDeathMontage(UAnimMontage* Montage);
+	void FinishDissolve();
 
 private:
 	UFUNCTION()
 	void OnRep_PoolState(FTBPoolActivationState PreviousState);
 
 	void ApplyPoolState();
-	void ApplyRagdollState(bool bRagdoll);
+	void ApplyDeathSettlement(bool bCorpseSettling);
 	void CheckDeathMontage();
 	void BeginDissolve(bool bAppearing);
-	void FinishDissolve();
 	void UpdateDissolveMaterials();
 	void SpawnDissolveBoundarySparks(float Progress);
 
@@ -70,6 +70,8 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> ActiveDissolveMaterials;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInterface>> OriginalMaterials;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInterface>> OriginalMaterialOverrides;
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> DissolveMesh;
 	UPROPERTY()
