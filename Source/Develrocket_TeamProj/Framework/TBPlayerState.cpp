@@ -55,6 +55,7 @@ void ATBPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME_CONDITION(ATBPlayerState, PowerPoints, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ATBPlayerState, PowerGaugeSettings, COND_OwnerOnly);
 	DOREPLIFETIME(ATBPlayerState, SelectedClassData);
+	DOREPLIFETIME_CONDITION(ATBPlayerState, bMatchMapLoaded, COND_OwnerOnly);
 }
 
 void ATBPlayerState::AddMatchKill(int32 Points, const FVector& Source)
@@ -456,6 +457,7 @@ void ATBPlayerState::ServerReportMatchMapLoaded_Implementation()
 		return;
 	}
 	bMatchMapLoaded = true;
+	ForceNetUpdate();   // 클라가 확인 후 재보고를 멈추도록 빨리 복제
 
 	// 판정은 LevelManager가 담당 (전원 보고 + 인원 충족이면 매치 시작)
 	if (ATBLevelManager* LevelManager = Cast<ATBLevelManager>(UGameplayStatics::GetActorOfClass(this, ATBLevelManager::StaticClass())))

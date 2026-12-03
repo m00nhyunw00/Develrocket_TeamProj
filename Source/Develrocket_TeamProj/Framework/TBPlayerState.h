@@ -246,10 +246,13 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerReportMatchMapLoaded();
 
-	// [서버] 로딩 완료를 보고했는지 (복제 안 함. 맵 이동 시 PlayerState가 새로 만들어져 초기화됨)
+	// 로딩 완료를 보고했는지 (맵 이동 시 PlayerState가 새로 만들어져 초기화됨)
+	// 본인에게만 복제: Seamless Travel 중 클라의 보고가 곧 사라질 이전 PlayerState로 갈 수 있음
+	// → 클라는 새 PlayerState에서 이 값이 true로 돌아올 때까지 보고를 반복 (LevelManager)
 	bool HasReportedMatchMapLoaded() const { return bMatchMapLoaded; }
 
 private:
+	UPROPERTY(Replicated)
 	bool bMatchMapLoaded = false;
 
 public:

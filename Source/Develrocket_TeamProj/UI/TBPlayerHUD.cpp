@@ -83,9 +83,10 @@ void ATBPlayerHUD::BeginPlay()
     // 대기 화면 : LevelManager가 있는 맵 안에서만
     if (MatchWaitWidgetClass && bHasLevelManager)
     {
-        if (UTBMatchWaitWidget* WaitWidget = CreateWidget<UTBMatchWaitWidget>(PC, MatchWaitWidgetClass))
+        MatchWaitWidget = CreateWidget<UTBMatchWaitWidget>(PC, MatchWaitWidgetClass);
+        if (MatchWaitWidget)
         {
-            WaitWidget->AddToViewport(20);
+            MatchWaitWidget->AddToViewport(20);
         }
     }
     
@@ -879,6 +880,28 @@ void ATBPlayerHUD::EndPlay(
     {
         GetWorldTimerManager().ClearTimer(LeaderboardRefreshTimer);
         LeaderboardWidget->RemoveFromParent();
+    }
+
+    // Seamless Travel은 LoadMap처럼 뷰포트 위젯을 일괄 제거하지 않고, 이전 PC·HUD를 새 맵까지 데려감
+    // → HUD가 사라질 때(새 PC로 교체) 나머지 위젯도 직접 정리해 로비 UI가 전장에 남지 않게 함
+    if (MatchWaitWidget)
+    {
+        MatchWaitWidget->RemoveFromParent();
+    }
+
+    if (LobbyReadyWidget)
+    {
+        LobbyReadyWidget->RemoveFromParent();
+    }
+
+    if (ClassSelectWidget)
+    {
+        ClassSelectWidget->RemoveFromParent();
+    }
+
+    if (MatchTimerWidget)
+    {
+        MatchTimerWidget->RemoveFromParent();
     }
 
     Super::EndPlay(EndPlayReason);

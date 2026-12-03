@@ -137,24 +137,39 @@ void ATBLevelManager::ReportLocalMatchMapLoaded()
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	ATBPlayerState* PS = PC ? PC->GetPlayerState<ATBPlayerState>() : nullptr;
 	// Owner(=내 PC)까지 복제돼야 Server RPC가 서버로 전달됨 (없으면 조용히 버려짐)
-	if (PS && PS->GetOwner() != PC)
+	// Seamless Travel 직후 클라는 로비에서 넘어온 이전 PC가 남아 있고, 그 PlayerState는 이미 파괴된 상태일 수 있음
+	if (!IsValid(PS) || PS->GetOwner() != PC)
 	{
 		PS = nullptr;
 	}
-	if (!PS)
+
+	// 서버가 받았음이 복제로 확인되면 끝
+	if (PS && PS->HasReportedMatchMapLoaded())
 	{
-		// 클라는 PlayerController·PlayerState 복제가 도시 생성보다 늦게 올 수 있음 → 생길 때까지 재시도
-		if (!GetWorldTimerManager().IsTimerActive(ReportLoadedRetryTimer))
-		{
-			GetWorldTimerManager().SetTimer(ReportLoadedRetryTimer, this, &ThisClass::ReportLocalMatchMapLoaded, 0.2f, true);
-		}
+		GetWorldTimerManager().ClearTimer(ReportLoadedRetryTimer);
 		return;
 	}
 
-	GetWorldTimerManager().ClearTimer(ReportLoadedRetryTimer);
+	// 클라는 PlayerController·PlayerState 복제가 도시 생성보다 늦게 올 수 있고,
+	// Seamless Travel이면 보고가 곧 교체될 이전 PlayerState로 갈 수 있음
+	// → 서버 확인(새 PlayerState의 bMatchMapLoaded)이 올 때까지 재시도 (서버는 중복 보고를 무시)
+	if (!GetWorldTimerManager().IsTimerActive(ReportLoadedRetryTimer))
+	{
+		GetWorldTimerManager().SetTimer(ReportLoadedRetryTimer, this, &ThisClass::ReportLocalMatchMapLoaded, 0.5f, true);
+	}
+
+	if (!PS)
+	{
+		return;
+	}
+
 	UE_LOG(LogTemp, Log, TEXT("[TBLevel] 로딩 완료 보고: %s"), *PS->GetPlayerName());
-	// 호스트(서버)에서 호출하면 RPC가 아니라 바로 실행됨
+	// 호스트(서버)에서 호출하면 RPC가 아니라 바로 실행됨 → 값이 바로 true라 다음 확인에서 타이머 정리
 	PS->ServerReportMatchMapLoaded();
+	if (PS->HasReportedMatchMapLoaded())
+	{
+		GetWorldTimerManager().ClearTimer(ReportLoadedRetryTimer);
+	}
 }
 
 void ATBLevelManager::HandlePlayerMatchMapLoaded(APlayerState* PlayerState)
