@@ -60,7 +60,8 @@ private:
 	};
 
 	const FAttack* FindAttack(const FTBCombatToken& Token) const;
-	void Release(const FTBCombatToken& Token);
+	// 값 전달: OnAbilityEnded 람다가 캡처한 Token을 넘기는데, 안에서 그 람다를 Remove하면 캡처값이 해제됨
+	void Release(FTBCombatToken Token);
 	void CancelAttack(FTBCombatToken Token);
 	void RemoveEmptyTarget(TWeakObjectPtr<AActor> Target);
 
