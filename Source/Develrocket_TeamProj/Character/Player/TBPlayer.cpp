@@ -48,7 +48,7 @@ ATBPlayer::ATBPlayer(const FObjectInitializer& ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = true;
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> PulseMaterial(
-		TEXT("/Game/_Game/Materials/Outline/M_PP_BloodPulse.M_PP_BloodPulse"));
+		TEXT("/Game/_Assets/Materials/PostProcess/M_PP_BloodPulse.M_PP_BloodPulse"));
 	BloodPulseMaterial = PulseMaterial.Object;
 	
 	

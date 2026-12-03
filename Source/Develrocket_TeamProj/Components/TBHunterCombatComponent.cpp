@@ -81,7 +81,7 @@ UTBHunterCombatComponent::UTBHunterCombatComponent()
 	static const ConstructorHelpers::FObjectFinder<UMaterialInterface> BeamMaterial(
 		TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 	static const ConstructorHelpers::FObjectFinder<UMaterialInterface> TracerMaterial(
-		TEXT("/Game/_Game/Materials/Hunter/M_HunterRifleTracer.M_HunterRifleTracer"));
+		TEXT("/Game/_Assets/Particles/Hunter/M_HunterRifleTracer.M_HunterRifleTracer"));
 	ChargeBeamMesh = BeamMesh.Object;
 	ChargeBeamMaterial = BeamMaterial.Object;
 	RifleTracerMaterial = TracerMaterial.Object;

@@ -41,6 +41,8 @@ namespace TBGameplayTags
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combat);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combat_PrimaryAttack);
+	// 기본 공격과 분리한 연사 입력 유지
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combat_AutoFire);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combat_SecondaryAction);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combat_Aim);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combat_Skill1);

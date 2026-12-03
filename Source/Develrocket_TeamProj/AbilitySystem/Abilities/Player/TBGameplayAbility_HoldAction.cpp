@@ -33,8 +33,8 @@ void UTBGameplayAbility_HoldAction::ActivateAbility(
         ? PeriodicCostEffectClass.GetDefaultObject()
         : nullptr;
 
-    if (!IsValid(ASC) || !GetWorld() || !StateEffect
-        || StateEffect->DurationPolicy != EGameplayEffectDurationType::Infinite
+    if (!IsValid(ASC) || !GetWorld() || (bRequireStateEffect && !StateEffect)
+        || (StateEffect && StateEffect->DurationPolicy != EGameplayEffectDurationType::Infinite)
         || (CostEffect && CostEffect->DurationPolicy != EGameplayEffectDurationType::Instant))
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -55,22 +55,25 @@ void UTBGameplayAbility_HoldAction::ActivateAbility(
         return;
     }
 
-    // 소유 클라이언트의 예측 적용 및 서버 확정
-    const FActiveGameplayEffectHandle AppliedState = ApplyGameplayEffectToOwner(Handle, ActorInfo, ActivationInfo, StateEffect, GetAbilityLevel());
-
-    // 상태 적용 콜백에서 먼저 종료된 실행의 잔여 효과 회수
-    if (!IsActive())
+    // 상태 효과가 있는 유지 능력만 소유 클라이언트 예측 적용 및 서버 확정
+    if (StateEffect)
     {
-        if (IsValid(ASC) && AppliedState.IsValid()) ASC->RemoveActiveGameplayEffect(AppliedState);
-        return;
-    }
+        const FActiveGameplayEffectHandle AppliedState = ApplyGameplayEffectToOwner(Handle, ActorInfo, ActivationInfo, StateEffect, GetAbilityLevel());
 
-    StateEffectHandle = AppliedState;
+        // 상태 적용 콜백에서 먼저 종료된 실행의 잔여 효과 회수
+        if (!IsActive())
+        {
+            if (IsValid(ASC) && AppliedState.IsValid()) ASC->RemoveActiveGameplayEffect(AppliedState);
+            return;
+        }
 
-    if (!StateEffectHandle.IsValid())
-    {
-        EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-        return;
+        StateEffectHandle = AppliedState;
+
+        if (!StateEffectHandle.IsValid())
+        {
+            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+            return;
+        }
     }
 
     // 옵션을 사용한 능력만 서버에서 첫 유지 비용을 즉시 적용
@@ -83,7 +86,7 @@ void UTBGameplayAbility_HoldAction::ActivateAbility(
         }
     }
 
-    if (ATBPlayer* Player = Cast<ATBPlayer>(GetAvatarActorFromActorInfo()))
+    if (ATBPlayer* Player = Cast<ATBPlayer>(GetAvatarActorFromActorInfo()); Player && ShouldNotifyActionStarted())
     {
         if (UTBStealthComponent* Stealth = Player->GetStealthComponent()) Stealth->NotifyActionStarted(this);
     }

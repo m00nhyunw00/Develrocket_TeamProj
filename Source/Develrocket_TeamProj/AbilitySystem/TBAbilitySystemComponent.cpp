@@ -75,7 +75,7 @@ bool UTBAbilitySystemComponent::TryActivateAbilityByTag(const FGameplayTag& Abil
 	return TryActivateAbilitiesByTag(AbilityTags);
 }
 
-void UTBAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& InputTag)
+void UTBAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& InputTag, bool bAllowActionTransition)
 {
 	ABILITYLIST_SCOPE_LOCK();
 
@@ -114,7 +114,7 @@ void UTBAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& Input
 			return;
 		}
 
-		if (RequestActionTransition(InputTag, false))
+		if (bAllowActionTransition && RequestActionTransition(InputTag, false))
 		{
 			return;
 		}

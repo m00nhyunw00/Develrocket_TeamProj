@@ -254,7 +254,7 @@ bool FTBEmpowerToggleTest::RunTest(const FString& Parameters)
 	Cue->HandleGameplayCue(Player, EGameplayCueEvent::WhileActive, CueParameters);
 	UNiagaraComponent* Effect = CurrentEffect();
 	if (!TestNotNull(TEXT("Empower aura spawns on the weapon"), Effect)) return false;
-	TestEqual(TEXT("Empower uses its dedicated fade system"), Effect->GetAsset()->GetPathName(), FString(TEXT("/Game/_Game/Effects/Blackwood/NS_BW_Empower.NS_BW_Empower")));
+	TestEqual(TEXT("Empower uses its dedicated fade system"), Effect->GetAsset()->GetPathName(), FString(TEXT("/Game/_Assets/Particles/Blackwood/NS_BW_Empower.NS_BW_Empower")));
 	Cue->HandleGameplayCue(Player, EGameplayCueEvent::Removed, CueParameters);
 	TestTrue(TEXT("Off does not instantly destroy the aura"), IsValid(Effect));
 	Cue->Tick(0.15f);

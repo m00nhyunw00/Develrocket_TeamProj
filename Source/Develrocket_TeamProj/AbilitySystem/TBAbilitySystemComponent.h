@@ -28,7 +28,8 @@ public:
 	bool TryActivateAbilityByTag(const FGameplayTag& AbilityTag);
 	
 	// 기능 태그에 해당하는 어빌리티의 입력 시작·해제 전달
-	void AbilityInputTagPressed(const FGameplayTag& InputTag);
+	// 입력 제어 능력은 실제 공격 요청에서만 동작 전환 수행
+	void AbilityInputTagPressed(const FGameplayTag& InputTag, bool bAllowActionTransition = true);
 	void AbilityInputTagReleased(const FGameplayTag& InputTag);
 	
 	// 애니메이션 캔슬 ----------------------
