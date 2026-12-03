@@ -193,7 +193,7 @@ void UTBDialogueWidget::PlayCurrentVoice()
 	if (Voice)
 	{
 		// 자막과 같은 로컬 2D 재생, 정지할 수 있도록 컴포넌트로 받음
-		VoiceComponent = UGameplayStatics::SpawnSound2D(this, Voice);
+		VoiceComponent = UGameplayStatics::SpawnSound2D(this, Voice, VoiceVolumeMultiplier);
 	}
 }
 

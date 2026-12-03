@@ -179,7 +179,8 @@ void UDaySystemComponent::BeginPlay()
 
 	if (!ExplicitSunLight.IsValid() && IsValid(DirectionalLight))
 	{
-		ExplicitSunLight = DirectionalLight->GetComponent();
+		// GetComponent()는 에디터 전용 → 패키징 빌드에도 있는 GetLightComponent 사용
+		ExplicitSunLight = Cast<UDirectionalLightComponent>(DirectionalLight->GetLightComponent());
 	}
 
 	// 명시된 태양이 없을 때 Directional Light가 하나인 레벨만 자동 연결
@@ -206,7 +207,7 @@ void UDaySystemComponent::SetDirectionalLight(ADirectionalLight* InLight)
 		return;
 	}
 	DirectionalLight = InLight;
-	ExplicitSunLight = IsValid(InLight) ? InLight->GetComponent() : nullptr;
+	ExplicitSunLight = IsValid(InLight) ? Cast<UDirectionalLightComponent>(InLight->GetLightComponent()) : nullptr;
 	NextSunlightDamageTimes.Reset();
 	EnsureDayCycleController();
 	TraceSunlight();
@@ -285,7 +286,7 @@ UDirectionalLightComponent* UDaySystemComponent::ResolveSunLight(double Now)
 		}
 	}
 
-	return IsValid(DirectionalLight) ? DirectionalLight->GetComponent() : nullptr;
+	return IsValid(DirectionalLight) ? Cast<UDirectionalLightComponent>(DirectionalLight->GetLightComponent()) : nullptr;
 }
 
 void UDaySystemComponent::TraceSunlight()

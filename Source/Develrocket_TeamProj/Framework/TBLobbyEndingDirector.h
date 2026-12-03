@@ -274,6 +274,7 @@ private:
 	// 서버 전용
 	int32 ExpectedPlayers = 0;
 	bool bForceStart = false;
+	bool bWinnerClassRespawnRequested = false;   // 1등을 전장 직업으로 다시 스폰했는지 (한 번만)
 	FTimerHandle WaitTimeoutHandle;
 	FTimerHandle StartPollHandle;   // 인원·1등 폰이 준비될 때까지 주기적으로 확인
 	FTimerHandle RespawnHandle;

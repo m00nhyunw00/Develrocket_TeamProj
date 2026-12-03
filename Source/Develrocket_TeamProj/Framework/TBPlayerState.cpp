@@ -303,17 +303,12 @@ bool ATBPlayerState::ApplyClassChange(const UTBCharacterClassData* NewClassData)
 		return false;
 	}
 
-	// 첫 선택이 지금 폰(기본 직업)과 같으면 기록만 하고 폰은 유지
-	const bool bNeedsRespawn = GetClassData() != NewClassData;
-
-	// 순서 중요: GAS 정리 → 새 데이터 (다음 Possess에서 새 데이터로 초기화)
-	if (bNeedsRespawn)
-	{
-		ResetGameplayDataForClassChange();
-	}
+	// 같은 직업이어도 항상 GAS 정리 후 재스폰 → 다음 Possess에서 초기 데이터 다시 적용
+	// 순서 중요: GAS 정리 → 새 데이터
+	ResetGameplayDataForClassChange();
 	SetSelectedClassData(NewClassData);
 
-	return bNeedsRespawn;
+	return true;
 }
 
 void ATBPlayerState::InitializeDeathEvents()
@@ -440,6 +435,21 @@ void ATBPlayerState::SetSelectedClassData(const UTBCharacterClassData* NewClassD
 	}
 
 	SelectedClassData = NewClassData;
+	ForceNetUpdate();
+
+	// 서버(호스트)는 OnRep이 호출되지 않으므로 직접 알림
+	OnClassDataChangedEvent.Broadcast();
+}
+
+void ATBPlayerState::ClearSelectedClassData()
+{
+	if (!HasAuthority() || !SelectedClassData)
+	{
+		return;
+	}
+
+	ResetGameplayDataForClassChange();
+	SelectedClassData = nullptr;
 	ForceNetUpdate();
 
 	// 서버(호스트)는 OnRep이 호출되지 않으므로 직접 알림

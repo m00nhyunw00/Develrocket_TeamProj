@@ -1,6 +1,7 @@
 #include "Framework/TBMatchResultSubsystem.h"
 
-#include "GameFramework/PlayerState.h"
+#include "Data/TBCharacterClassData.h"
+#include "Framework/TBPlayerState.h"
 
 void UTBMatchResultSubsystem::SaveResult(const APlayerState* Winner, int32 InWinnerScore, int32 InPlayerCount)
 {
@@ -15,6 +16,10 @@ void UTBMatchResultSubsystem::SaveResult(const APlayerState* Winner, int32 InWin
 	WinnerName = Winner->GetPlayerName();
 	WinnerScore = InWinnerScore;
 	PlayerCount = InPlayerCount;
+	if (const ATBPlayerState* TBWinner = Cast<ATBPlayerState>(Winner))
+	{
+		WinnerClassData = TBWinner->GetClassData();
+	}
 
 	UE_LOG(LogTemp, Log, TEXT("[MatchResult] 1등 저장: %s (%d점, %d명)"), *WinnerName, WinnerScore, PlayerCount);
 }
@@ -57,4 +62,5 @@ void UTBMatchResultSubsystem::Clear()
 	WinnerName.Reset();
 	WinnerScore = 0;
 	PlayerCount = 0;
+	WinnerClassData = nullptr;
 }

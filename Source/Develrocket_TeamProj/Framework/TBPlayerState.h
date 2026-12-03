@@ -83,7 +83,7 @@ public:
 	
 	void ResetGameplayDataForClassChange();
 
-	// [서버] 승인된 직업으로 교체: GAS 정리 + 데이터 교체. 폰을 다시 만들어야 하면 true
+	// [서버] 승인된 직업으로 교체: GAS 정리 + 데이터 교체. 같은 직업도 초기화하므로 항상 재스폰(true)
 	bool ApplyClassChange(const UTBCharacterClassData* NewClassData);
 
 	// 현재 PlayerState의 사망 관련 이벤트를 한 번만 연결
@@ -108,7 +108,10 @@ public:
 	
 	// 서버 전용: 데이터만 교체. 직업 변경은 ApplyClassChange 사용
 	void SetSelectedClassData(const UTBCharacterClassData* NewClassData);
-	
+
+	// 서버 전용: 고른 직업을 비우고 GAS 정리 (다음 스폰은 기본 직업, 로비 엔딩 후 사용)
+	void ClearSelectedClassData();
+
 	// 리슨 서버 호스트는 OnRep을 받지 않으므로 HUD는 이 이벤트로 갱신
 	FOnTBClassDataChanged OnClassDataChangedEvent;
 
