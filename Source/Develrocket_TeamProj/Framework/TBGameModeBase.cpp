@@ -12,6 +12,16 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 
+FTBSeamlessTravelPlayerEvent ATBGameModeBase::SeamlessTravelPlayerEvent;
+
+ATBGameModeBase::ATBGameModeBase()
+{
+	// 로비 ↔ 전장 이동 시 넷 드라이버를 유지
+	// (하드 이동은 Steam 소켓이 비동기로 닫히는 동안 같은 P2P 포트로 다시 Listen하다 실패함)
+	// 메인 메뉴 GameMode는 이 클래스를 상속하지 않으므로 메뉴 → 로비 이동은 기존대로 하드 이동
+	bUseSeamlessTravel = true;
+}
+
 UClass* ATBGameModeBase::GetDefaultPawnClassForController_Implementation(AController* InController)
 {
 	const ATBPlayerState* PS = InController ? InController->GetPlayerState<ATBPlayerState>() : nullptr;
@@ -40,11 +50,48 @@ FString ATBGameModeBase::InitNewPlayer(APlayerController* NewPlayerController, c
 
 	// PlayerState는 생성됨, 폰은 아직 없음
 	// 여기서 직업을 넣으면 이후 RestartPlayer가 해당 직업 폰으로 스폰
+	RestoreSelectedClass(NewPlayerController, UniqueId);
+
+	return Result;
+}
+
+void ATBGameModeBase::InitSeamlessTravelPlayer(AController* NewController)
+{
+	// 새 PlayerController·PlayerState가 만들어지고 이전 PlayerState 값(UniqueId 등)이 복사된 뒤 호출됨
+	Super::InitSeamlessTravelPlayer(NewController);
+
+	// 로비는 매번 직업을 새로 고름 (InitNewPlayer와 같은 규칙)
+	if (bApplyLobbyRules)
+	{
+		return;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(NewController);
+	const APlayerState* PS = PC ? PC->GetPlayerState<APlayerState>() : nullptr;
+	if (PS)
+	{
+		RestoreSelectedClass(PC, PS->GetUniqueId());
+	}
+}
+
+void ATBGameModeBase::HandleSeamlessTravelPlayer(AController*& C)
+{
+	// Super 안에서 컨트롤러가 새로 바뀌므로 C는 호출 후의 값을 사용
+	Super::HandleSeamlessTravelPlayer(C);
+
+	if (APlayerController* PC = Cast<APlayerController>(C))
+	{
+		SeamlessTravelPlayerEvent.Broadcast(this, PC);
+	}
+}
+
+void ATBGameModeBase::RestoreSelectedClass(APlayerController* PlayerController, const FUniqueNetIdRepl& UniqueId) const
+{
 	const UTBClassSelectionSubsystem* Selection = GetGameInstance()->GetSubsystem<UTBClassSelectionSubsystem>();
-	ATBPlayerState* PS = NewPlayerController ? NewPlayerController->GetPlayerState<ATBPlayerState>() : nullptr;
+	ATBPlayerState* PS = PlayerController ? PlayerController->GetPlayerState<ATBPlayerState>() : nullptr;
 	if (!Selection || !PS)
 	{
-		return Result;
+		return;
 	}
 
 	// 보관된 직업이 없으면 기본 직업 유지 (로비를 거치지 않은 단독 실행 등)
@@ -53,8 +100,6 @@ FString ATBGameModeBase::InitNewPlayer(APlayerController* NewPlayerController, c
 		PS->SetSelectedClassData(ClassData);
 		UE_LOG(LogTemp, Log, TEXT("[ClassSelection] 복원: %s → %s"), *PS->GetPlayerName(), *ClassData->GetName());
 	}
-
-	return Result;
 }
 
 void ATBGameModeBase::RespawnPlayerInPlace(APlayerController* PlayerController)

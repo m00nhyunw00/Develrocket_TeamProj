@@ -111,7 +111,7 @@ void UTBCombatTokenSubsystem::CancelAttack(FTBCombatToken Token)
 	}
 }
 
-void UTBCombatTokenSubsystem::Release(const FTBCombatToken& Token)
+void UTBCombatTokenSubsystem::Release(FTBCombatToken Token)
 {
 	if (const FAttack* Attack = FindAttack(Token))
 	{

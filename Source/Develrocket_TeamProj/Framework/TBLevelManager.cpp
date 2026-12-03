@@ -5,6 +5,7 @@
 #include "Components/TBSpawnManagerComponent.h"
 #include "Framework/TBSpawnPoolDataAsset.h"
 #include "Framework/TBPlayerState.h"
+#include "Framework/TBGameModeBase.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "Components/CapsuleComponent.h"
@@ -96,6 +97,7 @@ void ATBLevelManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	PlayerRespawns.Reset();
 	FGameModeEvents::GameModePostLoginEvent.Remove(PostLoginHandle);
+	ATBGameModeBase::SeamlessTravelPlayerEvent.Remove(SeamlessTravelHandle);
 	PendingSpawnRequests.Empty();
 	Super::EndPlay(EndPlayReason);
 }
@@ -629,7 +631,9 @@ void ATBLevelManager::InitializeAutoStart()
 	OnRep_AutoStartMode();   // 호스트 위젯 갱신 (서버는 OnRep을 받지 않음)
 
 	// 호스트는 이미 로그인한 상태, 클라들은 이후 재접속 → PostLogin으로 받음
+	// Seamless Travel이면 PostLogin 대신 SeamlessTravelPlayerEvent로 도착
 	PostLoginHandle = FGameModeEvents::GameModePostLoginEvent.AddUObject(this, &ThisClass::HandlePostLogin);
+	SeamlessTravelHandle = ATBGameModeBase::SeamlessTravelPlayerEvent.AddUObject(this, &ThisClass::HandlePostLogin);
 
 	if (AutoStartTimeout > 0.0f)
 	{

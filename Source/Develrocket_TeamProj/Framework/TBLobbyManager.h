@@ -167,5 +167,6 @@ private:
 	bool bTravelStarted = false;
 
 	FDelegateHandle PostLoginHandle;
+	FDelegateHandle SeamlessTravelHandle;   // 전장에서 Seamless Travel로 돌아온 플레이어 (PostLogin 대신)
 	FDelegateHandle LogoutHandle;
 };
