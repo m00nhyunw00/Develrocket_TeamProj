@@ -18,6 +18,7 @@
 #include "Framework/TBGameModeBase.h"
 #include "Framework/TBMatchResultSubsystem.h"
 #include "Framework/TBPlayerState.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
@@ -152,12 +153,41 @@ void ATBLobbyEndingDirector::TryBeginEnding()
 		return;
 	}
 
-	if (GameMode->GetNumPlayers() < ExpectedPlayers && !bForceStart)
+	// Seamless Travel: 아직 맵을 로딩 중인 클라의 이전 PlayerController도 GetNumPlayers에 잡힘
+	// → 인원만 보면 클라가 도착하기 전에 엔딩이 시작되므로, 맵 로딩을 끝낸 컨트롤러 수로 판단
+	int32 NumPlayers = 0;
+	int32 NumLoaded = 0;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!PC || !PC->PlayerState || PC->PlayerState->IsOnlyASpectator())
+		{
+			continue;
+		}
+		++NumPlayers;
+		if (PC->HasClientLoadedCurrentWorld())
+		{
+			++NumLoaded;
+		}
+	}
+
+	if ((NumPlayers < ExpectedPlayers || NumLoaded < NumPlayers) && !bForceStart)
 	{
 		return;
 	}
 
 	APlayerState* Winner = Results->FindWinner(GameState->PlayerArray);
+
+	// 로딩 중인 1등은 전장에서 가져온 이전 PlayerState로 잡힘 (도착하면 새 PlayerState로 교체되고 이전 것은 파괴)
+	// → 1등이 도착할 때까지 기다림 (대기 시간 초과로 강제 시작한 경우도 동일)
+	if (Winner)
+	{
+		APlayerController* WinnerPC = Winner->GetPlayerController();
+		if (!WinnerPC || !WinnerPC->HasClientLoadedCurrentWorld())
+		{
+			return;
+		}
+	}
 	if (!Winner)
 	{
 		if (bForceStart)
@@ -748,6 +778,11 @@ void ATBLobbyEndingDirector::PlayCinematicAnim(USkeletalMeshComponent* Mesh, con
 		Restore->bPreviousLooping = Mesh->AnimationData.bSavedLooping;
 	}
 
+	// 리슨 서버에서 클라가 조종하는 폰(1등이 클라일 때)은 엔진이 bOnlyAllowAutonomousTickPose를 켜 둠
+	// → 클라 이동 패킷이 올 때만 포즈가 진행돼, 입력이 막힌 컷신 중에는 직전 자세(idle)로 멈춤
+	// 컷신 동안은 메시가 스스로 애니를 진행하게 하고, 복구 시 원래 규칙으로 되돌림 (RestoreCinematicAnim)
+	Mesh->bOnlyAllowAutonomousTickPose = false;
+
 	// 단일 애니 모드: ABP(로코모션·팔 조준 레이어)를 거치지 않고 이 애니만 재생. 반복 안 함 → 끝 프레임에서 멈춤(쓰러진 자세 유지)
 	Mesh->PlayAnimation(Anim, false);
 
@@ -783,6 +818,12 @@ void ATBLobbyEndingDirector::RestoreCinematicAnim(USkeletalMeshComponent* Mesh)
 		else if (UAnimationAsset* Previous = Restore.PreviousAnim.Get())
 		{
 			Mesh->PlayAnimation(Previous, Restore.bPreviousLooping);
+		}
+
+		// PlayCinematicAnim에서 끈 자동 포즈 제한을 엔진 규칙대로 다시 계산 (원격 조종 폰이면 다시 켜짐)
+		if (ACharacter* Character = Cast<ACharacter>(Mesh->GetOwner()); Character && Character->GetMesh() == Mesh)
+		{
+			Character->UpdateMeshAllowAutonomousTickPose();
 		}
 
 		// LoreNPC가 대기 애니로 돌아오면 돌려 두었던 회전도 되돌림

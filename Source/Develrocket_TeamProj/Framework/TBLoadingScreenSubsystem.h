@@ -22,6 +22,13 @@ private:
 	void OnPreLoadMap(const FString & Mapname);
 	void OnPostLoadMap(UWorld* LoadedWorld);
 
+	// Seamless Travel은 LoadMap을 거치지 않아 PreLoadMap(MoviePlayer 로딩 화면)이 없음
+	// → 이동 시작 시 같은 위젯을 뷰포트에 띄우고, 도착(PostLoadMap) 후 최소 표시 시간을 채우고 내림
+	void OnSeamlessTravelStart(UWorld* CurrentWorld, const FString& MapName);
+
+	// 맵 이름 → 띄울 로딩 위젯·최소 표시 시간 (없으면 false)
+	bool GetLoadingScreenForMap(const FString& ShortMapName, float& OutMinDisplayTime) const;
+
 	// 세션 참가 시작/실패 (TBSessionSubsystem 방송)
 	void HandleJoinSessionStarted();
 	void HandleJoinSessionFailed();
@@ -43,6 +50,11 @@ private:
 	TObjectPtr<UUserWidget> OverlayWidget;
 
 	FTimerHandle OverlayHideTimerHandle;
+
+	// Seamless Travel 로딩 오버레이 (맵이 바뀌어도 유지되도록 자동 제거를 끄고 띄움)
+	bool bSeamlessOverlay = false;
+	double SeamlessOverlayShownTime = 0.0;
+	float SeamlessOverlayMinDisplayTime = 0.0f;
 
 	// 로딩 화면을 띄울 맵
 	FString LoadingScreenMapName = TEXT("L_Battlefield");
