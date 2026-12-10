@@ -1,0 +1,4 @@
+interface:
+  display_name: "프로젝트 페이지 목표·요약 정리"
+  short_description: "목표·완료 기준과 개발 요약을 작성하고 노션 프로젝트 형식을 통일"
+  default_prompt: "$notion-project-overview 스킬로 이 Notion 프로젝트 페이지의 목표 & KPI와 개발 내용 요약을 작성하고, 네 주요 섹션을 H2로 맞춰 페이지에 반영해줘: [페이지 링크]"
