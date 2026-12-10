@@ -8,12 +8,12 @@ The Blood는 디벨로켓 언리얼 11기의 4인 팀 프로젝트로, Unreal En
 
 ## 팀
 
-| 이름 | 역할 | GitHub |
-| --- | --- | --- |
-| 문현우 | 팀장 | [m00nhyunw00](https://github.com/m00nhyunw00) |
-| 최형규 | 팀원 | [seoulprison](https://github.com/seoulprison) |
-| 서상혁 | 팀원 | [NaniOwner](https://github.com/NaniOwner) |
-| 권민재 | 팀원 | [ezon799701-tech](https://github.com/ezon799701-tech) |
+| 이름 | 직책 | 역할 | GitHub | 대표 메일 |
+| --- | --- | --- | --- | --- |
+| 문현우 | 팀장 | Client | [m00nhyunw00](https://github.com/m00nhyunw00) | [moonhyunwoo.dev@gmail.com](mailto:moonhyunwoo.dev@gmail.com) |
+| 최형규 | 팀원 | Client + TA | [seoulprison](https://github.com/seoulprison) | [gudrbchoi@naver.com](mailto:gudrbchoi@naver.com) |
+| 서상혁 | 팀원 | Client | [NaniOwner](https://github.com/NaniOwner) | [dnj456@gmail.com](mailto:dnj456@gmail.com) |
+| 권민재 | 팀원 | TA 지원 | [ezon799701-tech](https://github.com/ezon799701-tech) | [ezon799701@gmail.com](mailto:ezon799701@gmail.com) |
 
 ### 문현우 담당 기능
 
