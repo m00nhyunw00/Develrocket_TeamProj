@@ -1,7 +1,9 @@
 #include "AI/TBPatrolPoint.h"
 #include "Components/BillboardComponent.h"
 #include "AI/TBPatrolPointSubsystem.h"
+#include "Engine/Texture2D.h"
 #include "NavigationData.h"
+#include "UObject/ConstructorHelpers.h"
 
 void ATBPatrolPoint::ClearPatrolLinks() { PatrolLinks.Empty(); }
 
@@ -68,6 +70,15 @@ ATBPatrolPoint::ATBPatrolPoint()
 	USceneComponent* Root = GetRootComponent();
 	
 #if WITH_EDITORONLY_DATA
+	if (!IsRunningCommandlet())
+	{
+		static ConstructorHelpers::FObjectFinderOptional<UTexture2D> PatrolSprite(TEXT("/Engine/EditorResources/Waypoint"));
+		if (UBillboardComponent* TargetSprite = GetSpriteComponent(); TargetSprite && PatrolSprite.Get())
+		{
+			TargetSprite->SetSprite(PatrolSprite.Get());
+		}
+	}
+
 	EditorIcon = CreateEditorOnlyDefaultSubobject<UBillboardComponent>(TEXT("EditorIcon"));
 	
 	if (EditorIcon)
